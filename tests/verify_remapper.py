@@ -1956,9 +1956,11 @@ ReliefShotSmoke:
             ; shrunk smoothly first (like GSPro drawing at this size), so
             ; the window shows clean text rather than a jagged resize
             reliefBmp := 0
+            g4shot := ""
             if (drawn) {
                 sh := Round(sw * 9 / 16)
-                showBmp := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4).hbm
+                g4shot := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4)
+                showBmp := g4shot.hbm
             } else {
                 src := LoadPicture(dir . "\" . shotFile)
                 VarSetCapacity(bm, 32, 0)
@@ -2195,8 +2197,14 @@ ReliefShotSmoke:
                             geo := IsObject(pt) && Abs(pt[1] - (u.x + u.w / 2)) < sw * 0.02 && pt[2] < u.y - sh * 0.05 && pt[2] > u.y - sh * 0.13 && pt[1] > sx && pt[2] > sy
                             nameNote .= k . ": " . (IsObject(pt) ? pt[1] . "," . pt[2] : "none") . " reads '" . hit . "'" . (geo ? "" : " (off the card)") . "  "
                             ; a two-letter name alone is too little print for the
-                            ; reader's check here; its place is checked like the others
-                            if (!geo || (StrLen(nm) >= 3 && !InStr(hit, nm)))
+                            ; reader's check here; its place is checked like the others.
+                            ; On a drawn screen the name's place is known exactly.
+                            if (IsObject(g4shot)) {
+                                nr := g4shot.names[k]
+                                onName := IsObject(pt) && pt[1] >= sx + nr.x && pt[1] <= sx + nr.x + nr.w && pt[2] >= sy + nr.y - nr.h * 0.3 && pt[2] <= sy + nr.y + nr.h * 1.3
+                                if (!geo || !onName)
+                                    okNames := false
+                            } else if (!geo || (StrLen(nm) >= 3 && !InStr(hit, nm)))
                                 okNames := false
                         }
                     }

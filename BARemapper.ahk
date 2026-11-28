@@ -3863,9 +3863,10 @@ ScrambleLearnedLook(win, srcDC := 0) {
     return 0
 }
 
-; Where to click card k's player name: the top text line on the card
-; from the read (any GSPro layout), else 7.8 USE-heights above the
-; USE text, centred (Bruce's screens).  [x, y] or "".
+; Where to click card k's player name: over the card's Select button,
+; on the row the names stand on (found from the read), else 7.1
+; Select-heights above the Select word (Bruce's screens and his GSPro 4
+; bay photos).  [x, y] or "".
 ScrambleNamePoint(c, k) {
     global ScrambleLastLines
     u := c.uses[k]
@@ -3873,36 +3874,47 @@ ScrambleNamePoint(c, k) {
         return ""
     lines := IsObject(c.lines) ? c.lines : ScrambleLastLines
     pt := ScrambleNameFromLines(lines, c.uses, k)
-    return IsObject(pt) ? pt : [Round(u.x + u.w / 2), Round(u.y - 7.8 * u.h)]
+    return IsObject(pt) ? pt : [Round(u.x + u.w / 2), Round(u.y - 7.1 * u.h)]
 }
 
+; Every card's name stands on one row: the top row of words on the
+; cards, 5.5 to 10.5 Select-heights above the Select row (the names are
+; about 7 up; the yards are digits only, the lie line is 2.5 up).  One
+; name read on any card gives the row for all of them - a two-letter
+; name the reader skipped, or names it ran together into one line
+; across the cards, do not send the click to the lie line.  [x, y] or
+; "" (no name row read).
 ScrambleNameFromLines(lines, uses, k) {
     u := uses[k]
     if (!IsObject(lines) || !IsObject(u) || u.h <= 0)
         return ""
-    cx := u.x + u.w / 2
-    pitch := 0
+    minX := "", maxX := "", rowY := 0, rowH := 0, n := 0
     for i, o in uses {
-        if (i != k) {
-            d := Abs(o.x + o.w / 2 - cx)
-            pitch := pitch ? Min(pitch, d) : d
-        }
+        c := o.x + o.w / 2
+        minX := (minX = "" || c < minX) ? c : minX
+        maxX := (maxX = "" || c > maxX) ? c : maxX
+        rowY += o.y, rowH += o.h, n += 1
     }
-    half := pitch ? pitch * 0.4 : u.h * 5
+    if (!n || rowH <= 0)
+        return ""
+    rowY /= n, rowH /= n
+    pitch := (n >= 2 && maxX > minX) ? (maxX - minX) / (n - 1) : rowH * 9
+    left := minX - pitch * 0.5, right := maxX + pitch * 0.5
     best := ""
     for i, ln in lines {
-        lx := ln.x + ln.w / 2
-        ; on the card: above the USE row, below the card's top edge
-        ; (10.1 USE-heights up on Bruce's screens), card-sized text
-        if (Abs(lx - cx) > half || ln.y >= u.y - 2 * u.h || ln.y < u.y - 11 * u.h || ln.h > 4 * u.h)
+        if (ln.x + ln.w < left || ln.x > right || ln.h > 4 * rowH)
+            continue        ; not on the cards
+        cy := ln.y + ln.h / 2
+        up := (rowY - cy) / rowH
+        if (up < 5.5 || up > 10.5)
             continue
         t := Trim(ln.text)
         if (StrLen(t) < 2 || !RegExMatch(t, "[A-Za-z]"))
-            continue        ; the card's number badge, a lone digit
-        if (!IsObject(best) || ln.y < best.y)
-            best := ln
+            continue        ; a card's number badge, the yards
+        if (best = "" || cy < best)
+            best := cy
     }
-    return IsObject(best) ? [Round(best.x + best.w / 2), Round(best.y + best.h / 2)] : ""
+    return (best = "") ? "" : [Round(u.x + u.w / 2), Round(best)]
 }
 
 ; The sheet's labels on the scramble screen: only the cards there are
