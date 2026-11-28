@@ -1845,8 +1845,11 @@ ReliefShotSmoke:
             }
             okNames := (bestU.Length() = gn), nameNote := ""
             if (okNames) {
+                gcards := {uses: bestU, lines: bestL}
                 for k, nr in g4.names {
-                    pt := ScrambleNameFromLines(bestL, bestU, k)
+                    ; as the program does it: the names' row from the read,
+                    ; else the set distance above the Select word
+                    pt := ScrambleNamePoint(gcards, k)
                     inside := IsObject(pt) && pt[1] >= nr.x && pt[1] <= nr.x + nr.w && pt[2] >= nr.y - nr.h * 0.3 && pt[2] <= nr.y + nr.h * 1.3
                     nameNote .= k . (inside ? " on the name  " : " OFF (" . (IsObject(pt) ? pt[1] . "," . pt[2] : "none") . " vs " . nr.x . "," . nr.y . " " . nr.w . "x" . nr.h . ")  ")
                     if (!inside)
