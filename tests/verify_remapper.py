@@ -1854,6 +1854,12 @@ ReliefShotSmoke:
                 }
             }
             ok := seen && bestU.Length() = gn && okNames
+            if (!okNames && IsObject(bestL)) {
+                dbg := ""
+                for q, ln in bestL
+                    dbg .= "[" . ln.text . " @" . ln.x . "," . ln.y . " " . ln.w . "x" . ln.h . "] "
+                ScrambleNote("NOTE", "lines of that read: " . SubStr(dbg, 1, 1500) . " | Select boxes: " . bestU[1].x . "," . bestU[1].y . " " . bestU[1].w . "x" . bestU[1].h)
+            }
             ScrambleNote(ok ? "PASS" : "FAIL", "GSPro 4 look (drawn) " . tw . " x " . th . ", " . gn . " cards, card " . ghi . " highlighted: cards " . (seen ? "seen" : "NOT seen") . " by the look, " . bestU.Length() . " read (" . Trim(how) . "), name clicks " . Trim(nameNote) . "; the player board " . (rl.up ? "looks like a relief panel to the look" : "does not fool the relief look") . " (" . Round(rl.panel * 100) . " / " . Round(rl.card * 100) . " / " . Round(rl.blue * 100) . "%)")
             if (!ok)
                 fails += 1
