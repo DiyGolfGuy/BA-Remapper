@@ -722,6 +722,7 @@ WatchGameSeek := 0           ; ... looked up again not before this tick
 WatchSeenHwnd := 0           ; the game window the screen watch saw uncovered ...
 WatchSeenTick := 0           ; ... and when (GsproShown)
 ScreenWatchFast := 0         ; quick looks left after a press (see ScreenWatchHurry)
+ReliefWatchSeen := ""        ; what the relief look saw when a read found no list {panel, card, blue, changed}
 ScrambleFullFor := 0         ; Auto-Pick, small pictures: the cards (armed tick) whose full count is known ...
 ScrambleFullN := 0           ; ... that count (ScrambleRecoverCards)
 ScrambleSmallRetry := 0      ; ... and no enlarged read before this tick (a stray button word)
@@ -3035,12 +3036,14 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
+    global ReliefWatchSeen
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
         return
     look := ReliefLook(win)
     if (!look.up) {
+        ReliefWatchSeen := ""
         ReliefWatchHits := 0
         ReliefWatchMiss += 1
         ReliefWatchRetry := 0
@@ -3055,6 +3058,20 @@ ReliefWatchLook(win) {
         ; still up: the read stays good for presses and the sheet
         ReliefLast.at := A_TickCount
         return
+    }
+    ; Something navy that was read and was not the list is still
+    ; there (GSPro 4's player board in the top left corner is the same
+    ; dark navy as the relief panel - Bruce's bay photos, 2026-11-28).
+    ; The moment that picture changes - the list coming up over it -
+    ; the wait is over and it is read again; while it stays the same
+    ; it is left alone.
+    if (A_TickCount < ReliefWatchRetry && IsObject(ReliefWatchSeen)
+        && (Abs(look.panel - ReliefWatchSeen.panel) >= 0.04 || Abs(look.card - ReliefWatchSeen.card) >= 0.04 || Abs(look.blue - ReliefWatchSeen.blue) >= 0.03)) {
+        ReliefWatchSeen.changed += 1
+        if (ReliefWatchSeen.changed >= 2)
+            ReliefWatchRetry := 0, ReliefWatchWait := 0
+    } else if (IsObject(ReliefWatchSeen)) {
+        ReliefWatchSeen.changed := 0
     }
     ; New panel, or the read was used up by Enter (Lateral Drop and
     ; Flag Line show the lie with the list still up): read it once.
@@ -3075,10 +3092,11 @@ ReliefWatchLook(win) {
         ReliefWatchWait := 0
     } else {
         ; something navy that is not the list: look again later, less
-        ; often each time (3, 6, 12 ... 30 s) while it stays
+        ; often each time (3, 6, 12 ... 120 s) while it stays as it is
         ReliefWatchSet(false)
-        ReliefWatchWait := Min(30000, ReliefWatchWait ? ReliefWatchWait * 2 : 3000)
+        ReliefWatchWait := Min(120000, ReliefWatchWait ? ReliefWatchWait * 2 : 3000)
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
+        ReliefWatchSeen := {panel: look.panel, card: look.card, blue: look.blue, changed: 0}
     }
 }
 
@@ -3601,8 +3619,10 @@ ScrambleFillGaps(uses) {
     return (out.Length() <= 4) ? out : uses
 }
 
-; The chosen scramble card's colours in the card strip: 80 samples
-; on each of 7 rows, 0.56 to 0.86 heights down, across the middle 70%.
+; The scramble cards in the card strip, 0.56 to 0.86 heights down,
+; across the middle: the highlighted card's bright blue Select button
+; (GSPro 4), or the older look's chosen-card colour: 80 samples on
+; each of 7 rows.
 ; Bruce's 2/3/4-player screens: 1.4-7.9% card navy (UI 20% smaller
 ; or bigger, 15% darker or brighter); his relief screens: 0.2% at
 ; most.  srcDC (tests): a DC holding a screenshot.
@@ -3633,8 +3653,100 @@ ScrambleBoxLook(win, srcDC := 0) {
             }
         }
     }
+    seen := (n && navy / n >= 0.007)
+    ; GSPro 4 (Bruce's photos of his bays, 2026-11-28): the cards are
+    ; dark and solid, the highlighted card is a dark blue with a light
+    ; blue edge - not the older teal - and its Select button is bright
+    ; blue.  That button is looked for in the same copy.
+    if (!seen && o.ok)
+        seen := ScrambleBlueButton(o, w, ys[ys.MaxIndex()] - ys[1] + 1, win.h)
     ScreenRowsFree(o)
-    return (n && navy / n >= 0.007)
+    return seen
+}
+
+; A bright blue button inside a dark card, anywhere in the copied
+; band (o: ScreenRows, w x bandH pixels, the picture is winH high).
+; The exact shades do not matter: the button is a saturated blue, a
+; few times wider than high, 4% to 17% of the picture's height wide,
+; with dark card on at least two of its sides.  Scenery (water, sky)
+; is not shaped like that; if it ever is, the read that follows finds
+; no Select word and the watch backs off.
+ScrambleBlueButton(o, w, bandH, winH) {
+    stepY := Max(2, Round(winH * 0.008)), stepX := Max(2, Round(winH * 0.015))
+    px := Max(1, winH // 1080)
+    minW := winH * 0.04, maxW := winH * 0.17
+    tol := Max(2, Round(winH * 0.005))         ; a letter's edge inside the button, a soft pixel
+    y := Round(winH * 0.04)                    ; the band starts 0.56 down: rows from 0.60
+    while (y < bandH) {
+        x := 0
+        while (x < w) {
+            c := NumGet(o.bits + 0, (y * w + x) * 4, "UInt")
+            if ((c & 0xFF) < 165 || !ScrambleIsBtnBlue(c)) {
+                x += stepX
+                continue
+            }
+            ; the button's width on this row (its white word may cut through)
+            L := ScrambleBlueEnd(o, w, y, x, -px, tol, 0)
+            R := ScrambleBlueEnd(o, w, y, x, px, tol, w - 1)
+            runW := R - L + 1
+            if (runW >= minW && runW <= maxW) {
+                ; its height, in the button's left margin (clear of the word)
+                cx := L + Round(runW * 0.08)
+                T := y
+                while (T - 1 >= 0 && ScrambleIsBtnBlue(NumGet(o.bits + 0, ((T - 1) * w + cx) * 4, "UInt")))
+                    T -= 1
+                B := y
+                while (B + 1 < bandH && ScrambleIsBtnBlue(NumGet(o.bits + 0, ((B + 1) * w + cx) * 4, "UInt")))
+                    B += 1
+                bh := B - T + 1
+                if (bh >= winH * 0.010 && bh <= winH * 0.055 && runW >= bh * 1.8 && runW <= bh * 7.5) {
+                    ; dark card just beside and above the button
+                    dark := 0, my := (T + B) // 2
+                    for i, pt in [[L - tol, my], [R + tol, my], [(L + R) // 2, T - tol]] {
+                        if (pt[1] < 0 || pt[1] >= w || pt[2] < 0 || pt[2] >= bandH)
+                            continue
+                        c3 := NumGet(o.bits + 0, (pt[2] * w + pt[1]) * 4, "UInt")
+                        if ((c3 & 0xFF) <= 125 && ((c3 >> 8) & 0xFF) <= 100 && ((c3 >> 16) & 0xFF) <= 100)
+                            dark += 1
+                    }
+                    if (dark >= 2)
+                        return true
+                }
+            }
+            x := Max(R, x) + stepX
+        }
+        y += stepY
+    }
+    return false
+}
+
+; Where the blue (or the white of the word on it) ends on row y,
+; going from x in steps of dir; up to tol pixels of anything else are
+; stepped over.
+ScrambleBlueEnd(o, w, y, x, dir, tol, limit) {
+    last := x, miss := 0
+    Loop {
+        x += dir
+        if ((dir < 0 && x < limit) || (dir > 0 && x > limit))
+            break
+        c := NumGet(o.bits + 0, (y * w + x) * 4, "UInt")
+        b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+        if ((b >= 165 && r <= 120 && b - r >= 90 && g >= 60 && g <= b - 30) || (b >= 185 && g >= 185 && r >= 185)) {
+            last := x, miss := 0
+        } else {
+            miss += Abs(dir)
+            if (miss > tol)
+                break
+        }
+    }
+    return last
+}
+
+; The Select button's blue (a pixel as read from a copy: 0x00RRGGBB).
+; GSPro 4's is near R59 G130 B246, the older one R27 G128 B198.
+ScrambleIsBtnBlue(c) {
+    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+    return (b >= 165 && r <= 120 && b - r >= 90 && g >= 60 && g <= b - 30)
 }
 
 ; ---- Learned scramble cards (v5.3.0, "make it smarter to work every

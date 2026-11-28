@@ -1814,6 +1814,62 @@ ReliefShotSmoke:
         }
         DllCall("DeleteObject", "Ptr", pm)
         DllCall("DeleteObject", "Ptr", pc)
+        ; GSPro 4's look, drawn from Bruce's bay photos: the cheap look
+        ; (the bright blue Select button in a dark card), the read of
+        ; every card, where each name is, with the player board up.
+        for i, gc in [[3840, 2160, 4, 2], [3840, 2160, 3, 1], [2560, 1440, 4, 4], [1920, 1080, 4, 2], [1920, 1080, 2, 2], [1920, 1080, 3, 3], [1280, 800, 4, 1]] {
+            tw := gc[1], th := gc[2], gn := gc[3], ghi := gc[4]
+            gnames := [], gd := []
+            for k, nm in ["AL", "SAM", "BOB", "DON"] {
+                if (k <= gn)
+                    gnames.Push(nm), gd.Push([140, 146, 144, 194][k])
+            }
+            g4 := G4Picture(tw, th, gnames, gd, ghi)
+            dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+            o := DllCall("SelectObject", "Ptr", dc, "Ptr", g4.hbm, "Ptr")
+            gwin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+            seen := ScrambleBoxLook(gwin, dc) ? 1 : 0
+            rl := ReliefLook(gwin, dc)
+            DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+            DllCall("DeleteDC", "Ptr", dc)
+            st := ScrambleCardStrip(gwin)
+            how := "", bestU := [], bestL := ""
+            for z, fz in (th >= 2000 ? [1] : th < 850 ? [3, 4] : th < 1300 ? [2, 3] : [1, 2]) {
+                rd := ShotRead(g4.hbm, st.x, st.y, st.w, st.h, fz)
+                uz := ScrambleRowButtons(rd.lines)
+                how .= fz . "x: " . uz.Length() . " "
+                if (uz.Length() > bestU.Length())
+                    bestU := uz, bestL := rd.lines
+                if (bestU.Length() >= gn)
+                    break
+            }
+            okNames := (bestU.Length() = gn), nameNote := ""
+            if (okNames) {
+                for k, nr in g4.names {
+                    pt := ScrambleNameFromLines(bestL, bestU, k)
+                    inside := IsObject(pt) && pt[1] >= nr.x && pt[1] <= nr.x + nr.w && pt[2] >= nr.y - nr.h * 0.3 && pt[2] <= nr.y + nr.h * 1.3
+                    nameNote .= k . (inside ? " on the name  " : " OFF (" . (IsObject(pt) ? pt[1] . "," . pt[2] : "none") . " vs " . nr.x . "," . nr.y . " " . nr.w . "x" . nr.h . ")  ")
+                    if (!inside)
+                        okNames := false
+                }
+            }
+            ok := seen && bestU.Length() = gn && okNames
+            ScrambleNote(ok ? "PASS" : "FAIL", "GSPro 4 look (drawn) " . tw . " x " . th . ", " . gn . " cards, card " . ghi . " highlighted: cards " . (seen ? "seen" : "NOT seen") . " by the look, " . bestU.Length() . " read (" . Trim(how) . "), name clicks " . Trim(nameNote) . "; the player board " . (rl.up ? "looks like a relief panel to the look" : "does not fool the relief look") . " (" . Round(rl.panel * 100) . " / " . Round(rl.card * 100) . " / " . Round(rl.blue * 100) . "%)")
+            if (!ok)
+                fails += 1
+            DllCall("DeleteObject", "Ptr", g4.hbm)
+        }
+        ; no cards on screen: the look stays quiet
+        g4 := G4Picture(1920, 1080, [], [], 0, 8, false)
+        dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+        o := DllCall("SelectObject", "Ptr", dc, "Ptr", g4.hbm, "Ptr")
+        seen := ScrambleBoxLook({found: true, x: 0, y: 0, w: 1920, h: 1080, hwnd: 0}, dc) ? 1 : 0
+        DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+        DllCall("DeleteDC", "Ptr", dc)
+        DllCall("DeleteObject", "Ptr", g4.hbm)
+        ScrambleNote(!seen ? "PASS" : "FAIL", "GSPro 4 look (drawn), no cards up: the scramble look " . (seen ? "is fooled" : "stays quiet"))
+        if (seen)
+            fails += 1
         ScrambleLearned := saveLearned2
         for f, hb in scen
             DllCall("DeleteObject", "Ptr", hb)
@@ -1873,12 +1929,18 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
             tall := (j = 10)    ; shot 10: the full 1080 lines of the screen, like full-screen 1080p
-            autoOn := (j = 9 || j = 11 || j = 12)   ; Auto-Pick on: 4 cards, 4 cards small, 2 cards
+            autoOn := (j = 9 || j = 11 || j = 12 || j = 16)   ; Auto-Pick on: 4 cards, 4 cards small, 2 cards, GSPro 4 look
+            ; Shots 15 and 16: GSPro 4's look, drawn from Bruce's bay
+            ; photos (Auto-Pick off, then on with its countdown and card
+            ; frame up as well).  Shot 17: GSPro 4's player board alone,
+            ; then the relief list comes up - it must be seen at once.
+            drawn := (j = 15 || j = 16)
+            boardFirst := (j = 17)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
             if (sh > A_ScreenHeight - 60)
                 sh := A_ScreenHeight - 60, sw := Round(sh * 3438 / 2137)
@@ -1893,11 +1955,19 @@ ReliefShotSmoke:
                 sx := Min(170, A_ScreenWidth - sw), sy := Min(36, A_ScreenHeight - sh)
             ; shrunk smoothly first (like GSPro drawing at this size), so
             ; the window shows clean text rather than a jagged resize
-            src := LoadPicture(dir . "\" . shotFile)
-            VarSetCapacity(bm, 32, 0)
-            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
-            showBmp := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
-            DllCall("DeleteObject", "Ptr", src)
+            reliefBmp := 0
+            if (drawn) {
+                sh := Round(sw * 9 / 16)
+                showBmp := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4).hbm
+            } else {
+                src := LoadPicture(dir . "\" . shotFile)
+                VarSetCapacity(bm, 32, 0)
+                DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                showBmp := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                DllCall("DeleteObject", "Ptr", src)
+                if (boardFirst)
+                    reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+            }
             Gui, Shot:New, -Caption +ToolWindow -DPIScale +HwndShotHwnd, GSPro screen watch test
             Gui, Shot:Margin, 0, 0
             Gui, Shot:Add, Picture, x0 y0 w%sw% h%sh%, HBITMAP:%showBmp%
@@ -1926,6 +1996,7 @@ ReliefShotSmoke:
                 ScrambleAutoPick := true, ScrambleArmedTick := 0, ScrambleCoolDown := false, ScrambleMissTicks := 0, ScrambleBoxPick := 0
                 ScrambleResetReads()
                 SetTimer, ScrambleTick, 2000
+                SetTimer, CdTick, 500       ; Auto-Pick's own countdown and card frame, as in the program
             }
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
@@ -1936,6 +2007,7 @@ ReliefShotSmoke:
                 ; this size its plain read alone leaves the highlighted
                 ; card out.
                 nWant := (j = 12) ? 2 : 4
+                wantLead := (j = 16) ? 1 : 4      ; drawn GSPro 4 cards: 140 / 146 / 144 / 194
                 lc9 := "", lead := 0
                 while (A_TickCount - t0 < 16000) {
                     lc9 := ScrambleBoxCardsNow()
@@ -1946,8 +2018,21 @@ ReliefShotSmoke:
                 }
                 seenMs := A_TickCount - t0
                 ownN := IsObject(ScrambleLastUses) ? ScrambleLastUses.Length() : 0
-                ok := IsObject(lc9) && lc9.auto && lc9.n = nWant && ownN = nWant && CheatVisible && (nWant = 4 ? (lead = 4 && InStr(CheatShownText, "shotcam=CARD 4") && InStr(CheatShownText, "right=TAKE CARD 4")) : (lead >= 1 && lead <= 2 && InStr(CheatShownText, "teeleft=CARD 2")))
-                ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ", Auto-Pick ON, " . nWant . " cards: Auto-Pick's own read has " . ownN . " buttons and its pick is card " . lead . (nWant = 4 ? " (best: card 4, DON 173)" : "") . " after " . seenMs . " ms; the box has " . (IsObject(lc9) ? lc9.n : 0) . " cards [" . CheatShownText . "]")
+                ok := IsObject(lc9) && lc9.auto && lc9.n = nWant && ownN = nWant && CheatVisible && (nWant = 4 ? (lead = wantLead && InStr(CheatShownText, "shotcam=CARD 4") && InStr(CheatShownText, "right=TAKE CARD " . wantLead)) : (lead >= 1 && lead <= 2 && InStr(CheatShownText, "teeleft=CARD 2")))
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick ON, " . nWant . " cards: Auto-Pick's own read has " . ownN . " buttons and its pick is card " . lead . (nWant = 4 ? " (best: card " . wantLead . ")" : "") . " after " . seenMs . " ms; the box has " . (IsObject(lc9) ? lc9.n : 0) . " cards [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+                ; Bruce, 2026-11-28: with Auto-Pick on its own panel comes
+                ; up as well.  Its countdown and card frame are up together
+                ; with the sheet, apart from each other, and none of them is
+                ; in what the program reads from the screen.
+                Sleep, 700
+                WinGetPos, cdx, cdy, cdw, cdh, ahk_id %CdHwndVar%
+                WinGetPos, chx, chy, chw, chh, ahk_id %CheatHwnd%
+                apart := (chx + chw <= cdx || cdx + cdw <= chx || chy + chh <= cdy || cdy + cdh <= chy) ? 1 : 0
+                lc9 := ScrambleBoxCardsNow()
+                ok := CdVisible && ScrambleFrameVisible && CheatVisible && apart && ScramblePreviewExcluded && CheatExcluded && IsObject(lc9) && lc9.n = nWant
+                ScrambleNote(ok ? "PASS" : "FAIL", "Auto-Pick ON, " . nWant . " cards: Auto-Pick's countdown (" . CdVisible . ") and card frame (" . ScrambleFrameVisible . ") are up together with the sheet (" . CheatVisible . "), apart from each other (" . apart . ": sheet " . chx . "," . chy . " " . chw . "x" . chh . ", countdown " . cdx . "," . cdy . " " . cdw . "x" . cdh . "), kept out of the screen reads (" . ScramblePreviewExcluded . " / " . CheatExcluded . "), and the cards are still read (" . (IsObject(lc9) ? lc9.n : 0) . ")")
                 if (!ok)
                     fails += 1
                 pickKey := (nWant = 4) ? "v" : "c", pickCard := (nWant = 4) ? 3 : 2
@@ -1970,11 +2055,30 @@ ReliefShotSmoke:
                     fails += 1
                 ScrambleAutoPick := false
                 SetTimer, ScrambleTick, Off
+                SetTimer, CdTick, Off
                 SetTimer, ScrambleZero, Off
                 ScrambleArmedTick := 0, ScrambleCoolDown := false
                 ScrambleResetReads()
                 ScrambleHidePreview()
                 ParkMouse()
+            } else if (boardFirst) {
+                ; the player board alone: nothing may come up; then the
+                ; relief list takes its place and must be seen at once,
+                ; whatever the watch made of the board before
+                Sleep, 7000
+                w17 := ReliefWatchWin()
+                lk := w17.found ? ReliefLook(w17) : {up: 0, panel: 0, card: 0, blue: 0}
+                quiet := !ReliefWatchUp && !CheatVisible && !IsObject(ScrambleBoxCards)
+                waitLeft := Max(0, ReliefWatchRetry - A_TickCount)
+                GuiControl, Shot:, Static1, HBITMAP:%reliefBmp%
+                t1 := A_TickCount
+                while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 8000)
+                    Sleep, 50
+                seenMs := A_TickCount - t1
+                ok := quiet && ReliefWatchUp && CheatVisible && seenMs <= 3000 && InStr(CheatShownText, "right=ENTER: FLAG LINE")
+                ScrambleNote(ok ? "PASS" : "FAIL", "GSPro 4's player board (drawn), then the relief list: with the board alone nothing came up (" . quiet . "; the look " . (lk.up ? "took the board for a panel" : "was not fooled") . ", " . Round(lk.panel * 100) . " / " . Round(lk.card * 100) . " / " . Round(lk.blue * 100) . "%, next read was " . Round(waitLeft / 1000, 1) . " s away); the list was seen " . seenMs . " ms after it came up [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
             } else if (away) {
                 if (j = 3) {
                     while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 9000)
@@ -2103,7 +2207,7 @@ ReliefShotSmoke:
                         if (!ok)
                             fails += 1
                     } else {
-                        ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . " at " . sx . "," . sy . ", Auto-Pick off: the " . nCards . " scramble cards (Select) seen in " . seenMs . " ms, CARD 1-" . nCards . " on the sheet (reads " . readHow . "; top right: " . okSpot . " at " . chx . "," . chy . " " . chw . "x" . chh . "); name clicks " . nameNote . "[" . CheatShownText . "]")
+                        ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . " at " . sx . "," . sy . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick off: the " . nCards . " scramble cards (Select) seen in " . seenMs . " ms, CARD 1-" . nCards . " on the sheet (reads " . readHow . "; top right: " . okSpot . " at " . chx . "," . chy . " " . chw . "x" . chh . "); name clicks " . nameNote . "[" . CheatShownText . "]")
                         if (!ok)
                             fails += 1
                     }
@@ -2214,6 +2318,101 @@ ReliefShotSmoke:
         ExitApp, 1
     }
 Return
+
+; ---- GSPro 4's look, drawn (v5.3.0) ----
+; Bruce's bay photos (2026-11-28) show how GSPro 4 draws the scramble
+; screen.  A phone photo of a projector is no screenshot, so the screen
+; is drawn here from what the photos show: dark solid cards, the
+; highlighted one dark blue with a light blue edge and a bright blue
+; Select button, grey buttons on the others; the player board (dark
+; navy rows, each ending in a blue or red box) in the top left corner;
+; data tiles top right.  Sizes are shares of the picture's height taken
+; from the photos; colours are worked out from them (the Auto-Pick
+; panel in one photo has a known colour).  A drawing, not GSPro: it
+; shows the looks and reads cope with this look.
+; {hbm, names: [{x, y, w, h}], btns: [...]}
+G4Picture(tw, th, names, dists, hi, boardRows := 8, cards := true) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    dc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    H := th
+    G4Fill(dc, 0, 0, tw, Round(H * 0.48), 0x78A0D2)
+    G4Fill(dc, 0, Round(H * 0.48), tw, th - Round(H * 0.48), 0x3C6E32)
+    ; the player board
+    bx := Round(H * 0.013), by := Round(H * 0.020), rowH := Round(H * 0.052), rowP := Round(H * 0.057)
+    if (boardRows > 0) {
+        G4Fill(dc, bx, by, Round(H * 0.29), Round(H * 0.030), 0xC83232)
+        G4Text(dc, "AL", bx + Round(H * 0.006), by, Round(H * 0.2), Round(H * 0.030), Round(H * 0.022), 0xFFFFFF, 0)
+        G4Fill(dc, bx, by + Round(H * 0.030), Round(H * 0.29), Round(H * 0.030), 0x0B111F)
+        G4Text(dc, "332.6yd    11.0yd    Tee", bx + Round(H * 0.006), by + Round(H * 0.030), Round(H * 0.26), Round(H * 0.030), Round(H * 0.013), 0xFFFFFF, 0, 400)
+    }
+    Loop, % boardRows - 1 {
+        ry := by + Round(H * 0.066) + (A_Index - 1) * rowP
+        G4Fill(dc, bx, ry, Round(H * 0.205), rowH, 0x0B111F)
+        G4Fill(dc, bx + Round(H * 0.205), ry, Round(H * 0.045), rowH, A_Index <= 4 ? 0x2563EB : 0xC83232)
+        G4Text(dc, "Player" . A_Index, bx + Round(H * 0.006), ry, Round(H * 0.19), rowH // 2, Round(H * 0.013), 0xFFFFFF, 0, 400)
+        G4Text(dc, "336.1yds    11.0yds    Tee", bx + Round(H * 0.006), ry + rowH // 2, Round(H * 0.19), rowH // 2, Round(H * 0.013), 0xFFFFFF, 0, 400)
+        G4Text(dc, "E", bx + Round(H * 0.205), ry, Round(H * 0.045), rowH, Round(H * 0.026))
+    }
+    ; data tiles
+    Loop, 6 {
+        ty := Round(H * 0.020) + (A_Index - 1) * Round(H * 0.060)
+        G4Fill(dc, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), 0x0B111F)
+        G4Text(dc, 80 + A_Index * 7 . "." . A_Index, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), Round(H * 0.028))
+    }
+    res := {hbm: out, names: [], btns: []}
+    if (cards) {
+        n := names.Length()
+        cw := Round(H * 0.104), ch := Round(H * 0.140), pitch := Round(H * 0.113), edge := Max(2, Round(H * 0.003))
+        x0 := (tw - ((n - 1) * pitch + cw)) // 2, cy := Round(H * 0.606)
+        for k, nm in names {
+            cx := x0 + (k - 1) * pitch
+            if (k = hi) {
+                G4Fill(dc, cx - edge, cy - edge, cw + 2 * edge, ch + 2 * edge, 0x6EA0EB)
+                G4Fill(dc, cx, cy, cw, ch, 0x2C3856)
+            } else {
+                G4Fill(dc, cx, cy, cw, ch, 0x1A222C)
+            }
+            G4Text(dc, k, cx + Round(H * 0.004), cy + Round(H * 0.003), Round(H * 0.02), Round(H * 0.022), Round(H * 0.017), 0xFFFFFF, 0)
+            G4Text(dc, nm, cx, cy + Round(H * 0.012), cw, Round(H * 0.030), Round(H * 0.024))
+            G4Text(dc, dists[k], cx, cy + Round(H * 0.046), cw, Round(H * 0.028), Round(H * 0.022), 0xFFFFFF, 1, 600)
+            G4Text(dc, "ROUGH", cx + Round(H * 0.008), cy + Round(H * 0.077), Round(H * 0.06), Round(H * 0.018), Round(H * 0.012), 0xFFFFFF, 0)
+            G4Text(dc, "2ND", cx + cw - Round(H * 0.040), cy + Round(H * 0.077), Round(H * 0.032), Round(H * 0.018), Round(H * 0.012), 0xFFFFFF, 2)
+            bw := Round(H * 0.081), bh := Round(H * 0.025), bxx := cx + (cw - bw) // 2, byy := cy + Round(H * 0.103)
+            G4Fill(dc, bxx, byy, bw, bh, k = hi ? 0x3B82F6 : 0x374151)
+            G4Text(dc, "Select", bxx, byy, bw, bh, Round(H * 0.015), 0xFFFFFF, 1, 600)
+            res.names.Push({x: cx, y: cy + Round(H * 0.012), w: cw, h: Round(H * 0.030)})
+            res.btns.Push({x: bxx, y: byy, w: bw, h: bh})
+        }
+    }
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
+
+G4Fill(dc, x, y, w, h, rgb) {
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x, rc, 0, "Int"), NumPut(y, rc, 4, "Int"), NumPut(x + w, rc, 8, "Int"), NumPut(y + h, rc, 12, "Int")
+    br := DllCall("CreateSolidBrush", "UInt", ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF), "Ptr")
+    DllCall("FillRect", "Ptr", dc, "Ptr", &rc, "Ptr", br)
+    DllCall("DeleteObject", "Ptr", br)
+}
+
+; align: 0 left, 1 centre, 2 right
+G4Text(dc, text, x, y, w, h, px, rgb := 0xFFFFFF, align := 1, weight := 700) {
+    font := DllCall("CreateFont", "Int", -px, "Int", 0, "Int", 0, "Int", 0, "Int", weight, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 4, "UInt", 0, "Str", "Segoe UI", "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", font, "Ptr")
+    DllCall("SetTextColor", "Ptr", dc, "UInt", ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF))
+    DllCall("SetBkMode", "Ptr", dc, "Int", 1)
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x, rc, 0, "Int"), NumPut(y, rc, 4, "Int"), NumPut(x + w, rc, 8, "Int"), NumPut(y + h, rc, 12, "Int")
+    text := text . ""
+    DllCall("DrawText", "Ptr", dc, "Str", text, "Int", -1, "Ptr", &rc, "UInt", 0x20 | 0x4 | 0x100 | (align = 1 ? 0x1 : align = 2 ? 0x2 : 0))
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteObject", "Ptr", font)
+}
 
 ; A picture of another shape: sky over grass, tw x th, then one part
 ; of the real screenshot `src` (SW x SH) laid on it, `us` times its size against the picture's height: the relief
@@ -2593,7 +2792,7 @@ def screen_watch_only(source, ahk):
         except subprocess.TimeoutExpired:
             returncode, output = -1, "timed out"
         notes = (work / "scramble-checks.txt").read_text(encoding="utf-8-sig") if (work / "scramble-checks.txt").exists() else "No notes recorded"
-        shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left"))]
+        shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left", "GSPro 4"))]
         for line in shown:
             print("SCALE RUN " + line)
         report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
