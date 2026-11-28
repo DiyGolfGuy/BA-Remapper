@@ -1,23 +1,56 @@
 # Website update: BA Remapper 5.3.0
 
-For the bacustomproducts.com session. This file has the facts and wording for the BA Remapper page and for the GitHub repository description. Use the site's own release and listing procedure to apply them. Nothing here asks for emails, payments or any other change. Written 2026-11-27 by the Claude Code session that built 5.3.0.
+A note for the bacustomproducts.com (store) session. It has the facts and wording for the BA Remapper page and for the GitHub repository description. Use the site's own release and listing procedure to apply them. Nothing here asks for emails, payments or any other change. Written 2026-11-27 and completed at the release on 2026-11-28 by the Claude Code session that built 5.3.0.
 
-**Status: candidate, not released.** Do not change the page until Bruce approves the release and the release facts below are filled in from the published files.
+**Status: RELEASED 2026-11-28.** Bruce (17:33): "lets get this fully commited ill sync to my store and download from my store also leave a note for my store about all the updates so we can update everything."
 
-If the 5.2.1 and 5.2.2 changes are not on the page yet, apply [WEBSITE-UPDATE-5.2.1.md](WEBSITE-UPDATE-5.2.1.md) and [WEBSITE-UPDATE-5.2.2.md](WEBSITE-UPDATE-5.2.2.md) first.
+## Do this, in order
 
-## Release facts (filled in at release, from the published files)
+1. **The download.** Bruce runs the store's sync himself. The site's updater picks `BARemapper_Setup_v5.3.0.zip` from the public GitHub release, so the file needs no hand edit. Check afterwards that the page offers 5.3.0 and that the file matches the size and SHA-256 below.
+2. **The page.** Apply "What's new", "Page wording to update", the version history line and the FAQ entries below. If the 5.2.1 and 5.2.2 changes are not on the page yet, apply [WEBSITE-UPDATE-5.2.1.md](WEBSITE-UPDATE-5.2.1.md) and [WEBSITE-UPDATE-5.2.2.md](WEBSITE-UPDATE-5.2.2.md) first.
+3. **Anything that shows a version, date, file size or checksum** takes its value from the release facts table.
+4. **Claims.** Read "Keep the claims accurate" at the end before publishing wording. Bruce is testing this release on a bay after downloading it from the store; do not write that it was tested on a bay until he says so.
+5. **No email** goes out for this update unless Bruce asks for one.
+
+## Release facts (from the published files, downloaded and checked 2026-11-28)
 
 | | |
 |---|---|
 | Version | **5.3.0** |
-| Released | (at release) |
+| Released | 2026-11-28 (published 23:54 UTC, 5:54 pm Central) |
 | Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.3.0 |
-| Setup | `BARemapper_Setup_v5.3.0.zip`, size and SHA-256 at release |
-| Portable | `BARemapper_v5.3.0_portable.zip`, size and SHA-256 at release |
+| Setup | `BARemapper_Setup_v5.3.0.zip`, 1,198,397 bytes, SHA-256 `4c8ce03bbf83d93a91eae5c8534b90e4b92a92a57b4d24afec6ac3879c283773` |
+| Setup link | https://github.com/DiyGolfGuy/BA-Remapper/releases/download/v5.3.0/BARemapper_Setup_v5.3.0.zip |
+| Portable | `BARemapper_v5.3.0_portable.zip`, 1,247,238 bytes, SHA-256 `af035be2b841a6888c9e78a11b35a59a564043830d45a89a78b85229103eaf2e` |
+| Checksums file | `SHA256SUMS.txt` on the release page (both files match it) |
+| Source | main `be915f8203bc745bb8dd5c1098c7771cfc496917` |
 | Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
+| Upgrade | Run the new setup over the old version; profiles and settings are kept (checked by the installer upgrade test on every build). Both new settings are on by default: nothing to set up. |
 
-The site's updater picks `BARemapper_Setup_v<version>.zip` from public GitHub releases, so the download itself needs no hand edit.
+## All the updates in 5.3.0, in one list
+
+What a customer sees:
+
+1. The cheat sheet is a picture of their control box with each button's yellow job on it.
+2. It comes up by itself on GSPro 4's water / OB relief list and on the scramble cards, shows only that screen's jobs, and goes away when the screen closes.
+3. On those screens the buttons work without holding FN.
+4. Scramble cards can be picked from the box (bottom row picks, Aim Right takes; Auto-Pick takes the picked card at zero).
+5. A box press always goes to GSPro, also after a click on another screen.
+6. The Builder shows the box picture and lists every GSPro hotkey by name.
+7. A "share bacustomproducts.com" link on the main window.
+
+What changed underneath (say it only where the page has room for detail):
+
+8. It does not go by exact colours: a dark panel, a strongly coloured button of any colour on a card, and the words Windows reads; each PC learns what its own cards look like.
+9. A relief choice the reader misses in the middle of the list keeps its place, so the numbers the box presses stay right.
+10. Works at every picture size and shape that was tried (see the accuracy notes); on screens under 4K the list and the cards are read enlarged.
+11. Auto-Pick reads the scramble cards a second time, enlarged, when a card may be missing (screens under 4K).
+12. A browser tab, Discord or a folder with GSPro in its title is not taken for the game.
+13. GSPro 4 only: the older GSPro relief menu is no longer read, the Reset Smart Click Spots button is gone, and new installs start on Basic Secondary.
+
+A line for the top of the page, if Bruce wants one (his words: "set it up and never think about it again"):
+
+> Set it up once. Remapper knows GSPro's screens and puts the right jobs on your buttons by itself.
 
 ## What's new in 5.3.0 (for the page)
 
