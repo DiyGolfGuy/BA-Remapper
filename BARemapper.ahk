@@ -4012,10 +4012,10 @@ ScrambleLearnedShape(win) {
 ; high).  No fixed colour: the button is one even colour, strong (any
 ; hue), a few times wider than high, 4% to 17% of the picture's height
 ; wide, with clearly darker paint on at least two of its sides.  Tried
-; on Bruce's six scramble screenshots at three sizes with the colours
-; turned, swapped, halved, dimmed, washed and brightened (17 ways):
-; found every time; on the same views with the cards taken out (972
-; looks): never.  Grass has grain and a fairway or the sky is far wider
+; on Bruce's six scramble screenshots at three sizes, as they are and
+; with the colours turned, swapped, halved, dimmed, washed and
+; brightened (16 ways that keep colour): found every time; on the
+; same views with the cards taken out (972 looks): never.  Grass has grain and a fairway or the sky is far wider
 ; than a button; if scenery ever passes, the read that follows finds
 ; no Select word and the watch leaves that picture alone.
 ; The work has a ceiling: paint that goes on above or below (a button
