@@ -31,7 +31,7 @@ Bullets:
 - **It knows the screen.** When GSPro 4's water or out-of-bounds relief list comes up, or the scramble shot cards, the sheet appears by itself and says what each button does on that screen. When the screen closes, it goes away and every button is back to normal.
 - **No FN needed there.** On the relief list, Aim Right takes the highlighted choice, Aim Left goes to the next one, Tee Left rehits, and Aim Up / Down move a Flag Line drop, without holding FN. FN + Club is still Clear View.
 - **Pick scramble shots from the box.** The bottom row picks a card: Reset Aim card 1, Tee Left card 2, Tee Right card 3, Shot Cam card 4. GSPro shows where that ball is; press another to compare. Aim Right takes it. With Auto-Pick on, the countdown keeps running and takes the card you picked.
-- **Not tied to GSPro's colours.** It finds the list and the cards by what they are (a dark panel, a coloured button on a card, the words), not by exact colours, so brightness, HDR and other colour settings do not matter.
+- **Not tied to GSPro's colours.** It finds the list and the cards by what they are (a dark panel, a coloured button on a card, the words), not by one exact shade, and each PC learns what its own cards look like.
 - **Light on the PC.** It looks at a few pixels of the GSPro picture about three times a second; Windows' own OCR does short reads of one part of the picture when the list or the cards may have come up, and now and then on a new view.
 - Both are on by default and can be turned off on the main window.
 - **Only what works on that screen.** The sheet shows just that screen's jobs: relief jobs on the relief list, CARD 1-4 and TAKE CARD on the scramble cards, Clear View (and anything you add) when FN is held during play.
@@ -60,7 +60,7 @@ Add:
 
 - *Do I still need FN?* For Clear View (FN + Club) and the other yellow jobs during play, yes. On the water / OB relief list and the scramble cards, no: the buttons do that screen's jobs by themselves.
 - *Does watching the screen slow the PC down?* It checks a few pixels of the GSPro picture about three times a second, and reads one part of the picture with Windows OCR when the list or the cards may have come up, and now and then on a new view (once a minute at most after the first minutes). Nothing is uploaded.
-- *Does it depend on GSPro's colours or my display settings?* No. It goes by a dark panel in the corner, a strongly coloured button of any colour on a scramble card, and the words themselves.
+- *Does it depend on GSPro's exact colours?* It does not go by exact colours. It goes by a dark panel in the corner, a strongly coloured button of any colour on a scramble card, and the words themselves.
 - *Can I turn it off?* Yes, two checkboxes on the main window: the sheet coming up by itself, and the buttons working without FN.
 
 ## Sharing (Bruce, 2026-11-27)

@@ -76,10 +76,10 @@ GSPro picture about three times a second while the GSPro picture is on
 screen; a short Windows OCR read of that part of the picture confirms
 it when the list or the cards may have come up. It does not go by exact
 colours: a dark panel in the corner, a strongly coloured button of any
-colour on a card and the words themselves are what count, so brightness,
-HDR and other colour settings do not matter. Whether the list or the
-cards are still up is checked by the words that were read still being
-in place. It works at any resolution, Windows scale and screen count.
+colour on a card and the words themselves are what count. Whether the
+list or the cards are still up is checked by the words that were read
+still being in place. It works at any resolution, Windows scale and
+screen count.
 It keeps working after a click on another screen (a video on screen 2),
 as long as no window covers the GSPro picture.
 Screens: any size from 1024 x 768 to 4K, any shape (4:3, 16:9, 16:10,
