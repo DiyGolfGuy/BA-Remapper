@@ -722,14 +722,22 @@ WatchGameSeek := 0           ; ... looked up again not before this tick
 WatchSeenHwnd := 0           ; the game window the screen watch saw uncovered ...
 WatchSeenTick := 0           ; ... and when (GsproShown)
 ScreenWatchFast := 0         ; quick looks left after a press (see ScreenWatchHurry)
-ReliefWatchSeen := ""        ; what the relief look saw when a read found no list {panel, card, blue, changed}
+ScrambleAutoStamp := ""      ; Auto-Pick's cards with their Select words remembered {id, uses}
+ReliefWatchSeen := ""        ; the look a read found no list in {look, changed}
+ReliefWatchHold := 0         ; no read before this tick, changed picture or not
+ReliefWatchFails := {n: 0, at: 0}   ; reads in a row that found nothing (WatchHold)
+ScrambleBoxSeen := ""        ; the same for the cards
+ScrambleBoxHold := 0
+ScrambleBoxFails := {n: 0, at: 0}
+ScrambleBoxPrev := ""        ; the card strip at the last look (does it stand still?)
+ScrambleBoxWeakNext := 0     ; no small read (cards without a known sign) before this tick
+ScrambleBoxWeakTries := 0    ; small reads that found no cards
 ScrambleFullFor := 0         ; Auto-Pick, small pictures: the cards (armed tick) whose full count is known ...
 ScrambleFullN := 0           ; ... that count (ScrambleRecoverCards)
 ScrambleSmallRetry := 0      ; ... and no enlarged read before this tick (a stray button word)
 ScrambleBoxBest := ""        ; Auto-Pick on: the fullest read of the cards on screen {id, uses, lines}
 ScrambleBoxDeepId := ""      ; ... and the cards the box has read enlarged itself (small pictures)
-ScrambleAutoSeenId := ""     ; Auto-Pick's cards the cheap look has seen ...
-ScrambleAutoGoneId := ""     ; ... and then saw gone (picked by mouse): sheet and frame go at once
+ScrambleAutoGoneId := ""     ; Auto-Pick's cards the watch saw go (picked by mouse): sheet and frame go at once
 ScrambleAutoMiss := 0
 ScreenJobHeld := {}          ; buttons pressed for a screen job, held down (one press per push)
 ReliefWatchWait := 0         ; back-off after a look the OCR read did not confirm
@@ -2914,7 +2922,7 @@ ScreenRowsFree(o) {
 ; his relief screens give 21-56% navy, his round screens at most 9%;
 ; one OCR read decides anyway.
 ReliefLook(win, srcDC := 0) {
-    res := {panel: 0, card: 0, blue: 0, up: false}
+    res := {panel: 0, card: 0, blue: 0, flat: 0, up: false, any: false, bins: "", lum: ""}
     w := Min(Round(win.h * 0.50), win.w)
     if (w < 64 || win.h < 100)
         return res
@@ -2922,12 +2930,22 @@ ReliefLook(win, srcDC := 0) {
     for i, f in [0.08, 0.12, 0.16, 0.20, 0.24, 0.28]
         ys.Push(win.y + Round(win.h * f))
     o := ScreenRows(srcDC, win.x, w, ys)
-    panel := 0, card := 0, blue := 0, n := 0
+    panel := 0, card := 0, blue := 0, flat := 0, n := 0
+    bins := [], lums := []
+    Loop, 48
+        bins.Push(0), lums.Push(0)
     if (o.ok) {
-        Loop, % o.rows {
-            row := o.off[A_Index]
+        rows := o.rows
+        Loop, % rows {
+            ri := A_Index
+            row := o.off[ri]
+            ; the pixel two rows away, inside the copied band
+            vert := (ri = rows) ? -2 * w * 4 : 2 * w * 4
             Loop, 64 {
-                c := NumGet(o.bits + 0, row + Floor((A_Index - 0.5) * w / 64) * 4, "UInt")
+                xi := Floor((A_Index - 0.5) * w / 64)
+                at := row + xi * 4
+                horiz := (xi + 2 < w) ? 8 : -8
+                c := NumGet(o.bits + 0, at, "UInt")
                 b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
                 n += 1
                 if (r <= 50 && g <= 50 && b <= 50 && b >= 18 && b - r >= 10 && b - g >= 6)
@@ -2936,15 +2954,197 @@ ReliefLook(win, srcDC := 0) {
                     card += 1       ; a card (R24 G33 B53)
                 else if (b - r >= 50 && b > 70 && g > 30)
                     blue += 1       ; the highlighted card
+                ; Without colours (Bruce, 2026-11-28: "id rather not rely
+                ; heavily on exact colors"): a dark pixel that looks the
+                ; same two pixels across and two rows away is a panel's
+                ; flat paint, whatever its shade; scenery has grain.
+                lum := r * 77 + g * 150 + b * 29
+                bin := (ri - 1) * 8 + ((A_Index - 1) // 8) + 1
+                lums[bin] += lum >> 8
+                if (lum <= 25600) {
+                    c2 := NumGet(o.bits + 0, at + horiz, "UInt")
+                    if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8) {
+                        c2 := NumGet(o.bits + 0, at + vert, "UInt")
+                        if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8) {
+                            flat += 1
+                            bins[bin] += 1
+                        }
+                    }
+                }
             }
         }
     }
     ScreenRowsFree(o)
     if (!n)
         return res
-    res.panel := panel / n, res.card := card / n, res.blue := blue / n
+    res.panel := panel / n, res.card := card / n, res.blue := blue / n, res.flat := flat / n, res.bins := bins, res.lum := lums
+    ; up: GSPro 4's own panel colours.  any: those, or dark flat paint
+    ; there in any colour, 6% of the samples (the smallest list, OB
+    ; with one choice, gives 9% or more on Bruce's screenshots at every
+    ; size and in every recolouring tried; scenery by day gives none) -
+    ; the screen watch reads the corner then, and only the words read
+    ; decide what it is.
     res.up := (res.panel >= 0.06 && res.panel + res.card + res.blue >= 0.18)
+    res.any := res.up || res.flat >= 0.06
     return res
+}
+
+; Has the screen changed between two looks?  No colour is expected of
+; it: a look is compared with an earlier look at the same place, part
+; by part (8 samples each).  A part differs when its brightness moved
+; by 8 levels on average - one sample going from paint to a letter
+; does that; pixel noise of 12 levels either way did not, on any of
+; Bruce's screenshots.
+; gate (the panel corner): only parts that are flat dark paint in
+; either look count - a panel, a board - so the sky and the trees
+; moving behind them are not "the screen changing"; there a part also
+; differs when its flat paint came or went (5 samples of 8).
+; Returns the number of parts that differ.  Tried on Bruce's
+; screenshots at six sizes, as they are and recoloured 12 ways: the
+; relief list in place of the round's board changes 5 parts or more
+; of the corner (3 count as a change), cards coming up change 3 parts
+; or more of the strip (2 count).
+LookChanged(a, b, gate := true) {
+    if (!IsObject(a) || !IsObject(b) || !IsObject(a.lum) || !IsObject(b.lum) || a.lum.Length() != b.lum.Length())
+        return 0
+    n := 0
+    Loop, % a.lum.Length() {
+        if (gate) {
+            fa := a.bins[A_Index], fb := b.bins[A_Index]
+            if (fa < 4 && fb < 4)
+                continue
+            if (Abs(fa - fb) >= 5) {
+                n += 1
+                continue
+            }
+        }
+        if (Abs(a.lum[A_Index] - b.lum[A_Index]) >= 64)
+            n += 1
+    }
+    return n
+}
+
+; A read found nothing.  How long until a CHANGED picture may be read
+; again (the same picture waits longer anyway, see the watches)?  The
+; first two reads in a row are free - a list or the cards coming up in
+; steps are read at once - then 1.5, 3, 6 and at most 12 s, so a screen
+; that keeps changing without ever showing a list (dark clouds moving
+; behind the board) costs one read in 12 s.  st: {n, at}.
+WatchHold(st) {
+    st.n := (st.at && A_TickCount - st.at < 20000) ? st.n + 1 : 1
+    st.at := A_TickCount
+    return (st.n <= 2) ? 0 : Min(12000, 1500 * (2 ** (st.n - 3)))
+}
+
+; ---- The print that was read, as light and dark (v5.3.0) ----
+; Whether a list or the cards are STILL on screen is not asked of
+; colours: the words that were read are looked for where they were.
+; A word's place gives 48 marks - along two rows of its box, which
+; pixels are on the lighter side.  The same word on another colour
+; (the highlight moved, another display setting) gives the same
+; marks; the word gone gives others.  Tried on the Select / USE words
+; of Bruce's screenshots at three sizes: the same in 13 recolourings
+; and under pixel noise, gone on the same view without the cards.
+TextMask(blk, x, y, w, h) {
+    m := ""
+    for i, f in [0.36, 0.64] {
+        yy := Round(y + h * f)
+        lums := [], lo := 255, hi := 0
+        Loop, 24 {
+            c := ScreenBlockPixel(blk, Round(x + (A_Index - 0.5) * w / 24), yy)
+            if (c < 0) {
+                lums.Push(-1)
+                continue
+            }
+            l := ((c & 0xFF) * 77 + ((c >> 8) & 0xFF) * 150 + ((c >> 16) & 0xFF) * 29) >> 8
+            lums.Push(l)
+            lo := Min(lo, l), hi := Max(hi, l)
+        }
+        ; print = clearly two brightnesses on the row; a mark is on the
+        ; lighter side of the middle between them, so the same word on
+        ; another button colour gives the same marks
+        mid := (hi - lo >= 60) ? (lo + hi) / 2 : 999
+        for k, l in lums
+            m .= (l < 0) ? "x" : (l >= mid ? "1" : "0")
+    }
+    return m
+}
+
+; 1 the same print, 0 another, -1 cannot tell (no print in the marks).
+; The letters are the smaller share of the marks (light print on a
+; dark button, or dark print on a light one); the print is the same
+; when no more marks differ than four in ten of the letters' marks.
+TextMaskSame(a, b) {
+    if (a = "" || StrLen(a) != StrLen(b))
+        return -1
+    ones := 0, zeros := 0, diff := 0
+    Loop, Parse, a
+    {
+        if (A_LoopField = "1")
+            ones += 1
+        else if (A_LoopField = "0")
+            zeros += 1
+        if (A_LoopField != SubStr(b, A_Index, 1))
+            diff += 1
+    }
+    ink := Min(ones, zeros)
+    if (ink < 4)
+        return -1
+    return (diff <= Max(2, ink * 0.4)) ? 1 : 0
+}
+
+; One copy of the screen around some word boxes ([{x, y, w, h}]).
+; srcDC (tests): a DC holding a screenshot.
+TextBlock(boxes, srcDC := 0) {
+    x0 := "", y0 := "", x1 := "", y1 := ""
+    for i, o in boxes {
+        x0 := (x0 = "") ? o.x : Min(x0, o.x), x1 := (x1 = "") ? o.x + o.w : Max(x1, o.x + o.w)
+        y0 := (y0 = "") ? o.y : Min(y0, o.y), y1 := (y1 = "") ? o.y + o.h : Max(y1, o.y + o.h)
+    }
+    if (x0 = "" || x1 - x0 < 2 || y1 - y0 < 2 || (x1 - x0 + 4) * (y1 - y0 + 4) > 6000000)
+        return ""
+    return ScreenBlock(Floor(x0) - 2, Floor(y0) - 2, Ceil(x1 - x0) + 4, Ceil(y1 - y0) + 4, srcDC)
+}
+
+; Remember the print of each word box as it is on screen now.
+TextStamp(boxes, srcDC := 0) {
+    blk := TextBlock(boxes, srcDC)
+    if (!IsObject(blk))
+        return false
+    if (blk.ok) {
+        for i, o in boxes
+            o.mask := TextMask(blk, o.x, o.y, o.w, o.h)
+    }
+    ok := blk.ok
+    ScreenRowsFree(blk)
+    return ok
+}
+
+; Are the remembered words still there?  1 yes (half of them or more),
+; 0 no, -1 cannot tell (nothing remembered, no copy).
+TextStillThere(boxes, srcDC := 0) {
+    known := 0
+    for i, o in boxes {
+        if (o.HasKey("mask") && o.mask != "")
+            known += 1
+    }
+    if (!known)
+        return -1
+    blk := TextBlock(boxes, srcDC)
+    if (!IsObject(blk))
+        return -1
+    same := 0, told := 0
+    if (blk.ok) {
+        for i, o in boxes {
+            if (!o.HasKey("mask") || o.mask = "")
+                continue
+            v := TextMaskSame(o.mask, TextMask(blk, o.x, o.y, o.w, o.h))
+            if (v >= 0)
+                told += 1, same += v
+        }
+    }
+    ScreenRowsFree(blk)
+    return told ? (same * 2 >= told ? 1 : 0) : -1
 }
 
 ; A press just changed the screen: look quickly for the next 1.5 s.
@@ -3010,23 +3210,29 @@ ScreenWatchStep() {
         ScrambleLearn(lc, win)
     }
     ; Auto-Pick reads every 2 s; when the cards are taken with the
-    ; mouse, the cheap look sees them go sooner.  Only for cards the
-    ; look has itself seen (so a GSPro look it cannot see is never
-    ; hidden by it): two looks without them and the sheet, the frame
-    ; and the countdown go; Auto-Pick's next read decides the rest.
-    global ScrambleAutoSeenId, ScrambleAutoGoneId, ScrambleAutoMiss, ScramblePreviewRead
+    ; mouse, the watch sees them go sooner: the Select words that were
+    ; read are remembered once for these cards, and two looks without
+    ; them hide the sheet, the frame and the countdown.  Auto-Pick's
+    ; next read decides the rest.
+    global ScrambleAutoStamp, ScrambleAutoGoneId, ScrambleAutoMiss, ScramblePreviewRead
     if (IsObject(lc) && lc.auto && !CheatCovers(win.x + Round(win.w * 0.15), win.y + Round(win.h * 0.50), Round(win.w * 0.70), Round(win.h * 0.38))) {
-        if (ScrambleBoxLook(win)) {
-            ScrambleAutoSeenId := lc.id
+        if (!IsObject(ScrambleAutoStamp) || ScrambleAutoStamp.id != lc.id || ScrambleAutoStamp.n != lc.n) {
+            boxes := []
+            for i, u in lc.uses
+                boxes.Push({x: u.x, y: u.y, w: u.w, h: u.h})
+            TextStamp(boxes)
+            ScrambleAutoStamp := {id: lc.id, n: lc.n, uses: boxes}
             ScrambleAutoMiss := 0
-        } else if (ScrambleAutoSeenId = lc.id) {
+        } else if (TextStillThere(ScrambleAutoStamp.uses) = 0) {
             ScrambleAutoMiss += 1
-            if (ScrambleAutoMiss >= 2) {
+            if (ScrambleAutoMiss >= 2 && ScrambleAutoGoneId != lc.id) {
                 ScrambleAutoGoneId := lc.id
                 ScramblePreviewRead := ""
                 ScrambleHidePreview()
                 OcrTrace("scramble: cards gone (picked by hand) - sheet and frame hidden")
             }
+        } else {
+            ScrambleAutoMiss := 0
         }
     }
     if (CheatAutoWanted() && !CheatVisible && !FnIsDown)
@@ -3036,46 +3242,58 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
-    global ReliefWatchSeen
+    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
         return
+    ; The list that was read: are its words still where they were?
+    ; (Not a matter of colours - GSPro 4's player board has the panel's
+    ; colours and stands in the same corner once the list has gone.)
+    if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
+        still := TextStillThere(ReliefLast.opts)
+        if (still = -1)
+            still := ReliefLook(win).any ? 1 : 0
+        if (still) {
+            ReliefLast.at := A_TickCount
+            ReliefWatchMiss := 0
+        } else {
+            ReliefWatchMiss += 1
+            if (ReliefWatchMiss >= 2) {
+                ReliefWatchHits := 0
+                ReliefWatchSet(false)
+            }
+        }
+        return
+    }
     look := ReliefLook(win)
-    if (!look.up) {
+    if (!look.any) {
         ReliefWatchSeen := ""
         ReliefWatchHits := 0
         ReliefWatchMiss += 1
         ReliefWatchRetry := 0
         ReliefWatchWait := 0
+        ReliefWatchHold := 0
         if (ReliefWatchUp && ReliefWatchMiss >= 2)
             ReliefWatchSet(false)
         return
     }
     ReliefWatchMiss := 0
     ReliefWatchHits += 1
-    if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
-        ; still up: the read stays good for presses and the sheet
-        ReliefLast.at := A_TickCount
-        return
-    }
-    ; Something navy that was read and was not the list is still
-    ; there (GSPro 4's player board in the top left corner is the same
-    ; dark navy as the relief panel - Bruce's bay photos, 2026-11-28).
-    ; The moment that picture changes - the list coming up over it -
-    ; the wait is over and it is read again; while it stays the same
-    ; it is left alone.
-    if (A_TickCount < ReliefWatchRetry && IsObject(ReliefWatchSeen)
-        && (Abs(look.panel - ReliefWatchSeen.panel) >= 0.04 || Abs(look.card - ReliefWatchSeen.card) >= 0.04 || Abs(look.blue - ReliefWatchSeen.blue) >= 0.03)) {
-        ReliefWatchSeen.changed += 1
-        if (ReliefWatchSeen.changed >= 2)
-            ReliefWatchRetry := 0, ReliefWatchWait := 0
-    } else if (IsObject(ReliefWatchSeen)) {
-        ReliefWatchSeen.changed := 0
+    ; Something dark that was read and was not the list is still there
+    ; (GSPro 4's player board in the top left corner; a dark sky).
+    ; While that picture stays as it is, it is left alone.  The moment
+    ; it changes - the list coming up over it - it is read again.
+    changed := false
+    if (IsObject(ReliefWatchSeen)) {
+        ReliefWatchSeen.changed := (LookChanged(look, ReliefWatchSeen.look, true) >= 3) ? ReliefWatchSeen.changed + 1 : 0
+        changed := (ReliefWatchSeen.changed >= 2)
     }
     ; New panel, or the read was used up by Enter (Lateral Drop and
     ; Flag Line show the lie with the list still up): read it once.
-    if (ReliefWatchHits < 2 || A_TickCount < ReliefWatchRetry || OcrBusy)
+    if (ReliefWatchHits < 2 || OcrBusy || A_TickCount < ReliefWatchHold)
+        return
+    if (A_TickCount < ReliefWatchRetry && !changed)
         return
     if (ReliefWatchUp && (A_TickCount - ReliefLastActTick) < 900)
         return   ; GSPro is still taking the last press
@@ -3090,13 +3308,21 @@ ReliefWatchLook(win) {
     if (IsObject(rel) && rel.found) {
         ReliefWatchSet(true)
         ReliefWatchWait := 0
+        ReliefWatchHold := 0
+        ReliefWatchSeen := ""
+        ReliefWatchFails := {n: 0, at: 0}
     } else {
-        ; something navy that is not the list: look again later, less
-        ; often each time (3, 6, 12 ... 120 s) while it stays as it is
+        ; not the list: the same picture is read again less and less
+        ; often (3, 6, 12 ... 120 s); a changed picture at once, a
+        ; picture that keeps changing at most every 12 s (WatchHold).
+        ; Dark paint in colours the program does not know is read at
+        ; most every 3 s.
         ReliefWatchSet(false)
-        ReliefWatchWait := Min(120000, ReliefWatchWait ? ReliefWatchWait * 2 : 3000)
+        same := IsObject(ReliefWatchSeen) && LookChanged(look, ReliefWatchSeen.look, true) < 3
+        ReliefWatchWait := (same && ReliefWatchWait) ? Min(120000, ReliefWatchWait * 2) : 3000
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
-        ReliefWatchSeen := {panel: look.panel, card: look.card, blue: look.blue, changed: 0}
+        ReliefWatchSeen := {look: look, changed: 0}
+        ReliefWatchHold := A_TickCount + Max(WatchHold(ReliefWatchFails), look.up ? 0 : 3000)
     }
 }
 
@@ -3152,8 +3378,12 @@ ReliefNoFnPress(btnId) {
         return false
     if (SecType[btnId] != "ocr" || !ReliefNoFnAction(SecValue[btnId]))
         return false
+    ; a fresh look at press time: the list's words still there (or,
+    ; with nothing read to compare, a panel still in the corner)
+    global ReliefLast
     win := ReliefWatchWin()
-    if (!win.found || !ReliefLook(win).up) {
+    still := (win.found && IsObject(ReliefLast) && ReliefLast.found) ? TextStillThere(ReliefLast.opts) : -1
+    if (!win.found || still = 0 || (still = -1 && !ReliefLook(win).any)) {
         ReliefWatchSet(false)
         return false
     }
@@ -3447,20 +3677,32 @@ ScrambleBoxWatchStep(win) {
         return
     if (CheatCovers(win.x + Round(win.w * 0.15), win.y + Round(win.h * 0.50), Round(win.w * 0.70), Round(win.h * 0.38)))
         return
-    if (!ScrambleBoxLook(win)) {
-        ScrambleBoxHits := 0
-        ScrambleBoxWait := 0
-        ScrambleBoxMiss += 1
-        if (ScrambleBoxMiss >= 2 && IsObject(ScrambleBoxCards)) {
-            ScrambleBoxCards := ""
-            OcrTrace("scramble watch: cards gone")
-            if (!FnIsDown)
-                CheatHide()
+    global ScrambleBoxSeen, ScrambleBoxHold, ScrambleBoxFails, ScrambleBoxPrev, ScrambleBoxWeakNext, ScrambleBoxWeakTries
+    look := ""
+    still := IsObject(ScrambleBoxCards) ? TextStillThere(ScrambleBoxCards.uses) : -1
+    if (still < 0)
+        look := ScrambleBandLook(win)
+    if (IsObject(ScrambleBoxCards)) {
+        ; Cards that were read: are their Select words still where
+        ; they were?  (Not a matter of colours.)  Words that cannot be
+        ; checked: the sign the cards were found by - or, for cards
+        ; found without one, the strip as it was when they were read.
+        if (still < 0)
+            still := ScrambleBoxCards.weak ? (LookChanged(look, ScrambleBoxCards.look, false) < 2) : look.strong
+        if (!still) {
+            ScrambleBoxMiss += 1
+            if (ScrambleBoxMiss >= 2) {
+                ScrambleBoxCards := ""
+                ScrambleBoxHits := 0
+                ScrambleBoxPrev := ""
+                OcrTrace("scramble watch: cards gone")
+                if (!FnIsDown)
+                    CheatHide()
+            }
+            return
         }
-        return
     }
     ScrambleBoxMiss := 0
-    ScrambleBoxHits += 1
     ; A second opinion (v5.3.0): fewer than four cards were read and
     ; nothing has been picked yet - one more read about a second and a
     ; half later.  The green's moving grid can spoil a single read (as
@@ -3478,32 +3720,101 @@ ScrambleBoxWatchStep(win) {
         }
         OcrBusy := false
         if (IsObject(rd) && rd.n > sc.n && rd.n <= 4) {
-            ScrambleBoxCards := {uses: rd.uses, n: rd.n, hwnd: win.hwnd, auto: false, id: "b" . A_TickCount, lines: rd.lines, how: sc.how . "; again " . rd.how, at: A_TickCount, again: true}
+            ScrambleBoxCards := {uses: rd.uses, n: rd.n, hwnd: win.hwnd, auto: false, id: "b" . A_TickCount, lines: rd.lines, how: sc.how . "; again " . rd.how, at: A_TickCount, again: true, weak: sc.weak, look: sc.look}
+            TextStamp(ScrambleBoxCards.uses)
             ScrambleLearn(ScrambleBoxCards, win)
             OcrTrace("scramble watch: " . rd.n . " cards on a second read (" . rd.how . ")")
         }
         return
     }
-    if (IsObject(ScrambleBoxCards) || ScrambleBoxHits < 2 || A_TickCount < ScrambleBoxRetry || OcrBusy)
+    if (IsObject(ScrambleBoxCards) || !IsObject(look))
+        return
+    ; No cards known.  Does the strip stand still (as at the last
+    ; look), and has it changed since a read that found no cards in it?
+    stands := IsObject(ScrambleBoxPrev) && LookChanged(look, ScrambleBoxPrev, false) < 2
+    ScrambleBoxPrev := look
+    changed := false
+    if (IsObject(ScrambleBoxSeen)) {
+        ScrambleBoxSeen.changed := (LookChanged(look, ScrambleBoxSeen.look, false) >= 2) ? ScrambleBoxSeen.changed + 1 : 0
+        changed := (ScrambleBoxSeen.changed >= 2)
+    }
+    if (look.strong) {
+        ; a sign of the cards: read once the picture stands still (or
+        ; at the second look with the sign, over moving scenery); a
+        ; picture that was read and held no cards is left alone while
+        ; it stays as it is and read again the moment it changes
+        ScrambleBoxHits += 1
+        if ((ScrambleBoxHits < 2 && !stands) || A_TickCount < ScrambleBoxHold)
+            return
+    } else {
+        ; No sign the program knows.  Cards in a look it has never
+        ; seen are still found: one small read of the strip when the
+        ; picture has changed and stands still - at most every 5 s,
+        ; and once a minute after 20 such reads without cards, or when
+        ; this PC has learned its cards on this picture shape (then
+        ; its own sign is the one to go by).
+        ScrambleBoxHits := 0
+        if (!stands || A_TickCount < ScrambleBoxWeakNext)
+            return
+    }
+    ; (a sign showing up on a picture that only had a small read is
+    ; read in full at once)
+    if (OcrBusy || (A_TickCount < ScrambleBoxRetry && !changed && !(look.strong && IsObject(ScrambleBoxSeen) && !ScrambleBoxSeen.strong)))
         return
     OcrLockTake()
     uses := "", readLines := "", readHow := ""
     try {
-        rd := ScrambleBoxRead(win)
-        uses := rd.uses, readLines := rd.lines, readHow := rd.how
+        if (look.strong || ScrambleStripProbe(win)) {
+            rd := ScrambleBoxRead(win)
+            uses := rd.uses, readLines := rd.lines, readHow := rd.how
+        }
     } catch appErr {
         LogAppError("ScrambleBoxWatch", appErr)
     }
     OcrBusy := false
     if (IsObject(uses) && uses.Length() >= 2) {
-        ScrambleBoxCards := {uses: uses, n: Min(uses.Length(), 4), hwnd: win.hwnd, auto: false, id: "b" . A_TickCount, lines: readLines, how: readHow, at: A_TickCount, again: false}
+        ScrambleBoxCards := {uses: uses, n: Min(uses.Length(), 4), hwnd: win.hwnd, auto: false, id: "b" . A_TickCount, lines: readLines, how: readHow, at: A_TickCount, again: false, weak: !look.strong, look: look}
         ScrambleBoxWait := 0
+        ScrambleBoxHold := 0
+        ScrambleBoxSeen := ""
+        ScrambleBoxFails := {n: 0, at: 0}
+        ScrambleBoxWeakTries := 0
+        TextStamp(ScrambleBoxCards.uses)      ; the Select words as they stand, for "still there?"
         ScrambleLearn(ScrambleBoxCards, win)
-        OcrTrace("scramble watch: " . uses.Length() . " cards on screen (" . readHow . "; picture " . win.w . " x " . win.h . ")")
+        OcrTrace("scramble watch: " . uses.Length() . " cards on screen (" . readHow . "; picture " . win.w . " x " . win.h . (look.strong ? "" : "; no sign known - found by the small read") . ")")
     } else {
-        ScrambleBoxWait := Min(30000, ScrambleBoxWait ? ScrambleBoxWait * 2 : 3000)
+        ; No cards in this picture.  While it stays as it is, it is
+        ; read again less and less often (after a sign: 3, 6, 12, 24,
+        ; 30 s; without one: 30, 60, 120 s).  A changed picture is read
+        ; at once after a sign, one that keeps changing at most every
+        ; 12 s (WatchHold).
+        same := IsObject(ScrambleBoxSeen) && LookChanged(look, ScrambleBoxSeen.look, false) < 2
+        if (look.strong) {
+            ScrambleBoxWait := (same && ScrambleBoxWait) ? Min(30000, ScrambleBoxWait * 2) : 3000
+            ScrambleBoxHold := A_TickCount + WatchHold(ScrambleBoxFails)
+        } else {
+            ScrambleBoxWait := (same && ScrambleBoxWait) ? Min(120000, ScrambleBoxWait * 2) : 30000
+            ScrambleBoxWeakTries += 1
+            ScrambleBoxWeakNext := A_TickCount + ((ScrambleBoxWeakTries >= 20 || ScrambleLearnedShape(win)) ? 60000 : 5000)
+        }
         ScrambleBoxRetry := A_TickCount + ScrambleBoxWait
+        ScrambleBoxSeen := {look: look, changed: 0, strong: look.strong}
     }
+}
+
+; One small read of the card strip (0.56 to 0.86 heights down, the
+; middle 1.7 heights - a third of what a full read of a 4K picture
+; takes), at the size the reader needs for this picture: the number
+; of USE / Select words in it.
+ScrambleStripProbe(win) {
+    w := Min(win.w, Round(win.h * 1.7))
+    x := win.x + (win.w - w) // 2, y := win.y + Round(win.h * 0.56), h := Round(win.h * 0.30)
+    f := (win.h >= 1300) ? 1 : (win.h >= 850) ? 2 : 3
+    o := (f = 1) ? OcrRegion(x, y, w, h) : OcrRegionScaled(x, y, w, h, f)
+    n := ScrambleButtons({lines: o.lines}).Length()
+    if (n)
+        OcrTrace("scramble watch: small read of the strip (" . f . "x) - " . n . " Select words")
+    return n
 }
 
 ; The card buttons for the box, every one of them (v5.3.0).  One read
@@ -3620,119 +3931,213 @@ ScrambleFillGaps(uses) {
 }
 
 ; The scramble cards in the card strip, 0.56 to 0.86 heights down,
-; across the middle: the highlighted card's bright blue Select button
-; (GSPro 4), or the older look's chosen-card colour: 80 samples on
-; each of 7 rows.
-; Bruce's 2/3/4-player screens: 1.4-7.9% card navy (UI 20% smaller
-; or bigger, 15% darker or brighter); his relief screens: 0.2% at
-; most.  srcDC (tests): a DC holding a screenshot.
-ScrambleBoxLook(win, srcDC := 0) {
-    if (ScrambleLearnedLook(win, srcDC))
-        return true
+; across the middle, in ONE copy.  Bruce, 2026-11-28: "people may
+; change there colors and there scenary so id rather not rely heavily
+; on exact colors".  The signs that say "cards" are therefore several,
+; and none of them is one fixed shade for every PC:
+;   - this PC's own learned cards (the colours GSPro really draws
+;     here, learned from every read that found cards);
+;   - a flat, strongly coloured button inside a darker card (the
+;     highlighted card's Select / USE button - blue on Bruce's
+;     screens, any colour will do; on his six screenshots it is found
+;     at every size and in every recolouring that keeps any colour);
+;   - the older look's chosen card (R2 G39 B58), kept for it.
+; With one of these the strip is read in full at once.  Without any
+; (a look the program has never seen, a display without colour) the
+; watch still finds the cards, more slowly: see ScrambleBoxWatchStep.
+; The words read decide in every case.
+; lum: the strip's brightness in 70 parts, for LookChanged.
+; srcDC (tests): a DC holding a screenshot.  {strong, lum}
+ScrambleBandLook(win, srcDC := 0) {
+    res := {strong: false, lum: ""}
+    learned := ScrambleLearnedLook(win, srcDC) ? true : false
+    res.strong := learned
     ; The middle 70% of Bruce's 16:10 pictures is 1.13 heights wide.
     ; On a wider picture (16:9, ultrawide) the cards still stand in the
     ; middle, so the look keeps that width there instead of thinning
     ; out across the extra width.
     w := Min(Round(win.w * 0.70), Round(win.h * 1.13))
     if (w < 80 || win.h < 100)
-        return false
+        return res
     ys := []
     for i, f in [0.56, 0.61, 0.66, 0.71, 0.76, 0.81, 0.86]
         ys.Push(win.y + Round(win.h * f))
     o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
-    navy := 0, n := 0
     if (o.ok) {
+        navy := 0, n := 0
+        lums := []
+        Loop, 70
+            lums.Push(0)
         Loop, % o.rows {
-            row := o.off[A_Index]
+            ri := A_Index
+            row := o.off[ri]
             Loop, 80 {
                 c := NumGet(o.bits + 0, row + Floor((A_Index - 0.5) * w / 80) * 4, "UInt")
                 b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
                 n += 1
                 if (r <= 20 && g >= 26 && g <= 56 && b >= 40 && b <= 80 && b - g >= 8 && g - r >= 18)
-                    navy += 1       ; the chosen card's teal-navy (R2 G39 B58)
+                    navy += 1       ; the older look's chosen card (R2 G39 B58)
+                lums[(ri - 1) * 10 + ((A_Index - 1) // 8) + 1] += (r * 77 + g * 150 + b * 29) >> 8
             }
         }
+        res.lum := lums
+        res.strong := learned || (n && navy / n >= 0.007) || ScrambleAccentButton(o, w, ys[ys.MaxIndex()] - ys[1] + 1, win.h)
     }
-    seen := (n && navy / n >= 0.007)
-    ; GSPro 4 (Bruce's photos of his bays, 2026-11-28): the cards are
-    ; dark and solid, the highlighted card is a dark blue with a light
-    ; blue edge - not the older teal - and its Select button is bright
-    ; blue.  That button is looked for in the same copy.
-    if (!seen && o.ok)
-        seen := ScrambleBlueButton(o, w, ys[ys.MaxIndex()] - ys[1] + 1, win.h)
     ScreenRowsFree(o)
-    return seen
+    return res
 }
 
-; A bright blue button inside a dark card, anywhere in the copied
-; band (o: ScreenRows, w x bandH pixels, the picture is winH high).
-; The exact shades do not matter: the button is a saturated blue, a
-; few times wider than high, 4% to 17% of the picture's height wide,
-; with dark card on at least two of its sides.  Scenery (water, sky)
-; is not shaped like that; if it ever is, the read that follows finds
-; no Select word and the watch backs off.
-ScrambleBlueButton(o, w, bandH, winH) {
+; A strong sign of the cards in the strip (see ScrambleBandLook)?
+ScrambleBoxLook(win, srcDC := 0) {
+    return ScrambleBandLook(win, srcDC).strong
+}
+
+; Has this PC learned its cards on a picture of this shape?
+ScrambleLearnedShape(win) {
+    global ScrambleLearned
+    asp := Round(win.w * 1000 / win.h)
+    for n, pat in ScrambleLearned {
+        if (IsObject(pat) && Abs(pat.aspect - asp) <= 20)
+            return true
+    }
+    return false
+}
+
+; A flat, strongly coloured button inside a darker card, anywhere in
+; the copied band (o: ScreenRows, w x bandH pixels, the picture is winH
+; high).  No fixed colour: the button is one even colour, strong (any
+; hue), a few times wider than high, 4% to 17% of the picture's height
+; wide, with clearly darker paint on at least two of its sides.  Tried
+; on Bruce's six scramble screenshots at three sizes with the colours
+; turned, swapped, halved, dimmed, washed and brightened (17 ways):
+; found every time; on the same views with the cards taken out (972
+; looks): never.  Grass has grain and a fairway or the sky is far wider
+; than a button; if scenery ever passes, the read that follows finds
+; no Select word and the watch leaves that picture alone.
+; The work has a ceiling: paint that goes on above or below (a button
+; is low) or sideways (a button is short) is skipped after two
+; pixels, and one look measures at most 12 patches (it starts on
+; another row each time, so nothing is passed over for long).  On
+; Bruce's screenshots a look reads about 2,400 pixels, as the blue-
+; only look before it did.
+ScrambleAccentButton(o, w, bandH, winH) {
+    static turn := 0
     stepY := Max(2, Round(winH * 0.008)), stepX := Max(2, Round(winH * 0.015))
-    px := Max(1, winH // 1080)
-    minW := winH * 0.04, maxW := winH * 0.17
+    px := Max(1, winH // 540)
+    minW := winH * 0.04, maxW := Round(winH * 0.17)
+    maxH := winH * 0.055, low := Round(winH * 0.06)
     tol := Max(2, Round(winH * 0.005))         ; a letter's edge inside the button, a soft pixel
-    y := Round(winH * 0.04)                    ; the band starts 0.56 down: rows from 0.60
-    while (y < bandH) {
-        x := 0
-        while (x < w) {
+    y0 := Round(winH * 0.04)                   ; the band starts 0.56 down: rows from 0.60
+    nRows := (bandH - 3 - y0) // stepY
+    if (nRows < 1)
+        return false
+    turn := Mod(turn + 1, 3)
+    budget := 12
+    Loop, % nRows {
+        y := y0 + Mod(A_Index - 1 + turn * (nRows // 3), nRows) * stepY
+        x := 0, wide := -1
+        while (x < w - 3) {
             c := NumGet(o.bits + 0, (y * w + x) * 4, "UInt")
-            if ((c & 0xFF) < 165 || !ScrambleIsBtnBlue(c)) {
+            b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+            ; strongly coloured: bright with clear colour, or less bright
+            ; with vivid colour (a green or a dimmed button is as vivid
+            ; as a blue one but its strongest channel is lower)
+            mx := Max(r, g, b), vivid := mx - Min(r, g, b)
+            if (vivid < 70 || (mx < 140 && (mx < 100 || vivid < 100))) {
+                x += stepX
+                wide := -1
+                continue
+            }
+            ; still inside a stretch already found too wide (sky, a fairway)
+            if (wide >= 0 && ScrambleSameColour(c, wide, 26)) {
                 x += stepX
                 continue
             }
+            ; even paint: the same two pixels across and two rows down
+            if (!ScrambleSameColour(c, NumGet(o.bits + 0, (y * w + x + 2) * 4, "UInt"), 10)
+                || !ScrambleSameColour(c, NumGet(o.bits + 0, ((y + 2) * w + x) * 4, "UInt"), 10)) {
+                x += stepX
+                continue
+            }
+            ; the same paint a little way above or below: taller than
+            ; any button (the edge of the band counts as other paint)
+            if ((y - low >= 0 && ScrambleSameColour(c, NumGet(o.bits + 0, ((y - low) * w + x) * 4, "UInt"), 26))
+                || (y + low < bandH && ScrambleSameColour(c, NumGet(o.bits + 0, ((y + low) * w + x) * 4, "UInt"), 26))) {
+                x += stepX
+                continue
+            }
+            ; the same paint half a button and a whole button further on:
+            ; wider than any button
+            if (x + maxW < w && ScrambleSameColour(c, NumGet(o.bits + 0, (y * w + x + maxW) * 4, "UInt"), 26)
+                && ScrambleSameColour(c, NumGet(o.bits + 0, (y * w + x + maxW // 2) * 4, "UInt"), 26)) {
+                wide := c
+                x += stepX
+                continue
+            }
+            budget -= 1
+            if (budget < 0)
+                return false
             ; the button's width on this row (its white word may cut through)
-            L := ScrambleBlueEnd(o, w, y, x, -px, tol, 0)
-            R := ScrambleBlueEnd(o, w, y, x, px, tol, w - 1)
-            runW := R - L + 1
-            if (runW >= minW && runW <= maxW) {
+            xl := ScrambleRunEnd(o, w, y, x, -px, tol, 0, c, maxW)
+            xr := ScrambleRunEnd(o, w, y, x, px, tol, w - 1, c, maxW)
+            runW := xr - xl + 1
+            if (runW > maxW) {
+                wide := c
+                x += stepX
+                continue
+            }
+            if (runW >= minW) {
                 ; its height, in the button's left margin (clear of the word)
-                cx := L + Round(runW * 0.08)
-                T := y
-                while (T - 1 >= 0 && ScrambleIsBtnBlue(NumGet(o.bits + 0, ((T - 1) * w + cx) * 4, "UInt")))
-                    T -= 1
-                B := y
-                while (B + 1 < bandH && ScrambleIsBtnBlue(NumGet(o.bits + 0, ((B + 1) * w + cx) * 4, "UInt")))
-                    B += 1
-                bh := B - T + 1
-                if (bh >= winH * 0.010 && bh <= winH * 0.055 && runW >= bh * 1.8 && runW <= bh * 7.5) {
-                    ; dark card just beside and above the button
-                    dark := 0, my := (T + B) // 2
-                    for i, pt in [[L - tol, my], [R + tol, my], [(L + R) // 2, T - tol]] {
+                cx := xl + Round(runW * 0.08)
+                yt := y
+                while (yt - 1 >= 0 && y - yt <= maxH && ScrambleSameColour(c, NumGet(o.bits + 0, ((yt - 1) * w + cx) * 4, "UInt"), 26))
+                    yt -= 1
+                yb := y
+                while (yb + 1 < bandH && yb - yt <= maxH && ScrambleSameColour(c, NumGet(o.bits + 0, ((yb + 1) * w + cx) * 4, "UInt"), 26))
+                    yb += 1
+                bh := yb - yt + 1
+                if (bh >= winH * 0.010 && bh <= maxH && runW >= bh * 1.8 && runW <= bh * 7.5) {
+                    ; clearly darker paint just beside and above the button
+                    lumB := r * 77 + g * 150 + b * 29
+                    dark := 0, my := (yt + yb) // 2
+                    for i, pt in [[xl - tol - px, my], [xr + tol + px, my], [(xl + xr) // 2, yt - tol - px]] {
                         if (pt[1] < 0 || pt[1] >= w || pt[2] < 0 || pt[2] >= bandH)
                             continue
                         c3 := NumGet(o.bits + 0, (pt[2] * w + pt[1]) * 4, "UInt")
-                        if ((c3 & 0xFF) <= 125 && ((c3 >> 8) & 0xFF) <= 100 && ((c3 >> 16) & 0xFF) <= 100)
+                        if (((c3 >> 16) & 0xFF) * 77 + ((c3 >> 8) & 0xFF) * 150 + (c3 & 0xFF) * 29 <= lumB * 0.6)
                             dark += 1
                     }
                     if (dark >= 2)
                         return true
                 }
             }
-            x := Max(R, x) + stepX
+            x := Max(xr, x) + stepX
         }
-        y += stepY
     }
     return false
 }
 
-; Where the blue (or the white of the word on it) ends on row y,
+; Two pixels of one colour (each channel within t)?
+ScrambleSameColour(a, b, t) {
+    return (Abs((a & 0xFF) - (b & 0xFF)) <= t && Abs(((a >> 8) & 0xFF) - ((b >> 8) & 0xFF)) <= t && Abs(((a >> 16) & 0xFF) - ((b >> 16) & 0xFF)) <= t)
+}
+
+; Where the colour c0 (or the white of the word on it) ends on row y,
 ; going from x in steps of dir; up to tol pixels of anything else are
-; stepped over.
-ScrambleBlueEnd(o, w, y, x, dir, tol, limit) {
-    last := x, miss := 0
+; stepped over.  Gives up once it is more than maxW from the start.
+ScrambleRunEnd(o, w, y, x, dir, tol, limit, c0, maxW) {
+    x0 := x, last := x, miss := 0
+    b0 := c0 & 0xFF, g0 := (c0 >> 8) & 0xFF, r0 := (c0 >> 16) & 0xFF
     Loop {
         x += dir
         if ((dir < 0 && x < limit) || (dir > 0 && x > limit))
             break
         c := NumGet(o.bits + 0, (y * w + x) * 4, "UInt")
         b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
-        if ((b >= 165 && r <= 120 && b - r >= 90 && g >= 60 && g <= b - 30) || (b >= 185 && g >= 185 && r >= 185)) {
+        if ((Abs(b - b0) <= 26 && Abs(g - g0) <= 26 && Abs(r - r0) <= 26) || (b >= 185 && g >= 185 && r >= 185)) {
             last := x, miss := 0
+            if (Abs(last - x0) > maxW)
+                break
         } else {
             miss += Abs(dir)
             if (miss > tol)
@@ -3740,13 +4145,6 @@ ScrambleBlueEnd(o, w, y, x, dir, tol, limit) {
         }
     }
     return last
-}
-
-; The Select button's blue (a pixel as read from a copy: 0x00RRGGBB).
-; GSPro 4's is near R59 G130 B246, the older one R27 G128 B198.
-ScrambleIsBtnBlue(c) {
-    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
-    return (b >= 165 && r <= 120 && b - r >= 90 && g >= 60 && g <= b - 30)
 }
 
 ; ---- Learned scramble cards (v5.3.0, "make it smarter to work every
@@ -3969,8 +4367,10 @@ ReliefProbe() {
         return ReliefLast
     }
     ReliefLast := ReliefRead(wr)
-    if (ReliefLast.found)
+    if (ReliefLast.found) {
+        TextStamp(ReliefLast.opts)     ; the words as they stand, for "still there?"
         OcrTrace("  GSPro 4 relief panel: " . ReliefNote(ReliefLast))
+    }
     return ReliefLast
 }
 
@@ -3988,11 +4388,13 @@ ReliefRead(win, reader := "") {
     sc := (win.h >= 1300) ? 1 : (win.h >= 950) ? 2 : 3
     o := ReliefReadPart(r, sc, reader)
     rel := ReliefParse(o.lines)
-    ; Nothing read although the panel's colours are there (a very small
-    ; picture: 1024 x 637 in the Windows tests): once more, one step
-    ; larger.  Not when the panel is not on screen - an FN press during
-    ; play costs one read, as before.
-    if (!rel.found && sc < 4 && (IsObject(reader) || ReliefLook(win).up)) {
+    ; Nothing read although something dark and flat stands in the
+    ; corner (a very small picture: 1024 x 637 in the Windows tests):
+    ; once more, one step larger.  Not when the corner is scenery - an
+    ; FN press during play costs one read, as before - and not on a 4K
+    ; picture, whose print is large enough as it is (GSPro 4's player
+    ; board stands in this corner all round long).
+    if (!rel.found && sc < 4 && (IsObject(reader) || (win.h < 2000 && ReliefLook(win).any))) {
         oB := ReliefReadPart(r, sc + 1, reader)
         relB := ReliefParse(oB.lines)
         if (relB.found)
@@ -4226,9 +4628,14 @@ ReliefMedian(vals) {
     return (n & 1) ? a[(n + 1) // 2] : (a[n // 2] + a[n // 2 + 1]) / 2
 }
 
-; Which choice is highlighted: its card is blue (about R9 G52 B99
-; against R24 G33 B53).  Samples just left of the title and in the
-; gap under it.  0 when no single card is clearly blue.
+; Which choice is highlighted.  On Bruce's screens its card is blue
+; (about R9 G52 B99 against R24 G33 B53), but no colour is expected
+; (Bruce, 2026-11-28: "id rather not rely heavily on exact colors"):
+; the highlighted card is the one that stands out from the others -
+; more colourful and lighter than every other card, or, with three
+; or more cards, simply the one card that is not like the rest.
+; Samples just left of the title and in the gap under it.  0 when no
+; single card stands out.
 ; pixFn (tests): a Func called (x, y) returning a 0x00BBGGRR colour.
 ReliefSelected(rel, pixFn := "") {
     if (!IsObject(rel) || !rel.found)
@@ -4238,20 +4645,25 @@ ReliefSelected(rel, pixFn := "") {
     best := 0
     bestV := -999
     secondV := -999
+    cards := []
     for i, o in rel.opts {
         h := o.h
         pts := [[o.x - h * 0.45, o.y + h * 0.3], [o.x - h * 0.45, o.y + h * 0.7]
             , [o.x + h * 0.6, o.y + h * 1.25], [o.x + h * 1.6, o.y + h * 1.25], [o.x + h * 2.6, o.y + h * 1.25]]
-        vals := []
+        rs := [], gs := [], bs := []
         for k, p in pts {
             c := pixFn.Call(Round(p[1]), Round(p[2]))
             if (c = "" || c < 0 || c > 0xFFFFFF)
                 continue
-            vals.Push(((c >> 16) & 0xFF) - (c & 0xFF))
+            rs.Push(c & 0xFF), gs.Push((c >> 8) & 0xFF), bs.Push((c >> 16) & 0xFF)
         }
-        if (vals.MaxIndex() < 3)
+        if (rs.MaxIndex() < 3)
             continue
-        m := ReliefMedian(vals)
+        cr := ReliefMedian(rs), cg := ReliefMedian(gs), cb := ReliefMedian(bs)
+        cards.Push({i: i, r: cr, g: cg, b: cb})
+        ; how much the card stands out: its colourfulness plus its
+        ; lightness
+        m := Max(cr, cg, cb) - Min(cr, cg, cb) + (cr * 77 + cg * 150 + cb * 29) / 256
         if (m > bestV) {
             secondV := bestV
             bestV := m
@@ -4260,7 +4672,28 @@ ReliefSelected(rel, pixFn := "") {
             secondV := m
         }
     }
-    return (best && bestV >= 50 && bestV - secondV >= 25) ? best : 0
+    if (best && bestV - secondV >= 25)
+        return best
+    ; Three or more cards and none lighter or more colourful: the one
+    ; card unlike the rest (a highlight that is darker, say)
+    if (cards.Length() < 3)
+        return 0
+    rs := [], gs := [], bs := []
+    for k, cd in cards
+        rs.Push(cd.r), gs.Push(cd.g), bs.Push(cd.b)
+    mr := ReliefMedian(rs), mg := ReliefMedian(gs), mb := ReliefMedian(bs)
+    best := 0, bestV := -1, secondV := -1
+    for k, cd in cards {
+        d := Max(Abs(cd.r - mr), Abs(cd.g - mg), Abs(cd.b - mb))
+        if (d > bestV) {
+            secondV := bestV
+            bestV := d
+            best := cd.i
+        } else if (d > secondV) {
+            secondV := d
+        }
+    }
+    return (bestV >= 20 && secondV * 2 <= bestV) ? best : 0
 }
 
 ; One copy of the screen under every point ReliefSelected samples.

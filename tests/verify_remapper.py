@@ -1922,6 +1922,156 @@ ReliefShotSmoke:
         if (!ok)
             fails += 1
         ScrambleLearned := saveLearned
+        ; ---- No fixed colours (v5.3.0) ----
+        ; Bruce, 2026-11-28: "people may change there colors and there
+        ; scenary so id rather not rely heavily on exact colors".  His
+        ; own screenshots with their colours changed twelve ways: turned
+        ; round the colour wheel, red and blue swapped, half and no
+        ; colour, washed out, dimmed, brightened.  The cards' sign must
+        ; be there in every one that keeps any colour and never on the
+        ; same view without the cards; the relief list's corner must be
+        ; taken for "read this" in every one.
+        ncLearned := ScrambleLearned, ScrambleLearned := {}
+        recols := [["hue +60", HueMatrix(60), ""], ["hue +120", HueMatrix(120), ""], ["hue +180", HueMatrix(180), ""], ["hue +240", HueMatrix(240), ""], ["hue +300", HueMatrix(300), ""]
+            , ["red and blue swapped", [0, 0, 1, 0, 1, 0, 1, 0, 0], ""], ["half colour", SatMatrix(0.5), ""], ["strong colour", SatMatrix(1.5), ""], ["no colour", SatMatrix(0), ""]
+            , ["washed out", [0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85], [0.12, 0.12, 0.12]], ["dimmed", [0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7], ""], ["brightened", [1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15], [0.04, 0.04, 0.04]]]
+        ncNote := "", ncBad := 0, ncN := 0, ncLeast := 99
+        for i, f in ["gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p.jpg", "gspro-2p-select.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg"] {
+            ncSrc := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int")
+            for k, tw in (f = "gspro-4p-select.jpg" ? [1920, 1280, ncW] : [1920]) {
+                th := Round(ncH * tw / ncW)
+                ncBase := ShotScaled(ncSrc, ncW, ncH, tw, th)
+                ncBare := ShotNoCards(ncBase, tw, th)
+                ncWin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+                for q, rcl in recols {
+                    ncA := ShotRecolour(ncBase, tw, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBare, tw, th, rcl[2], rcl[3])
+                    ; three looks each: a look starts on another row every time
+                    sa := 0, sb := 0
+                    Loop, 3 {
+                        la := ShotLook("cards", ncWin, ncA), lb := ShotLook("cards", ncWin, ncB)
+                        sa += (la.strong ? 1 : 0)
+                        sb += (lb.strong ? 1 : 0)
+                    }
+                    ch := LookChanged(la, lb, false)
+                    ncLeast := Min(ncLeast, ch)
+                    ok := (sa = (rcl[1] = "no colour" ? 0 : 3)) && sb = 0 && ch >= 2
+                    ncN += 1
+                    if (!ok)
+                        ncBad += 1, ncNote .= f . " " . tw . " wide, " . rcl[1] . ": sign on " . sa . " of 3 looks, without the cards on " . sb . ", parts changed " . ch . "; "
+                    DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB)
+                }
+                DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
+            }
+            DllCall("DeleteObject", "Ptr", ncSrc)
+        }
+        ScrambleNote(ncBad ? "FAIL" : "PASS", "no fixed colours, scramble cards: Bruce's 6 screenshots (one of them at 3 sizes) recoloured 12 ways, " . ncN . " pictures - the cards' sign (a strongly coloured button of any colour in a darker card) was there on every look in every colouring that keeps colour, not once on the same view without the cards, and without any colour there is no sign (the small read finds those); cards coming up changed " . ncLeast . " or more of the strip's 70 parts (2 count)" . (ncBad ? " - " . ncBad . " WRONG: " . SubStr(ncNote, 1, 1500) : ""))
+        if (ncBad)
+            fails += 1
+        ; the relief list's corner, and the round's board it takes the place of
+        ncSrc := LoadPicture(dir . "\gspro-4p.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        ncBoardH := Round(NumGet(bm, 8, "Int") * 1920 / NumGet(bm, 4, "Int"))
+        ncBoard := ShotScaled(ncSrc, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), 1920, ncBoardH)
+        DllCall("DeleteObject", "Ptr", ncSrc)
+        ncNote := "", ncBad := 0, ncN := 0, ncLeast := 99, ncUp := 0, ncFlat := 1
+        for i, f in ["relief-water-flagline.jpg", "relief-water-lateral.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan-picked.jpg"] {
+            ncSrc := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int")
+            for k, tw in (f = "relief-ob-rehit.jpg" ? [1920, 1280] : [1920]) {
+                th := Round(ncH * tw / ncW)
+                ncBase := ShotScaled(ncSrc, ncW, ncH, tw, th)
+                ncBd := (tw = 1920) ? ncBoard : ShotScaled(ncBoard, 1920, ncBoardH, tw, Round(ncBoardH * tw / 1920))
+                ncWin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+                ncBWin := {found: true, x: 0, y: 0, w: tw, h: Round(ncBoardH * tw / 1920), hwnd: 0}
+                for q, rcl in recols {
+                    ncA := ShotRecolour(ncBase, tw, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBd, tw, ncBWin.h, rcl[2], rcl[3])
+                    la := ShotLook("relief", ncWin, ncA), lb := ShotLook("relief", ncBWin, ncB)
+                    ch := LookChanged(la, lb, true)
+                    ncLeast := Min(ncLeast, ch), ncFlat := Min(ncFlat, la.flat)
+                    ncUp += (la.up ? 1 : 0)
+                    ok := la.any && ch >= 3
+                    ncN += 1
+                    if (!ok)
+                        ncBad += 1, ncNote .= f . " " . tw . " wide, " . rcl[1] . ": dark flat paint " . Round(la.flat * 100) . "%, parts changed against the board " . ch . "; "
+                    DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB)
+                }
+                DllCall("DeleteObject", "Ptr", ncBase)
+                if (ncBd != ncBoard)
+                    DllCall("DeleteObject", "Ptr", ncBd)
+            }
+            DllCall("DeleteObject", "Ptr", ncSrc)
+        }
+        ScrambleNote(ncBad ? "FAIL" : "PASS", "no fixed colours, relief list: Bruce's 4 relief screenshots recoloured 12 ways, " . ncN . " pictures - the corner was taken for 'read this' on every one (dark flat paint " . Round(ncFlat * 100) . "% or more; the panel's own known colours were there on only " . ncUp . "), and the list in place of the round's board changed " . ncLeast . " or more of the corner's 48 parts (3 count)" . (ncBad ? " - " . ncBad . " WRONG: " . SubStr(ncNote, 1, 1500) : ""))
+        if (ncBad)
+            fails += 1
+        ; Read with the real reader in four colourings: every choice,
+        ; the highlighted one (the card that stands out, whatever its
+        ; colour), and the words: still there in another colouring,
+        ; gone on the round's view.
+        for i, t in [["relief-water-flagline.jpg", 2, "LATERAL DROP|FLAG LINE|REHIT"], ["relief-water-lateral.jpg", 1, "LATERAL DROP|FLAG LINE|REHIT"], ["relief-water-mulligan-picked.jpg", 4, "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN"], ["relief-ob-rehit.jpg", 1, "REHIT"]] {
+            ncSrc := LoadPicture(dir . "\" . t[1])
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int"), th := Round(ncH * 1920 / ncW)
+            ncBase := ShotScaled(ncSrc, ncW, ncH, 1920, th)
+            DllCall("DeleteObject", "Ptr", ncSrc)
+            ncWin := {found: true, x: 0, y: 0, w: 1920, h: th, hwnd: 0}
+            ncOther := ShotRecolour(ncBase, 1920, th, recols[2][2], recols[2][3])
+            for q, ri in [3, 6, 10, 9] {
+                rcl := recols[ri]
+                ncA := ShotRecolour(ncBase, 1920, th, rcl[2], rcl[3])
+                rel := ReliefRead(ncWin, Func("ShotRead").Bind(ncA))
+                sel := ReliefSelected(rel, Func("ShotPixel").Bind(ncA))
+                names := ""
+                for j, o in rel.opts
+                    names .= (j > 1 ? "|" : "") . o.text
+                stA := ShotWords(rel.opts, ncA, ncA), stO := ShotWords(rel.opts, ncA, ncOther), stB := ShotWords(rel.opts, ncA, ncBoard)
+                ; without colour the highlight is 12 levels of grey: it may go unseen, it may not be put on another card
+                ok := rel.found && names = t[3] && (sel = t[2] || (ri = 9 && sel = 0)) && stA = 1 && stO = 1 && stB = 0
+                ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, " . t[1] . " " . rcl[1] . ": read [" . names . "], highlighted " . sel . " (want " . t[2] . (ri = 9 ? " or none" : "") . "); the read words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone on the round's view (" . (stB = 0 ? "gone" : stB) . ")")
+                if (!ok)
+                    fails += 1
+                DllCall("DeleteObject", "Ptr", ncA)
+            }
+            DllCall("DeleteObject", "Ptr", ncOther), DllCall("DeleteObject", "Ptr", ncBase)
+        }
+        DllCall("DeleteObject", "Ptr", ncBoard)
+        ; The cards, read with the real reader in three colourings: the
+        ; small read finds Select words, the full strip every card, and
+        ; the words are still there / gone as they should be.
+        ncSrc := LoadPicture(dir . "\gspro-4p-select.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int"), th := Round(ncH * 1920 / ncW)
+        ncBase := ShotScaled(ncSrc, ncW, ncH, 1920, th)
+        DllCall("DeleteObject", "Ptr", ncSrc)
+        ncBare := ShotNoCards(ncBase, 1920, th)
+        ncWin := {found: true, x: 0, y: 0, w: 1920, h: th, hwnd: 0}
+        for q, ri in [2, 6, 9, 11] {
+            rcl := recols[ri]
+            ncA := ShotRecolour(ncBase, 1920, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBare, 1920, th, rcl[2], rcl[3])
+            ncOther := ShotRecolour(ncBase, 1920, th, recols[4][2], recols[4][3])
+            ; the small read's part of the picture, at its size for 1080 lines (2x)
+            pw := Min(1920, Round(th * 1.7)), px := (1920 - pw) // 2
+            small := ScrambleButtons({lines: ShotRead(ncA, px, Round(th * 0.56), pw, Round(th * 0.30), 2).lines}).Length()
+            smallB := ScrambleButtons({lines: ShotRead(ncB, px, Round(th * 0.56), pw, Round(th * 0.30), 2).lines}).Length()
+            st := ScrambleCardStrip(ncWin)
+            uz := ScrambleRowButtons(ShotRead(ncA, st.x, st.y, st.w, st.h, 2).lines)
+            stA := ShotWords(uz, ncA, ncA), stO := ShotWords(uz, ncA, ncOther), stB := ShotWords(uz, ncA, ncB)
+            ok := small >= 1 && smallB = 0 && uz.Length() = 4 && stA = 1 && stO = 1 && stB = 0
+            ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, 4 scramble cards " . rcl[1] . ": the small read finds " . small . " Select words (" . smallB . " on the same view without the cards), the strip read " . uz.Length() . " cards; their words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone without the cards (" . (stB = 0 ? "gone" : stB) . ")")
+            if (!ok)
+                fails += 1
+            DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB), DllCall("DeleteObject", "Ptr", ncOther)
+        }
+        DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
+        ScrambleLearned := ncLearned
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
         LoadProfile("Basic Secondary")
@@ -1938,7 +2088,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -1950,6 +2100,17 @@ ReliefShotSmoke:
             ; then the relief list comes up - it must be seen at once.
             drawn := (j = 15 || j = 16)
             boardFirst := (j = 17)
+            ; Shots 18 to 21 (v5.3.0, "id rather not rely heavily on exact
+            ; colors"): Bruce's screenshots in other colours, on a PC that
+            ; has never seen cards.  18: 3 cards, the colours turned by a
+            ; third of the wheel.  19: 4 cards without any colour (no sign
+            ; the program knows - the small read must find them).  20: the
+            ; water list, colours turned by half the wheel.  21: the OB
+            ; list without any colour.  Then the screen goes (the same
+            ; view without its cards / the round's view with its board)
+            ; and everything must go with it, by the words alone.
+            recol := (j >= 18) ? [recols[2], recols[9], recols[3], recols[9]][j - 17] : ""
+            afterBmp := 0
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
             if (sh > A_ScreenHeight - 60)
                 sh := A_ScreenHeight - 60, sw := Round(sh * 3438 / 2137)
@@ -1978,6 +2139,26 @@ ReliefShotSmoke:
                 DllCall("DeleteObject", "Ptr", src)
                 if (boardFirst)
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                if (IsObject(recol)) {
+                    ncPlain := showBmp
+                    showBmp := ShotRecolour(ncPlain, sw, sh, recol[2], recol[3])
+                    if (j <= 19) {
+                        ncBare := ShotNoCards(ncPlain, sw, sh)
+                    } else {
+                        src := LoadPicture(dir . "\gspro-4p.jpg")
+                        VarSetCapacity(bm, 32, 0)
+                        DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                        ncRound := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                        DllCall("DeleteObject", "Ptr", src)
+                        ncBare := ShotNoCards(ncRound, sw, sh)
+                        DllCall("DeleteObject", "Ptr", ncRound)
+                    }
+                    afterBmp := ShotRecolour(ncBare, sw, sh, recol[2], recol[3])
+                    DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncPlain)
+                    ; a PC that has never seen cards, nothing waiting from the shots before
+                    ScrambleLearned := {}, ScrambleBoxWeakNext := 0, ScrambleBoxWeakTries := 0, ScrambleBoxSeen := "", ScrambleBoxRetry := 0, ScrambleBoxPrev := "", ScrambleBoxHold := 0, ScrambleBoxWait := 0
+                    ReliefWatchSeen := "", ReliefWatchRetry := 0, ReliefWatchHold := 0, ReliefWatchWait := 0
+                }
             }
             Gui, Shot:New, -Caption +ToolWindow -DPIScale +HwndShotHwnd, GSPro screen watch test
             Gui, Shot:Margin, 0, 0
@@ -2012,7 +2193,40 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (autoOn) {
+            if (IsObject(recol)) {
+                ncCards := (j <= 19), nWant := (j = 18) ? 3 : 4
+                if (ncCards) {
+                    while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 15000)
+                        Sleep, 100
+                    seenMs := A_TickCount - t0
+                    nc := ScrambleBoxCards
+                    ok := IsObject(nc) && nc.n = nWant && CheatVisible && InStr(CheatShownText, "resetaim=CARD 1") && InStr(CheatShownText, "teeleft=CARD 2") && InStr(CheatShownText, "teeright=CARD 3") && (nWant = 4 ? InStr(CheatShownText, "shotcam=CARD 4") : !InStr(CheatShownText, "shotcam=CARD")) && !ReliefWatchUp && ((nc.weak ? 1 : 0) = (j = 19 ? 1 : 0)) && IsObject(ScrambleLearned[nWant])
+                    ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): the " . nWant . " scramble cards were seen in " . seenMs . " ms " . (IsObject(nc) ? (nc.weak ? "without any sign the program knows, by the small read" : "by their sign (a strongly coloured button)") . " (reads " . nc.how . ")" : "- NOT seen") . ", CARD 1-" . nWant . " on the sheet, and this PC has now learned its cards (" . (IsObject(ScrambleLearned[nWant]) ? "yes" : "no") . ") [" . CheatShownText . "]")
+                } else {
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 12000)
+                        Sleep, 100
+                    seenMs := A_TickCount - t0
+                    w18 := ReliefWatchWin()
+                    lk := w18.found ? ReliefLook(w18) : {up: 0, any: 0, flat: 0}
+                    wantText := (j = 20) ? "right=ENTER: FLAG LINE" : "right=ENTER: REHIT"
+                    ok := ReliefWatchUp && CheatVisible && InStr(CheatShownText, "NO FN NEEDED") && InStr(CheatShownText, wantText)
+                    ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): the " . (j = 20 ? "water" : "OB") . " list was seen in " . seenMs . " ms and the sheet came up by itself with " . wantText . " (the panel's known colours " . (lk.up ? "were" : "were NOT") . " there; dark flat paint " . Round(lk.flat * 100) . "%) [" . CheatShownText . "]")
+                }
+                if (!ok)
+                    fails += 1
+                ; the screen goes
+                GuiControl, Shot:, Static1, HBITMAP:%afterBmp%
+                t1 := A_TickCount
+                while ((ncCards ? IsObject(ScrambleBoxCards) : ReliefWatchUp) || CheatVisible) && A_TickCount - t1 < 9000
+                    Sleep, 50
+                goneMs := A_TickCount - t1
+                Sleep, 5000
+                quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
+                ok := goneMs <= 4000 && quiet
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): " . (ncCards ? "the cards were taken (the same view without them)" : "the list closed (the round's view with its board)") . " - sheet and box jobs back to normal after " . goneMs . " ms, by the words that were read; nothing came up in the 5 s after (" . quiet . ": watch " . ReliefWatchUp . ", cards " . IsObject(ScrambleBoxCards) . ", sheet " . CheatVisible . ")")
+                if (!ok)
+                    fails += 1
+            } else if (autoOn) {
                 ; Auto-Pick's own read must have every card and its pick
                 ; must be the best shot (4 cards: DON, 173, card 4) - at
                 ; this size its plain read alone leaves the highlighted
@@ -2335,6 +2549,118 @@ ReliefShotSmoke:
         ExitApp, 1
     }
 Return
+
+; ---- Colours changed (v5.3.0) ----
+; A copy of a picture with every pixel's colour put through a 3 x 3
+; matrix plus an offset (GDI+ ColorMatrix): m[(in - 1) * 3 + out] is
+; what the source's red / green / blue (in) gives to the result's
+; red / green / blue (out); off: [r, g, b] added, 0..1.
+ShotRecolour(hbm, w, h, m, off := "") {
+    static token := 0
+    if (!token) {
+        DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
+        VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
+        DllCall("gdiplus\GdiplusStartup", "Ptr*", token, "Ptr", &si, "Ptr", 0)
+    }
+    src := 0, dst := 0, g := 0, attr := 0, out := 0
+    DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "Ptr", hbm, "Ptr", 0, "Ptr*", src)
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", dst)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", dst, "Ptr*", g)
+    DllCall("gdiplus\GdipSetInterpolationMode", "Ptr", g, "Int", 5)     ; nearest pixel: a 1:1 copy
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", g, "Int", 2)
+    DllCall("gdiplus\GdipCreateImageAttributes", "Ptr*", attr)
+    VarSetCapacity(cm, 100, 0)
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            NumPut(m[(i - 1) * 3 + A_Index], cm, ((i - 1) * 5 + A_Index - 1) * 4, "Float")
+    }
+    NumPut(1.0, cm, (3 * 5 + 3) * 4, "Float")
+    Loop, 3
+        NumPut(IsObject(off) ? off[A_Index] : 0.0, cm, (4 * 5 + A_Index - 1) * 4, "Float")
+    NumPut(1.0, cm, (4 * 5 + 4) * 4, "Float")
+    DllCall("gdiplus\GdipSetImageAttributesColorMatrix", "Ptr", attr, "Int", 0, "Int", 1, "Ptr", &cm, "Ptr", 0, "Int", 0)
+    DllCall("gdiplus\GdipDrawImageRectRectI", "Ptr", g, "Ptr", src, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 2, "Ptr", attr, "Ptr", 0, "Ptr", 0)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", dst, "Ptr*", out, "UInt", 0)
+    DllCall("gdiplus\GdipDisposeImageAttributes", "Ptr", attr)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", g)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", src)
+    if (!out)
+        throw Exception("ShotRecolour: no picture")
+    ; the same kind of bitmap as every other test picture
+    res := ShotScaled(out, w, h, w, h)
+    DllCall("DeleteObject", "Ptr", out)
+    return res
+}
+
+; The colours turned round the colour wheel by deg degrees, brightness
+; kept (the matrix of the web's hue-rotate filter).
+HueMatrix(deg) {
+    c := Cos(deg * 0.017453292519943), s := Sin(deg * 0.017453292519943)
+    a := [0.213, 0.715, 0.072]
+    b := [0.787, -0.715, -0.072, -0.213, 0.285, -0.072, -0.213, -0.715, 0.928]
+    d := [-0.213, -0.715, 0.928, 0.143, 0.140, -0.283, -0.787, 0.715, 0.072]
+    m := []
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            m.Push(a[i] + c * b[(A_Index - 1) * 3 + i] + s * d[(A_Index - 1) * 3 + i])
+    }
+    return m
+}
+
+; k times the colour: 0 none (grey), 0.5 half, 1.5 strong.
+SatMatrix(k) {
+    w := [0.299, 0.587, 0.114]
+    m := []
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            m.Push((1 - k) * w[i] + (A_Index = i ? k : 0))
+    }
+    return m
+}
+
+; A copy of a 2/3/4-player scramble screenshot without its cards: the
+; grass left of them laid over them (the round's view as it is before
+; the cards come up; the player board stays).
+ShotNoCards(hbm, w, h) {
+    out := ShotScaled(hbm, w, h, w, h)
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    x0 := Round(w * 0.335), wid := Round(w * 0.67) - x0, y0 := Round(h * 0.625), hh := Round(h * 0.80) - y0
+    DllCall("BitBlt", "Ptr", dc, "Int", x0, "Int", y0, "Int", wid, "Int", hh, "Ptr", dc, "Int", x0 - wid, "Int", y0, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return out
+}
+
+; One look at a test picture: the card strip or the panel corner.
+ShotLook(kind, win, hbm) {
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbm, "Ptr")
+    res := (kind = "cards") ? ScrambleBandLook(win, dc) : ReliefLook(win, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
+
+; The words in `boxes` remembered on one picture: are they still there
+; on another?  1 yes, 0 no, -1 cannot tell.
+ShotWords(boxes, hbmStamp, hbmNow) {
+    marks := []
+    for i, o in boxes
+        marks.Push({x: o.x, y: o.y, w: o.w, h: o.h})
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbmStamp, "Ptr")
+    TextStamp(marks, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", hbmNow, "Ptr")
+    res := TextStillThere(marks, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
 
 ; ---- GSPro 4's look, drawn (v5.3.0) ----
 ; Bruce's bay photos (2026-11-28) show how GSPro 4 draws the scramble
@@ -2768,7 +3094,7 @@ def runtime_checks(source, ahk):
             script = work / "ReliefShotSmoke.ahk"
             script.write_text(candidate + "\n" + SMOKE + "\n" + SCRAMBLE + "\n" + REALSHOT + "\n" + RELIEF, encoding="utf-8-sig")
             try:
-                check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=480)
+                check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=840)
                 returncode, output = check.returncode, check.stdout + check.stderr
             except subprocess.TimeoutExpired:
                 returncode, output = -1, "timed out"
@@ -2776,11 +3102,11 @@ def runtime_checks(source, ahk):
             print(notes)
             annotate("notice", "GSPro 4 relief screenshots", notes)
             report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
-            failed = "\n".join(line for line in notes.splitlines() if line.startswith("FAIL") or "on screen" in line or "watch cost" in line or "another program" in line)
+            failed = "\n".join(line for line in notes.splitlines() if line.startswith("FAIL") or "on screen" in line or "watch cost" in line or "another program" in line or "no fixed colours" in line)
             assert returncode == 0 and report.startswith("PASS:"), "ReliefShotSmoke: " + report + failed + output
             print("PASS: GSPro 4 relief screenshots: panel, choices, highlighted choice and the keys for every box button")
             for line in notes.splitlines():
-                if "watch cost" in line or "on screen" in line or "another program" in line:
+                if "watch cost" in line or "on screen" in line or "another program" in line or "no fixed colours" in line:
                     print(line)
                     annotate("notice", "Screen watch", line)
 
@@ -2804,12 +3130,12 @@ def screen_watch_only(source, ahk):
         script = work / "ReliefShotSmoke.ahk"
         script.write_text(candidate + "\n" + SMOKE + "\n" + SCRAMBLE + "\n" + REALSHOT + "\n" + RELIEF, encoding="utf-8-sig")
         try:
-            check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=480)
+            check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=840)
             returncode, output = check.returncode, check.stdout + check.stderr
         except subprocess.TimeoutExpired:
             returncode, output = -1, "timed out"
         notes = (work / "scramble-checks.txt").read_text(encoding="utf-8-sig") if (work / "scramble-checks.txt").exists() else "No notes recorded"
-        shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left", "GSPro 4"))]
+        shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left", "GSPro 4", "no fixed colours"))]
         for line in shown:
             print("SCALE RUN " + line)
         report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
