@@ -3864,9 +3864,9 @@ ScrambleLearnedLook(win, srcDC := 0) {
 }
 
 ; Where to click card k's player name: over the card's Select button,
-; on the row the names stand on (found from the read), else 7.1
-; Select-heights above the Select word (Bruce's screens and his GSPro 4
-; bay photos).  [x, y] or "".
+; on the row the names stand on (found from the read), else 6.4
+; Select-heights above the Select word (Bruce's GSPro 4 bay photos:
+; the names stand about 6.2 up).  [x, y] or "".
 ScrambleNamePoint(c, k) {
     global ScrambleLastLines
     u := c.uses[k]
@@ -3874,12 +3874,13 @@ ScrambleNamePoint(c, k) {
         return ""
     lines := IsObject(c.lines) ? c.lines : ScrambleLastLines
     pt := ScrambleNameFromLines(lines, c.uses, k)
-    return IsObject(pt) ? pt : [Round(u.x + u.w / 2), Round(u.y - 7.1 * u.h)]
+    return IsObject(pt) ? pt : [Round(u.x + u.w / 2), Round(u.y - 6.4 * u.h)]
 }
 
 ; Every card's name stands on one row: the top row of words on the
-; cards, 5.5 to 10.5 Select-heights above the Select row (the names are
-; about 7 up; the yards are digits only, the lie line is 2.5 up).  One
+; cards, 4.3 to 11 Select-heights above the Select row (the names are
+; 5 to 8 up depending on how tall the reader boxes the word Select;
+; the yards, 3 to 3.7 up, are digits only; the lie line is 2.5 up).  One
 ; name read on any card gives the row for all of them - a two-letter
 ; name the reader skipped, or names it ran together into one line
 ; across the cards, do not send the click to the lie line.  [x, y] or
@@ -3906,7 +3907,7 @@ ScrambleNameFromLines(lines, uses, k) {
             continue        ; not on the cards
         cy := ln.y + ln.h / 2
         up := (rowY - cy) / rowH
-        if (up < 5.5 || up > 10.5)
+        if (up < 4.3 || up > 11)
             continue
         t := Trim(ln.text)
         if (StrLen(t) < 2 || !RegExMatch(t, "[A-Za-z]"))
