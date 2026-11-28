@@ -3024,12 +3024,13 @@ LookChanged(a, b, gate := true) {
     return n
 }
 
-; A read found nothing.  How long until a CHANGED picture may be read
-; again (the same picture waits longer anyway, see the watches)?  The
-; first two reads in a row are free - a list or the cards coming up in
-; steps are read at once - then 1.5, 3, 6 and at most 12 s, so a screen
-; that keeps changing without ever showing a list (dark clouds moving
-; behind the board) costs one read in 12 s.  st: {n, at}.
+; A read that a CHANGED picture asked for found nothing.  How long
+; until the next changed picture may be read (the same picture waits
+; longer anyway, see the watches)?  The first two such reads in a row
+; are free - a list or the cards coming up in steps are read at once -
+; then 1.5, 3, 6 and at most 12 s, so a screen that keeps changing
+; without ever showing a list (dark clouds moving behind the board)
+; costs one read in 12 s.  st: {n, at}.
 WatchHold(st) {
     st.n := (st.at && A_TickCount - st.at < 20000) ? st.n + 1 : 1
     st.at := A_TickCount
@@ -3297,6 +3298,7 @@ ReliefWatchLook(win) {
         return
     if (ReliefWatchUp && (A_TickCount - ReliefLastActTick) < 900)
         return   ; GSPro is still taking the last press
+    byChange := (A_TickCount < ReliefWatchRetry)    ; read because the picture changed, not because its wait is over
     OcrLockTake()
     rel := ""
     try {
@@ -3314,15 +3316,15 @@ ReliefWatchLook(win) {
     } else {
         ; not the list: the same picture is read again less and less
         ; often (3, 6, 12 ... 120 s); a changed picture at once, a
-        ; picture that keeps changing at most every 12 s (WatchHold).
-        ; Dark paint in colours the program does not know is read at
-        ; most every 3 s.
+        ; picture that keeps changing at most every 12 s (WatchHold
+        ; counts only the reads a change asked for).  Dark paint in
+        ; colours the program does not know is read at most every 3 s.
         ReliefWatchSet(false)
         same := IsObject(ReliefWatchSeen) && LookChanged(look, ReliefWatchSeen.look, true) < 3
         ReliefWatchWait := (same && ReliefWatchWait) ? Min(120000, ReliefWatchWait * 2) : 3000
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
         ReliefWatchSeen := {look: look, changed: 0}
-        ReliefWatchHold := A_TickCount + Max(WatchHold(ReliefWatchFails), look.up ? 0 : 3000)
+        ReliefWatchHold := A_TickCount + Max(byChange ? WatchHold(ReliefWatchFails) : 0, look.up ? 0 : 3000)
     }
 }
 
@@ -3761,6 +3763,7 @@ ScrambleBoxWatchStep(win) {
     ; read in full at once)
     if (OcrBusy || (A_TickCount < ScrambleBoxRetry && !changed && !(look.strong && IsObject(ScrambleBoxSeen) && !ScrambleBoxSeen.strong)))
         return
+    byChange := (A_TickCount < ScrambleBoxRetry)    ; read because the picture changed, not because its wait is over
     OcrLockTake()
     uses := "", readLines := "", readHow := ""
     try {
@@ -3791,7 +3794,7 @@ ScrambleBoxWatchStep(win) {
         same := IsObject(ScrambleBoxSeen) && LookChanged(look, ScrambleBoxSeen.look, false) < 2
         if (look.strong) {
             ScrambleBoxWait := (same && ScrambleBoxWait) ? Min(30000, ScrambleBoxWait * 2) : 3000
-            ScrambleBoxHold := A_TickCount + WatchHold(ScrambleBoxFails)
+            ScrambleBoxHold := byChange ? A_TickCount + WatchHold(ScrambleBoxFails) : 0
         } else {
             ScrambleBoxWait := (same && ScrambleBoxWait) ? Min(120000, ScrambleBoxWait * 2) : 30000
             ScrambleBoxWeakTries += 1
