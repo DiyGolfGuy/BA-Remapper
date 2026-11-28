@@ -614,6 +614,23 @@ UiSmoke:
             , {text: "3 REHIT", x: 330, y: 680, w: 140, h: 36}]
         lrel := ReliefParse(lbl)
         Assert(ReliefNote(lrel) = "2 choices: 1 REHIT, 2 MULLIGAN", "A map label under the panel is not read as a choice (" . ReliefNote(lrel) . ")")
+        ; v5.3.0: the box presses a choice by its number, so a choice the
+        ; reader missed in the middle of the list keeps its place.
+        g1 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "LATERAL DROP"}, {x: 157, y: 676, w: 200, h: 34, ax: 157, text: "REHIT"}]}
+        ng := ReliefFillGaps(g1, 2131)
+        Assert(ng = 1 && ReliefNote(g1) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT" && ReliefKeysText(ReliefPlan("Rehit", g1, 0).keys) = "3 {Enter}", "Choices 1 and 3 read, the middle one missed: it keeps its place and Rehit stays 3 (" . ng . ": " . ReliefNote(g1) . " / " . ReliefKeysText(ReliefPlan("Rehit", g1, 0).keys) . ")")
+        g2 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "REHIT"}, {x: 157, y: 528, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g2, 2131)
+        Assert(ng = 0 && ReliefNote(g2) = "2 choices: 1 REHIT, 2 MULLIGAN", "Two choices one step apart: nothing is added (" . ng . ": " . ReliefNote(g2) . ")")
+        g3 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "LATERAL DROP"}, {x: 157, y: 528, w: 200, h: 34, ax: 157, text: "FLAG LINE"}, {x: 157, y: 824, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g3, 2131)
+        Assert(ng = 1 && ReliefNote(g3) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 (not read), 4 MULLIGAN" && ReliefKeysText(ReliefPlan("ReliefMulligan", g3, 0).keys) = "4 {Enter}", "Choices 1, 2 and 4 read: the third keeps its place and Mulligan stays 4 (" . ng . ": " . ReliefNote(g3) . ")")
+        g4 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "REHIT"}, {x: 157, y: 1280, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g4, 2131)
+        Assert(ng = 0 && g4.opts.MaxIndex() = 2, "Two titles far apart are not a list with holes: nothing is added (" . ng . ": " . ReliefNote(g4) . ")")
+        g5 := {found: true, header: true, opts: [{x: 58, y: 142, w: 110, h: 13, ax: 58, text: "LATERAL DROP"}, {x: 58, y: 252, w: 60, h: 13, ax: 58, text: "REHIT"}]}
+        ng := ReliefFillGaps(g5, 796)
+        Assert(ng = 1 && ReliefNote(g5) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT", "The same on a 1280 x 796 picture (" . ng . ": " . ReliefNote(g5) . ")")
         RemapActive := false
         mulBefore := MulliganPressTick
         SendLevel, 1
@@ -2033,10 +2050,29 @@ ReliefShotSmoke:
                     names .= (j > 1 ? "|" : "") . o.text
                 stA := ShotWords(rel.opts, ncA, ncA), stO := ShotWords(rel.opts, ncA, ncOther), stB := ShotWords(rel.opts, ncA, ncBoard)
                 ; without colour the highlight is 12 levels of grey: it may go unseen, it may not be put on another card
-                ok := rel.found && names = t[3] && (sel = t[2] || (ri = 9 && sel = 0)) && stA = 1 && stO = 1 && stB = 0
-                ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, " . t[1] . " " . rcl[1] . ": read [" . names . "], highlighted " . sel . " (want " . t[2] . (ri = 9 ? " or none" : "") . "); the read words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone on the round's view (" . (stB = 0 ? "gone" : stB) . ")")
-                if (!ok)
+                ; every choice by name - or, when the reader loses one in this
+                ; colouring, in its place all the same, so the numbers hold
+                namesOk := (names = t[3])
+                if (!namesOk && rel.opts.MaxIndex() = StrSplit(t[3], "|").MaxIndex()) {
+                    namesOk := true
+                    for j, nm in StrSplit(t[3], "|") {
+                        if (rel.opts[j].text != nm && !rel.opts[j].gap)
+                            namesOk := false
+                    }
+                }
+                ; OB Rehit must press REHIT's own number
+                wantRehit := 0
+                for j, nm in StrSplit(t[3], "|") {
+                    if (nm = "REHIT")
+                        wantRehit := j
+                }
+                rehitKeys := ReliefKeysText(ReliefPlan("Rehit", rel, sel).keys)
+                ok := rel.found && namesOk && (sel = t[2] || (ri = 9 && sel = 0)) && stA = 1 && stO = 1 && stB = 0 && rehitKeys = wantRehit . " {Enter}"
+                ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, " . t[1] . " " . rcl[1] . ": read [" . names . "]" . (names != t[3] && namesOk ? " (a choice the reader lost kept its place)" : "") . ", highlighted " . sel . " (want " . t[2] . (ri = 9 ? " or none" : "") . "), OB Rehit presses [" . rehitKeys . "]; the read words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone on the round's view (" . (stB = 0 ? "gone" : stB) . ")")
+                if (!ok) {
                     fails += 1
+                    ScrambleNote("FAIL", "  read: " . ReliefLinesText(rel))
+                }
                 DllCall("DeleteObject", "Ptr", ncA)
             }
             DllCall("DeleteObject", "Ptr", ncOther), DllCall("DeleteObject", "Ptr", ncBase)

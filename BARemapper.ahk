@@ -2932,8 +2932,6 @@ ReliefLook(win, srcDC := 0) {
     o := ScreenRows(srcDC, win.x, w, ys)
     panel := 0, card := 0, blue := 0, flat := 0, n := 0
     bins := [], lums := []
-    Loop, 48
-        bins.Push(0), lums.Push(0)
     if (o.ok) {
         rows := o.rows
         Loop, % rows {
@@ -2941,49 +2939,49 @@ ReliefLook(win, srcDC := 0) {
             row := o.off[ri]
             ; the pixel two rows away, inside the copied band
             vert := (ri = rows) ? -2 * w * 4 : 2 * w * 4
-            Loop, 64 {
-                xi := Floor((A_Index - 0.5) * w / 64)
-                at := row + xi * 4
-                horiz := (xi + 2 < w) ? 8 : -8
-                c := NumGet(o.bits + 0, at, "UInt")
-                b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
-                n += 1
-                if (r <= 50 && g <= 50 && b <= 50 && b >= 18 && b - r >= 10 && b - g >= 6)
-                    panel += 1      ; the panel's dark navy (R11 G17 B31)
-                else if (r >= 8 && r <= 48 && g >= 16 && g <= 60 && b >= 34 && b <= 90 && b - r >= 16 && b - g >= 10)
-                    card += 1       ; a card (R24 G33 B53)
-                else if (b - r >= 50 && b > 70 && g > 30)
-                    blue += 1       ; the highlighted card
-                ; Without colours (Bruce, 2026-11-28: "id rather not rely
-                ; heavily on exact colors"): a dark pixel that looks the
-                ; same two pixels across and two rows away is a panel's
-                ; flat paint, whatever its shade; scenery has grain.
-                lum := r * 77 + g * 150 + b * 29
-                bin := (ri - 1) * 8 + ((A_Index - 1) // 8) + 1
-                lums[bin] += lum >> 8
-                if (lum <= 25600) {
-                    c2 := NumGet(o.bits + 0, at + horiz, "UInt")
-                    if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8) {
-                        c2 := NumGet(o.bits + 0, at + vert, "UInt")
-                        if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8) {
-                            flat += 1
-                            bins[bin] += 1
-                        }
+            ; each row in 8 parts of 8 samples
+            Loop, 8 {
+                gi := A_Index, ls := 0, fl := 0
+                Loop, 8 {
+                    xi := Floor(((gi - 1) * 8 + A_Index - 0.5) * w / 64)
+                    at := row + xi * 4
+                    c := NumGet(o.bits + 0, at, "UInt")
+                    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                    if (r <= 50 && g <= 50 && b <= 50 && b >= 18 && b - r >= 10 && b - g >= 6)
+                        panel += 1      ; the panel's dark navy (R11 G17 B31)
+                    else if (r >= 8 && r <= 48 && g >= 16 && g <= 60 && b >= 34 && b <= 90 && b - r >= 16 && b - g >= 10)
+                        card += 1       ; a card (R24 G33 B53)
+                    else if (b - r >= 50 && b > 70 && g > 30)
+                        blue += 1       ; the highlighted card
+                    lum := r * 77 + g * 150 + b * 29
+                    ls += lum
+                    ; Without colours (Bruce, 2026-11-28: "id rather not rely
+                    ; heavily on exact colors"): a dark pixel that looks the
+                    ; same two pixels across and down is a panel's flat
+                    ; paint, whatever its shade; scenery has grain.  Every
+                    ; other sample is asked (4 in a part).
+                    if ((A_Index & 1) && lum <= 25600) {
+                        c2 := NumGet(o.bits + 0, at + vert + ((xi + 2 < w) ? 8 : -8), "UInt")
+                        if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
+                            fl += 1
                     }
                 }
+                bins.Push(fl), lums.Push(ls >> 8)
+                flat += fl
             }
         }
+        n := rows * 64
     }
     ScreenRowsFree(o)
     if (!n)
         return res
-    res.panel := panel / n, res.card := card / n, res.blue := blue / n, res.flat := flat / n, res.bins := bins, res.lum := lums
+    res.panel := panel / n, res.card := card / n, res.blue := blue / n, res.flat := flat * 2 / n, res.bins := bins, res.lum := lums
     ; up: GSPro 4's own panel colours.  any: those, or dark flat paint
-    ; there in any colour, 6% of the samples (the smallest list, OB
-    ; with one choice, gives 9% or more on Bruce's screenshots at every
-    ; size and in every recolouring tried; scenery by day gives none) -
-    ; the screen watch reads the corner then, and only the words read
-    ; decide what it is.
+    ; there in any colour, 6% of the samples asked (the smallest list,
+    ; OB with one choice, gives 14% or more on Bruce's screenshots at
+    ; four sizes and in every recolouring tried; scenery by day gives
+    ; none) - the screen watch reads the corner then, and only the
+    ; words read decide what it is.
     res.up := (res.panel >= 0.06 && res.panel + res.card + res.blue >= 0.18)
     res.any := res.up || res.flat >= 0.06
     return res
@@ -2996,14 +2994,16 @@ ReliefLook(win, srcDC := 0) {
 ; does that; pixel noise of 12 levels either way did not, on any of
 ; Bruce's screenshots.
 ; gate (the panel corner): only parts that are flat dark paint in
-; either look count - a panel, a board - so the sky and the trees
-; moving behind them are not "the screen changing"; there a part also
-; differs when its flat paint came or went (5 samples of 8).
+; either look count (2 of the 4 samples asked) - a panel, a board -
+; so the sky and the trees moving behind them are not "the screen
+; changing"; there a part also differs when its flat paint came or
+; went (3 of 4).
 ; Returns the number of parts that differ.  Tried on Bruce's
-; screenshots at six sizes, as they are and recoloured 12 ways: the
-; relief list in place of the round's board changes 5 parts or more
-; of the corner (3 count as a change), cards coming up change 3 parts
-; or more of the strip (2 count).
+; screenshots at four to six sizes, as they are and recoloured 17
+; ways: the relief list in place of the round's board changes 7 parts
+; or more of the corner (3 count as a change; pixel noise on a board
+; changes 1 at most), cards coming up change 3 parts or more of the
+; strip (2 count; pixel noise changes none).
 LookChanged(a, b, gate := true) {
     if (!IsObject(a) || !IsObject(b) || !IsObject(a.lum) || !IsObject(b.lum) || a.lum.Length() != b.lum.Length())
         return 0
@@ -3011,9 +3011,9 @@ LookChanged(a, b, gate := true) {
     Loop, % a.lum.Length() {
         if (gate) {
             fa := a.bins[A_Index], fb := b.bins[A_Index]
-            if (fa < 4 && fb < 4)
+            if (fa < 2 && fb < 2)
                 continue
-            if (Abs(fa - fb) >= 5) {
+            if (Abs(fa - fb) >= 3) {
                 n += 1
                 continue
             }
@@ -3964,20 +3964,21 @@ ScrambleBandLook(win, srcDC := 0) {
         ys.Push(win.y + Round(win.h * f))
     o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
     if (o.ok) {
-        navy := 0, n := 0
+        navy := 0, n := o.rows * 80
         lums := []
-        Loop, 70
-            lums.Push(0)
         Loop, % o.rows {
-            ri := A_Index
-            row := o.off[ri]
-            Loop, 80 {
-                c := NumGet(o.bits + 0, row + Floor((A_Index - 0.5) * w / 80) * 4, "UInt")
-                b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
-                n += 1
-                if (r <= 20 && g >= 26 && g <= 56 && b >= 40 && b <= 80 && b - g >= 8 && g - r >= 18)
-                    navy += 1       ; the older look's chosen card (R2 G39 B58)
-                lums[(ri - 1) * 10 + ((A_Index - 1) // 8) + 1] += (r * 77 + g * 150 + b * 29) >> 8
+            row := o.off[A_Index]
+            ; each row in 10 parts of 8 samples
+            Loop, 10 {
+                gi := A_Index, ls := 0
+                Loop, 8 {
+                    c := NumGet(o.bits + 0, row + Floor(((gi - 1) * 8 + A_Index - 0.5) * w / 80) * 4, "UInt")
+                    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                    if (r <= 20 && g >= 26 && g <= 56 && b >= 40 && b <= 80 && b - g >= 8 && g - r >= 18)
+                        navy += 1       ; the older look's chosen card (R2 G39 B58)
+                    ls += r * 77 + g * 150 + b * 29
+                }
+                lums.Push(ls >> 8)
             }
         }
         res.lum := lums
@@ -4016,14 +4017,14 @@ ScrambleLearnedShape(win) {
 ; no Select word and the watch leaves that picture alone.
 ; The work has a ceiling: paint that goes on above or below (a button
 ; is low) or sideways (a button is short) is skipped after two
-; pixels, and one look measures at most 12 patches (it starts on
+; pixels, and one look measures at most 8 patches (it starts on
 ; another row each time, so nothing is passed over for long).  On
 ; Bruce's screenshots a look reads about 2,400 pixels, as the blue-
 ; only look before it did.
 ScrambleAccentButton(o, w, bandH, winH) {
     static turn := 0
     stepY := Max(2, Round(winH * 0.008)), stepX := Max(2, Round(winH * 0.015))
-    px := Max(1, winH // 540)
+    px := Max(1, winH // 360)          ; a patch is measured in steps of this many pixels
     minW := winH * 0.04, maxW := Round(winH * 0.17)
     maxH := winH * 0.055, low := Round(winH * 0.06)
     tol := Max(2, Round(winH * 0.005))         ; a letter's edge inside the button, a soft pixel
@@ -4032,7 +4033,7 @@ ScrambleAccentButton(o, w, bandH, winH) {
     if (nRows < 1)
         return false
     turn := Mod(turn + 1, 3)
-    budget := 12
+    budget := 8
     Loop, % nRows {
         y := y0 + Mod(A_Index - 1 + turn * (nRows // 3), nRows) * stepY
         x := 0, wide := -1
@@ -4422,12 +4423,23 @@ ReliefRead(win, reader := "") {
     ; draw it bigger.  A list that runs to the edge of what was read -
     ; no room left for one more choice - is read again with more room;
     ; the read with more choices counts.
+    rr := r
     if (rel.found && ReliefAtEdge(rel, r)) {
         r2 := {x: win.x, y: win.y, w: Round(win.w * 0.48), h: Round(win.h * 0.88)}
         o2 := ReliefReadPart(r2, sc, reader)
         rel2 := ReliefParse(o2.lines)
         if (rel2.found && rel2.opts.MaxIndex() > rel.opts.MaxIndex())
-            rel := rel2, o := o2
+            rel := rel2, o := o2, rr := r2
+    }
+    ; A choice missed in the middle of the list keeps its place (see
+    ; ReliefFillGaps); the list is then read once more, one step
+    ; larger, and that read counts when it has the missing choice.
+    if (rel.found && ReliefFillGaps(rel, win.h) && sc < 4) {
+        oB := ReliefReadPart(rr, sc + 1, reader)
+        relB := ReliefParse(oB.lines)
+        gB := relB.found ? ReliefFillGaps(relB, win.h) : 0
+        if (relB.found && gB < rel.gaps && relB.opts.MaxIndex() >= rel.opts.MaxIndex())
+            rel := relB, o := oB
     }
     rel.win := win
     rel.lines := o.lines     ; kept for the trace when a read surprises
@@ -4608,8 +4620,102 @@ ReliefParse(lines) {
             }
         }
     }
+    ; A title in the column BETWEEN two choices that lost its detail
+    ; line (v5.3.0: the reader's work changes with the colours on
+    ; screen) is a choice too - leaving it out would shift the number
+    ; of every choice after it.
+    n := rel.opts.MaxIndex()
+    if (n >= 2) {
+        more := []
+        for i, c in cands {
+            if (Abs(c.ax - mx) > c.h * 1.5 || c.y <= rel.opts[1].y || c.y >= rel.opts[n].y)
+                continue
+            near := false
+            for j, o in rel.opts {
+                if (Abs(o.y - c.y) < Max(o.h, c.h) * 2.5)
+                    near := true
+            }
+            for j, o in more {
+                if (Abs(o.y - c.y) < Max(o.h, c.h) * 2.5)
+                    near := true
+            }
+            if (!near)
+                more.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+        }
+        if (more.Length()) {
+            for i, c in more
+                rel.opts.Push(c)
+            rel.opts := ReliefByRow(rel.opts)
+        }
+    }
     rel.found := (rel.opts.MaxIndex() >= 1)
     return rel
+}
+
+; Choices top to bottom.
+ReliefByRow(opts) {
+    out := []
+    for i, c in opts {
+        k := out.Length() + 1
+        while (k > 1 && out[k - 1].y > c.y) {
+            out[k] := out[k - 1]
+            k -= 1
+        }
+        out[k] := c
+    }
+    return out
+}
+
+; The choices stand at even steps, and the box presses a choice by
+; its number.  A choice the reader missed in the middle of the list
+; (v5.3.0: in one recolouring of Bruce's Flag Line screenshot it lost
+; FLAG LINE, and REHIT became choice 2) keeps its place as "(not
+; read)", so every choice after it keeps its number.  A gap counts
+; when it is two to four steps of the list's own smallest step; with
+; nothing but gaps (choices 1 and 3 read) a step is taken as what it
+; is on Bruce's screens - about 4.4 title heights and 7% of the
+; picture's height - and both must say "two steps".  Returns the
+; number of places filled (also rel.gaps).
+ReliefFillGaps(rel, winH) {
+    rel.gaps := 0
+    n := rel.opts.MaxIndex()
+    if (!n || n < 2)
+        return 0
+    h := 0, step := 0
+    for i, o in rel.opts
+        h := Max(h, o.h)
+    Loop, % n - 1 {
+        d := rel.opts[A_Index + 1].y - rel.opts[A_Index].y
+        if (d > 0 && (!step || d < step))
+            step := d
+    }
+    if (h <= 0 || step <= 0)
+        return 0
+    if (step > h * 6.5 && step > winH * 0.105) {
+        m0 := Round(step / (h * 4.4))
+        if (m0 < 2 || m0 > 3 || Abs(step - m0 * winH * 0.0696) > winH * 0.03 * m0)
+            return 0
+        step := step / m0
+    }
+    out := []
+    for i, o in rel.opts {
+        out.Push(o)
+        if (i < n) {
+            d := rel.opts[i + 1].y - o.y
+            m := Round(d / step)
+            if (m >= 2 && m <= 4 && Abs(d - m * step) <= 0.3 * step) {
+                Loop, % m - 1 {
+                    out.Push({x: o.ax, y: Round(o.y + d * A_Index / m), w: o.w, h: o.h, text: "(not read)", lead: false, ax: o.ax, gap: true})
+                    rel.gaps += 1
+                }
+            }
+        }
+    }
+    if (rel.gaps && out.Length() <= 6)
+        rel.opts := out
+    else
+        rel.gaps := 0
+    return rel.gaps
 }
 
 ReliefMedian(vals) {
