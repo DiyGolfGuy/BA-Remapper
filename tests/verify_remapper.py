@@ -42,10 +42,24 @@ def function(source, name):
 
 def static_checks(source, baseline):
     # Compare the production algorithms to the known working release.
+    # v5.3.0 (Bruce, 2026-11-27): GSPro 4 only - the older relief menu's
+    # reading (RunOcrAction, ResolveOcrTarget, FindMenuLattice, FindObPair,
+    # LearnSpots, SpotFastResolve, SpotSlot2Confirm, SaveSpots, LoadSpots,
+    # DpiRepeatClick) and Reset Smart Click Spots were removed on purpose.
+    for gone in ["RunOcrAction(", "FindMenuLattice(", "LearnSpots(", "SpotFastResolve(", "ResetSmartSpots"]:
+        assert gone not in source.replace(";    before (RunOcrAction unchanged).", ""), f"Removed GSPro 3 code still present: {gone}"
+    # v5.3.0 (Bruce, 2026-11-27: "how does the software know what gspro
+    # is? all the time every time"): GsproWinRect leaves out look-alike
+    # titles (a browser tab, Discord, a folder, a note); nothing else in
+    # it changed.
+    look_alike = ("        ; v5.3.0: another program can carry the word too (a GSPro\n"
+                  "        ; video in a browser, the GSPro Discord, a folder): not the game.\n"
+                  "        if (GsproLookAlike(id))\n            continue\n")
+    assert function(source, "GsproWinRect").count(look_alike) == 1, "GsproWinRect skips look-alike titles"
+    assert function(source, "GsproWinRect").replace(look_alike, "") == function(baseline, "GsproWinRect"), "Unexpected core change: GsproWinRect"
+    assert 'if (pn = "GSPro.exe")\n        return false' in function(source, "GsproLookAlike"), "GSPro.exe itself is never a look-alike"
     unchanged = [
-        "RunOcrAction", "ResolveOcrTarget", "FindMenuLattice", "FindObPair",
-        "LearnSpots", "SpotFastResolve", "SpotSlot2Confirm", "SaveSpots",
-        "LoadSpots", "DpiClickAt", "DpiRepeatClick", "GsproWinRect",
+        "DpiClickAt",
         "ClientRectByTitle", "ScrambleDecide", "ScrambleSendPick",
         "ScrambleVoteLeader", "ScrambleCountRead",
         "ScrambleVoteSummary", "ScrambleKeepRead",
@@ -61,7 +75,7 @@ def static_checks(source, baseline):
     assert not early, f"Labels or hotkeys before the end of startup: {early}"
     print("PASS: no labels or hotkeys interrupt the startup section")
     for start, end in [
-        ("TrayOcrDump:", "; Forget this PC's locked Smart Click spots"),
+        ("TrayOcrDump:", "KeyTestShow:"),
         ("ScrambleWork:", "OnOpenFolder:"),
         (";  BOX KEY HOTKEYS", ";  HELP WINDOW"),
         ("ExitLabel:", "; ============================================================================"),
@@ -127,9 +141,8 @@ def static_checks(source, baseline):
     assert 'if (FnIsDown)\n            return' in function(source, "HandleBoxKeyDown")
     assert 'SetKeyDelay, 15, 60' in function(source, "SendSecondaryKey")
     assert 'SendEvent, %keys%' in function(source, "SendSecondaryKey")
-    assert 'gResetSmartSpots, Reset Smart Click Spots' in source
     assert 'gOnCleanup,' not in source
-    print(f"PASS: {len(unchanged)} core functions, diagnostics, hotkeys and exit preserved; preview hooks do not change voting, deadlines, cancellation or shot-key delivery")
+    print(f"PASS: {len(unchanged) + 1} core functions, diagnostics, hotkeys and exit preserved; preview hooks do not change voting, deadlines, cancellation or shot-key delivery")
 
 
 SINK = r'''
@@ -159,6 +172,8 @@ UiSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
     SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    ScreenWatchOn := false
     try {
         Assert(LaunchHow = "show" && RemapActive, "Opened with /show turns mapping on")
         Assert(DllCall("IsWindowVisible", "Ptr", MainHwnd), "Opened with /show shows the window")
@@ -222,23 +237,6 @@ UiSmoke:
         SetTimer, CloseFnNotice, 100
         ConfigButton("resetaim", "RESET AIM", "A")
         Assert(ConfiguringProfile = "", "FN modifier has no unusable secondary editor")
-
-        Spots := {MoveForward: {x: 5, y: 6, w: 30, h: 12, inferred: 0}}
-        SpotWin := "0,0,1920,1080"
-        SaveSpots()
-        LastActionId := "MoveForward", LastClickX := 123, LastClickY := 456
-        LastFireTick := A_TickCount, LastScanObj := {found: true}, LastScanTick := A_TickCount
-        PendingOcrAction := "MoveForward", VerifyActionId := "DropRehit"
-        FileRead, profileBeforeReset, % ProfilesDir . "\Regression Copy.ini"
-        SaveSettings()
-        Gosub, ResetSmartSpots
-        Assert(SpotWin = "" && Spots.Count() = 0, "Reset clears learned spots")
-        Assert(LastActionId = "" && LastClickX = 0 && LastClickY = 0 && LastFireTick = 0, "Reset clears repeat cache")
-        Assert(LastScanObj = "" && LastScanTick = 0 && PendingOcrAction = "" && VerifyActionId = "", "Reset clears scan and pending caches")
-        FileRead, profileAfterReset, % ProfilesDir . "\Regression Copy.ini"
-        Assert(profileBeforeReset = profileAfterReset && StartupProfile = startupBefore, "OCR reset preserves profile and startup")
-        IniRead, preference, %ConfigFile%, App, ActiveProfile
-        Assert(preference = ActiveProfile, "OCR reset preserves preferences")
 
         WinMove, ahk_id %BuilderHwnd%, , , , 520, 340
         UpdateSettingsScroll(BuilderHwnd)
@@ -335,9 +333,10 @@ UiSmoke:
         gw := ClientRectByTitle(GSProWinNeedle, GSProWinExclude)
         WinGetPos, chx, chy, chw, chh, ahk_id %CheatHwnd%
         Assert(chx >= gw.x && chx <= gw.x + 60 && chy + chh <= gw.y + gw.h + 1 && chy + chh >= gw.y + gw.h - 60 && chw >= 300, "Cheat sheet sits at the bottom left of GSPro: " . chx . "," . chy . " " . chw . "x" . chh . " in " . gw.x . "," . gw.y . " " . gw.w . "x" . gw.h)
-        Assert(Abs(chw - Round(Min(gw.w * 0.6, gw.w - 40, (gw.h - 40) * 940 / 640))) <= 2, "Cheat sheet is the chosen size (60% of GSPro): " . chw . " of " . gw.w)
-        px := CheatPixels(CheatHwnd)
-        Assert(px.yellow >= 40 && px.button >= 400 && px.fnyellow >= 60, "Cheat sheet draws grey buttons, a yellow FN button and yellow print (yellow " . px.yellow . ", button " . px.button . ", FN " . px.fnyellow . ")")
+        Assert(Abs(chw - Round(Min(gw.w * 0.6, gw.w - 40, (gw.h - 40) * 940 / 710))) <= 2, "Cheat sheet is the chosen size (60% of GSPro): " . chw . " of " . gw.w)
+        px := CheatPixels(CheatHwnd, "fn")
+        Assert(px.yellow >= 40 && px.button >= 300 && px.fnyellow >= 10, "Cheat sheet draws the box picture's cream buttons, a yellow ring round FN and yellow print (yellow " . px.yellow . ", button " . px.button . ", FN " . px.fnyellow . ")")
+        Assert(InStr(CheatShownText, "HOLD FN + BUTTON") && InStr(CheatShownText, "clubup=CLEAR VIEW") && InStr(CheatShownText, "resetaim=FN - HOLD") && !InStr(CheatShownText, "(plain)") && FileExist(BoxPicPath), "The sheet is the box picture with the FN print: " . CheatShownText)
         WinGet, cheatEx, ExStyle, ahk_id %CheatHwnd%
         Assert((cheatEx & 0x08000020) = 0x08000020, "Cheat sheet is click-through and never takes focus")
         ; The B fix (FN + Club Down = Clear View) with the sheet up:
@@ -381,7 +380,7 @@ UiSmoke:
         Gosub, CheatAdjSizeMove
         Sleep, 300
         WinGetPos, ax, ay, aw, ah, ahk_id %CheatHwnd%
-        Assert(Abs(aw - Round(Min(Max(gw.w * 0.5, 300), gw.w - 40, (gw.h - 40) * 940 / 640))) <= 2 && CheatSizePct = 50, "The size slider resizes the sheet live: " . aw)
+        Assert(Abs(aw - Round(Min(Max(gw.w * 0.5, 300), gw.w - 40, (gw.h - 40) * 940 / 710))) <= 2 && CheatSizePct = 50, "The size slider resizes the sheet live: " . aw)
         ; FN held while placing neither replaces nor hides it.
         HandleBoxKeyDown("a")
         Sleep, 600
@@ -467,21 +466,100 @@ UiSmoke:
         Gosub, KeepReliefExpect
         HandleBoxKeyDown("a")
         Sleep, 750
-        WinGetText, cheatText, ahk_id %CheatHwnd%
-        Assert(CheatVisible && InStr(cheatText, "ENTER: FLAG LINE") && InStr(cheatText, "CLOSER (F)") && InStr(cheatText, "2 FLAG LINE PICKED"), "Held FN on the relief list: the sheet shows the Flag Line labels")
+        cheatText := CheatShownText
+        Assert(CheatVisible && InStr(cheatText, "ENTER: FLAG LINE") && InStr(cheatText, "up=CLOSER") && InStr(cheatText, "2 FLAG LINE PICKED") && InStr(cheatText, "HOLD FN"), "Held FN on the relief list: the sheet shows the Flag Line labels: " . cheatText)
         ReliefExpectSel := 1
         Sleep, 800
-        WinGetText, cheatText, ahk_id %CheatHwnd%
-        Assert(CheatVisible && InStr(cheatText, "ENTER: LATERAL") && !InStr(cheatText, "CLOSER") && InStr(cheatText, "1 LATERAL PICKED"), "Picking another choice redraws the sheet for it")
+        cheatText := CheatShownText
+        Assert(CheatVisible && InStr(cheatText, "ENTER: LATERAL") && !InStr(cheatText, "CLOSER") && InStr(cheatText, "1 LATERAL PICKED"), "Picking another choice redraws the sheet for it: " . cheatText)
         SetTimer, KeepReliefExpect, Off
         ReliefLast := "", ReliefExpectSel := 0
         Sleep, 800
-        WinGetText, cheatText, ahk_id %CheatHwnd%
-        Assert(CheatVisible && !InStr(cheatText, "RELIEF LIST") && !InStr(cheatText, "ENTER:"), "The list closing puts the printed names back")
+        cheatText := CheatShownText
+        Assert(CheatVisible && !InStr(cheatText, "RELIEF LIST") && !InStr(cheatText, "ENTER:"), "The list closing puts the printed names back: " . cheatText)
         HandleBoxKeyDown("o")
         HandleBoxKeyUp("a")
         OcrBusy := false
         Sleep, 100
+        ; ---- v5.3.0: the screen watch's sheets (no screen reads here) ----
+        ; Relief list confirmed by the watch: relief buttons need no FN,
+        ; Clear View stays on FN (grey), FN prints as FN.
+        fakeRel.at := A_TickCount   ; a fresh read (the sheet uses reads under 4 s old)
+        ReliefLast := fakeRel, ReliefExpectSel := 2, ReliefExpectTick := A_TickCount
+        ReliefWatchUp := true, ReliefNoFn := true
+        wl := {}
+        for i, l in CheatSheetLabels(CheatModel(), CheatReliefState())
+            wl[l.id] := l
+        Assert(wl.right.text = "ENTER: FLAG LINE" && wl.up.text = "CLOSER" && wl.down.text = "FURTHER BACK" && wl.clubup.text = "" && wl.resetaim.text = "" && !wl.resetaim.fn && wl.teeleft.text = "REHIT + ENTER", "Relief list without FN: only the relief jobs (no Clear View, no FN ring) [" . wl.right.text . "|" . wl.up.text . "|" . wl.clubup.text . "|" . wl.resetaim.text . "]")
+        ReliefWatchUp := false, ReliefLast := ""
+        nl := {}
+        for i, l in CheatSheetLabels(CheatModel(), CheatReliefState())
+            nl[l.id] := l
+        Assert(nl.clubup.text = "CLEAR VIEW" && nl.resetaim.text = "FN - HOLD" && nl.resetaim.fn && nl.right.text = "" && nl.left.text = "" && nl.teeleft.text = "", "FN held in play: Clear View and FN only, no relief jobs [" . nl.clubup.text . "|" . nl.right.text . "]")
+        ReliefLast := fakeRel, ReliefWatchUp := true
+        Assert(ReliefNoFnAction("DropRehit") && ReliefNoFnAction("ReliefZoomIn") && !ReliefNoFnAction(""), "Relief jobs are the ones that switch")
+        ReliefWatchUp := false, ReliefLast := "", ReliefExpectSel := 0
+        ; Scramble cards (Auto-Pick off, as the screen watch reads them):
+        ; the bottom row picks, AIM right takes, the sheet says so.
+        ScrambleAutoPick := false
+        WinActivate, GSPro BA Remapper regression target
+        WinWaitActive, GSPro BA Remapper regression target, , 2
+        sinkWin := ClientRectByTitle(GSProWinNeedle, GSProWinExclude)
+        cardUses := [{x: sinkWin.x + 200, y: sinkWin.y + 400, w: 40, h: 16}, {x: sinkWin.x + 500, y: sinkWin.y + 400, w: 40, h: 16}]
+        ScrambleBoxCards := {uses: cardUses, n: 2, hwnd: sinkWin.hwnd, auto: false, id: "b1"}
+        ; no cards on this test window: a press reads the strip, finds no
+        ; button word, and the button keeps its own job (C reaches GSPro? no:
+        ; checked with a harmless key below); then mark them proven
+        ScrambleBoxOkId := "", OcrBusy := false
+        Assert(!ScrambleBoxConfirm(ScrambleBoxCards) && ScrambleBoxCards = "", "Cards known by colour only are checked by a small read at the press: none there, the buttons keep their own jobs")
+        ScrambleBoxRetry := 0
+        ScrambleBoxCards := {uses: cardUses, n: 2, hwnd: sinkWin.hwnd, auto: false, id: "b1"}
+        ScrambleBoxOkId := "b1", ScrambleBoxOkTick := A_TickCount + 600000
+        Assert(IsObject(ScrambleBoxCardsNow()) && ScrambleBoxPickNow(ScrambleBoxCards) = 0, "Scramble cards known, nothing picked yet")
+        HandleBoxKeyDown("c")      ; Tee Left = card 2 (clicks the name, no V/C key)
+        HandleBoxKeyUp("c")
+        Assert(ScrambleBoxPickNow(ScrambleBoxCards) = 2, "Tee Left picks card 2")
+        HandleBoxKeyDown("v")      ; Tee Right = card 3: not on a 2-card screen
+        HandleBoxKeyUp("v")
+        Assert(ScrambleBoxPickNow(ScrambleBoxCards) = 2, "Card 3 on a 2-card screen changes nothing")
+        CheatDraw()
+        cheatText := CheatShownText
+        Assert(CheatVisible && InStr(cheatText, "SCRAMBLE:  CARD 2 PICKED") && InStr(cheatText, "resetaim=CARD 1|") && InStr(cheatText, "teeleft=CARD 2") && InStr(cheatText, "teeright=|") && InStr(cheatText, "right=TAKE CARD 2") && InStr(cheatText, "NO FN NEEDED") && InStr(cheatText, "clubup=|") && InStr(cheatText, "heatmap=|"), "Scramble sheet: cards along the bottom row, TAKE CARD 2 on AIM right: " . cheatText)
+        WinGetPos, scx, scy, scw, , ahk_id %CheatHwnd%
+        sg := CheatGeom(sinkWin)
+        Assert(Abs(scx + scw - (sinkWin.x + sinkWin.w - sg.pad)) <= 2 && Abs(scy - (sinkWin.y + sg.pad)) <= 2 && CheatPosX = 0 && CheatPosY = 1000, "On the scramble cards the sheet sits top right (its saved spot is bottom left): " . scx . "," . scy)
+        px := CheatPixels(CheatHwnd, "scramble")
+        CheatHide()
+        WinActivate, GSPro BA Remapper regression target
+        WinWaitActive, GSPro BA Remapper regression target, , 2
+        HandleBoxKeyDown("a")      ; FN tapped alone = card 1 (no A key)
+        HandleBoxKeyUp("a")
+        Assert(ScrambleBoxPickNow(ScrambleBoxCards) = 1, "Reset Aim tapped picks card 1")
+        SendSecondaryKey("{F6}")    ; markers: F6 / F7 (F10 would open the window menu)
+        HandleBoxKeyDown("Right")  ; AIM right takes card 1: the key 1, no arrow
+        HandleBoxKeyUp("Right")
+        SendSecondaryKey("{F7}")
+        Assert(ScrambleBoxCards = "" && ScrambleBoxPick = 0, "AIM right took the card; the screen is done")
+        ; Learned cards: the saved form is checked; the name is the top
+        ; text line on the card (a lone digit is the card's number badge).
+        lp := ScrambleParsePattern("1609|40000,73000,12882203;45000,73000,12882203;60000,73000,4210752;65000,73000,4210752")
+        Assert(IsObject(lp) && lp.pts.MaxIndex() = 4 && lp.palette.MaxIndex() = 2 && !IsObject(ScrambleParsePattern("abc")) && !IsObject(ScrambleParsePattern("1609|1,2")) && !IsObject(ScrambleParsePattern("1609|200000,1,1;1,1,1;1,1,1;1,1,1")), "Learned scramble spots: saved form checked")
+        nmUses := [{x: 300, y: 600, w: 40, h: 16}, {x: 600, y: 600, w: 40, h: 16}]
+        nmLines := [{text: "1", x: 250, y: 450, w: 10, h: 18}, {text: "AL", x: 300, y: 470, w: 40, h: 30}, {text: "210", x: 300, y: 515, w: 45, h: 28}, {text: "ROUGH 2ND", x: 270, y: 560, w: 110, h: 16}, {text: "BOB", x: 595, y: 470, w: 50, h: 30}, {text: "196 yds", x: 330, y: 300, w: 60, h: 16}]
+        nm := ScrambleNameFromLines(nmLines, nmUses, 1)
+        nm2 := ScrambleNameFromLines(nmLines, nmUses, 2)
+        Assert(IsObject(nm) && nm[1] = 320 && nm[2] = 485 && IsObject(nm2) && nm2[1] = 620 && !IsObject(ScrambleNameFromLines("", nmUses, 1)), "Card name spot from the read: AL at 320,485, BOB at 620,485 (badge and scene text skipped)")
+        ; Auto-Pick on: the box card wins the vote at zero.
+        ScrambleAutoPick := true, ScrambleArmedTick := A_TickCount, ScrambleCoolDown := false, ScrambleMissTicks := 0
+        ScrambleLastUses := [{x: sinkWin.x + 100, y: sinkWin.y + 400, w: 40, h: 16}, {x: sinkWin.x + 300, y: sinkWin.y + 400, w: 40, h: 16}, {x: sinkWin.x + 500, y: sinkWin.y + 400, w: 40, h: 16}]
+        ScrambleLastHwnd := sinkWin.hwnd
+        ScrambleReadsN := {3: 4}, ScrambleVotes := {"3-1": 4}, ScrambleVoteLast := "3-1"
+        Assert(ScrambleVoteLeader() = 1, "Auto-Pick's own choice is card 1")
+        HandleBoxKeyDown("v")      ; Tee Right = card 3
+        HandleBoxKeyUp("v")
+        Assert(ScrambleVoteLeader() = 3 && ScrambleBoxPickNow(ScrambleBoxCardsNow()) = 3, "Card 3 picked on the box is the one Auto-Pick takes at zero")
+        ScrambleAutoPick := false, ScrambleArmedTick := 0, ScrambleLastUses := "", ScrambleResetReads()
+        ScrambleBoxPick := 0
         ; ---- v5.2.1 Mulligan button ----
         ; The box's Ctrl+M reaches GSPro untouched (the sink logs it
         ; between F8 and F9); with no relief list nothing follows it.
@@ -536,6 +614,23 @@ UiSmoke:
             , {text: "3 REHIT", x: 330, y: 680, w: 140, h: 36}]
         lrel := ReliefParse(lbl)
         Assert(ReliefNote(lrel) = "2 choices: 1 REHIT, 2 MULLIGAN", "A map label under the panel is not read as a choice (" . ReliefNote(lrel) . ")")
+        ; v5.3.0: the box presses a choice by its number, so a choice the
+        ; reader missed in the middle of the list keeps its place.
+        g1 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "LATERAL DROP"}, {x: 157, y: 676, w: 200, h: 34, ax: 157, text: "REHIT"}]}
+        ng := ReliefFillGaps(g1, 2131)
+        Assert(ng = 1 && ReliefNote(g1) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT" && ReliefKeysText(ReliefPlan("Rehit", g1, 0).keys) = "3 {Enter}", "Choices 1 and 3 read, the middle one missed: it keeps its place and Rehit stays 3 (" . ng . ": " . ReliefNote(g1) . " / " . ReliefKeysText(ReliefPlan("Rehit", g1, 0).keys) . ")")
+        g2 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "REHIT"}, {x: 157, y: 528, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g2, 2131)
+        Assert(ng = 0 && ReliefNote(g2) = "2 choices: 1 REHIT, 2 MULLIGAN", "Two choices one step apart: nothing is added (" . ng . ": " . ReliefNote(g2) . ")")
+        g3 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "LATERAL DROP"}, {x: 157, y: 528, w: 200, h: 34, ax: 157, text: "FLAG LINE"}, {x: 157, y: 824, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g3, 2131)
+        Assert(ng = 1 && ReliefNote(g3) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 (not read), 4 MULLIGAN" && ReliefKeysText(ReliefPlan("ReliefMulligan", g3, 0).keys) = "4 {Enter}", "Choices 1, 2 and 4 read: the third keeps its place and Mulligan stays 4 (" . ng . ": " . ReliefNote(g3) . ")")
+        g4 := {found: true, header: true, opts: [{x: 157, y: 380, w: 300, h: 34, ax: 157, text: "REHIT"}, {x: 157, y: 1280, w: 200, h: 34, ax: 157, text: "MULLIGAN"}]}
+        ng := ReliefFillGaps(g4, 2131)
+        Assert(ng = 0 && g4.opts.MaxIndex() = 2, "Two titles far apart are not a list with holes: nothing is added (" . ng . ": " . ReliefNote(g4) . ")")
+        g5 := {found: true, header: true, opts: [{x: 58, y: 142, w: 110, h: 13, ax: 58, text: "LATERAL DROP"}, {x: 58, y: 252, w: 60, h: 13, ax: 58, text: "REHIT"}]}
+        ng := ReliefFillGaps(g5, 796)
+        Assert(ng = 1 && ReliefNote(g5) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT", "The same on a 1280 x 796 picture (" . ng . ": " . ReliefNote(g5) . ")")
         RemapActive := false
         mulBefore := MulliganPressTick
         SendLevel, 1
@@ -564,9 +659,46 @@ UiSmoke:
         SendEvent, ^m
         SendLevel, 0
         Sleep, 900
-        Assert(MulliganPressTick > mulBefore && WinActive("ahk_exe notepad.exe"), "Ctrl+M with GSPro open behind another program is watched; nothing is pressed without the relief list")
+        Assert(MulliganPressTick > mulBefore && WinActive("GSPro BA Remapper regression target"), "Ctrl+M with GSPro open behind another program goes to GSPro (brought to the front); nothing more without the relief list")
+        ; v5.3.0: a plain box tap with another program in front: GSPro
+        ; comes to the front first and the key lands there (U alone
+        ; between the F3 / F4 markers in the key target's log).
+        SendSecondaryKey("{F3}")
+        WinActivate, ahk_exe notepad.exe
+        WinWaitActive, ahk_exe notepad.exe, , 3
+        awayFront := WinActive("ahk_exe notepad.exe") ? true : false
+        HandleBoxKeyDown("u")      ; tap Putt with Notepad in front
+        HandleBoxKeyUp("u")
+        Sleep, 250
+        Assert(awayFront && WinActive("GSPro BA Remapper regression target"), "A box tap with another program in front brings GSPro to the front first (Notepad was in front: " . awayFront . ")")
+        SendSecondaryKey("{F4}")
         WinKill, ahk_exe notepad.exe   ; Ctrl+M typed a line break: no save prompt
         WinWaitClose, ahk_exe notepad.exe, , 5
+        ; v5.3.0 ("how does the software know what gspro is? all the time
+        ; every time"): another program's window with GSPro in its title is
+        ; not the game.  A note named "GSPro notes" in Notepad, maximized
+        ; (bigger than the game window) and in front: the game is still the
+        ; GSPro window, and a box tap goes there (U alone between F4 / F5).
+        FileAppend, a look-alike window title`n, %A_ScriptDir%\GSPro notes.txt
+        Run, notepad.exe "%A_ScriptDir%\GSPro notes.txt", %A_WinDir%
+        WinWait, GSPro notes ahk_exe notepad.exe, , 10
+        likeHwnd := WinExist("GSPro notes ahk_exe notepad.exe")
+        WinMaximize, ahk_id %likeHwnd%
+        WinActivate, ahk_id %likeHwnd%
+        WinWaitActive, ahk_id %likeHwnd%, , 3
+        WinGetTitle, likeTitle, ahk_id %likeHwnd%
+        sinkHwnd := WinExist("GSPro BA Remapper regression target")
+        likeGame := GsproWinRect(GSProWinNeedle, GSProWinExclude)
+        WinGetPos, , , likeW, likeH, ahk_id %likeHwnd%
+        Assert(likeHwnd && InStr(likeTitle, "GSPro") && GsproLookAlike(likeHwnd) && !GsproIsGame(likeHwnd) && GsproIsGame(sinkHwnd) && !GsproLookAlike(sinkHwnd), "A Notepad window titled '" . likeTitle . "' (" . likeW . " x " . likeH . ") is a look-alike, not the game " . WinNote(likeHwnd, false))
+        Assert(WinActive("ahk_id " . likeHwnd) && !GsproIsFront() && likeGame.found && likeGame.hwnd = sinkHwnd && likeW * likeH > likeGame.w * likeGame.h, "With the bigger look-alike in front, the game is still the GSPro window (found: " . likeGame.title . ")")
+        HandleBoxKeyDown("u")      ; tap Putt with the look-alike in front
+        HandleBoxKeyUp("u")
+        Sleep, 250
+        Assert(WinActive("ahk_id " . sinkHwnd), "A box tap with a look-alike 'GSPro' window in front goes to the real GSPro window")
+        SendSecondaryKey("{F5}")
+        WinKill, ahk_id %likeHwnd%
+        WinWaitClose, ahk_id %likeHwnd%, , 5
         ; Builder test mode: box presses show what they do, nothing is sent.
         Gosub, ShowBuilder
         GuiControl, Builder:, BuilderTest, 1
@@ -679,7 +811,7 @@ Return
 ; Capture the cheat sheet from the screen and count its grey button,
 ; yellow print and yellow FN-button pixels.  Its capture exclusion is
 ; lifted for the capture, the way CapturePreview does it.
-CheatPixels(hwnd) {
+CheatPixels(hwnd, name := "") {
     WinGetPos, wx, wy, w, h, ahk_id %hwnd%
     DllCall("SetWindowDisplayAffinity", "Ptr", hwnd, "UInt", 0)
     DllCall("dwmapi\DwmFlush")
@@ -697,17 +829,28 @@ CheatPixels(hwnd) {
         while (x < w) {
             c := DllCall("GetPixel", "Ptr", mdc, "Int", x, "Int", y, "UInt")
             r := c & 0xFF, g := (c >> 8) & 0xFF, b := (c >> 16) & 0xFF
-            if (r = 0xFF && g = 0xD4 && b = 0x00)
-                out.fnyellow += 1
-            else if (r > 190 && g > 160 && b < 110)
+            if (r > 215 && g > 165 && b < 90) {
                 out.yellow += 1
-            if (Abs(r - 0x3A) < 6 && Abs(g - 0x3F) < 6 && Abs(b - 0x47) < 6)
+                if (x < w * 0.25 && y > h * 0.72)
+                    out.fnyellow += 1
+            }
+            if (r > 200 && g > 190 && b > 165 && r >= b && r - b < 50)
                 out.button += 1
             x += 3
         }
         y += 3
     }
-    DllCall("SelectObject", "Ptr", mdc, "Ptr", old, "Ptr")
+    if (name != "") {
+        ; the sheet as drawn, for the verification artifacts
+        VarSetCapacity(bi, 40, 0)
+        NumPut(40, bi, 0, "UInt"), NumPut(w, bi, 4, "Int"), NumPut(-h, bi, 8, "Int"), NumPut(1, bi, 12, "UShort"), NumPut(32, bi, 14, "UShort")
+        VarSetCapacity(px, w * h * 4, 0)
+        DllCall("SelectObject", "Ptr", mdc, "Ptr", old, "Ptr")
+        DllCall("GetDIBits", "Ptr", mdc, "Ptr", bmp, "UInt", 0, "UInt", h, "Ptr", &px, "Ptr", &bi, "UInt", 0)
+        SaveDibBmp(A_ScriptDir . "\cheat-" . name . ".bmp", &px, w, h)
+    } else {
+        DllCall("SelectObject", "Ptr", mdc, "Ptr", old, "Ptr")
+    }
     DllCall("DeleteObject", "Ptr", bmp)
     DllCall("DeleteDC", "Ptr", mdc)
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
@@ -835,6 +978,8 @@ ScrambleSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
     SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    ScreenWatchOn := false
     fails := 0
     try {
         q := Chr(34)
@@ -1086,6 +1231,8 @@ PreviewSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
     SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    ScreenWatchOn := false
     try {
         ; Geometry uses physical coordinates at 1x/2x and negative
         ; desktop origins, for every card in 2/3/4-player groups.
@@ -1305,6 +1452,8 @@ RealShotSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
     SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    ScreenWatchOn := false
     fails := 0
     try {
         dir := A_Args[1]
@@ -1402,6 +1551,8 @@ ReliefShotSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
     SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    ScreenWatchOn := false
     fails := 0
     try {
         dir := A_Args[1]
@@ -1513,6 +1664,976 @@ ReliefShotSmoke:
         ScrambleNote(ok ? "PASS" : "FAIL", "OB with Mulligan: Rehit = 1 Enter, Next Option cycles 1-2, no Flag Line keys; Mulligan button = 2 Enter; labels NEXT: 2 MULLIGAN / ENTER: MULLIGAN")
         if (!ok)
             fails += 1
+        ; ---- v5.3.0 screen watch ----
+        ; The cheap looks on Bruce's screenshots, as captured and at 1920
+        ; wide: the relief panel only on relief screens, the scramble
+        ; cards only on scramble screens.
+        for i, f in ["relief-water-lateral.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan-picked.jpg", "gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p-select.jpg"] {
+            src := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            W := NumGet(bm, 4, "Int"), H := NumGet(bm, 8, "Int")
+            isRelief := InStr(f, "relief") ? 1 : 0
+            for k, tw in [W, 1920] {
+                th := Round(H * tw / W)
+                hbm := (tw = W) ? src : ShotScaled(src, W, H, tw, th)
+                dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+                o := DllCall("SelectObject", "Ptr", dc, "Ptr", hbm, "Ptr")
+                lwin := {found: true, x: 0, y: 0, w: tw, h: th}
+                rl := ReliefLook(lwin, dc)
+                sl := ScrambleBoxLook(lwin, dc) ? 1 : 0
+                DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+                DllCall("DeleteDC", "Ptr", dc)
+                ok := ((rl.up ? 1 : 0) = isRelief) && (sl = 1 - isRelief)
+                ScrambleNote(ok ? "PASS" : "FAIL", "screen watch look, " . f . " at " . tw . "x" . th . ": relief panel " . (rl.up ? "seen" : "not seen") . " (panel " . Round(rl.panel * 100) . "%, cards " . Round((rl.card + rl.blue) * 100) . "%), scramble cards " . (sl ? "seen" : "not seen"))
+                if (!ok)
+                    fails += 1
+                if (hbm != src)
+                    DllCall("DeleteObject", "Ptr", hbm)
+            }
+            DllCall("DeleteObject", "Ptr", src)
+        }
+        ; Any scenery: the relief panel cut from the water screenshot and
+        ; laid over fairway, a 4-player scramble screen and OB sand; the
+        ; scramble cards cut from the 3-player screenshot and laid over
+        ; water and sand; and both again under a white grid drawn right
+        ; across the picture (worse than the green's moving grid lines).
+        scen := {}
+        for i, f in ["relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-lateral.jpg", "gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p-select.jpg"] {
+            src := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            scen[f] := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), 1920, 1196)
+            DllCall("DeleteObject", "Ptr", src)
+        }
+        swin := {found: true, x: 0, y: 0, w: 1920, h: 1196}
+        cases := [["relief", "relief-water-flagline.jpg", "gspro-2p.jpg"], ["relief", "relief-water-flagline.jpg", "gspro-4p-select.jpg"], ["relief", "relief-water-flagline.jpg", "relief-ob-rehit.jpg"]
+            , ["relief", "relief-ob-rehit.jpg", "gspro-3p.jpg"], ["cards", "gspro-3p.jpg", "relief-water-lateral.jpg"], ["cards", "gspro-3p.jpg", "relief-ob-rehit.jpg"], ["cards", "gspro-4p-select.jpg", "relief-water-lateral.jpg"]]
+        for i, cs in cases {
+            for g, grid in [0, 1] {
+                ddc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr"), sdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+                scr0 := DllCall("GetDC", "Ptr", 0, "Ptr")
+                work := DllCall("CreateCompatibleBitmap", "Ptr", scr0, "Int", 1920, "Int", 1196, "Ptr")
+                DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr0)
+                od := DllCall("SelectObject", "Ptr", ddc, "Ptr", work, "Ptr")
+                os := DllCall("SelectObject", "Ptr", sdc, "Ptr", scen[cs[3]], "Ptr")
+                DllCall("BitBlt", "Ptr", ddc, "Int", 0, "Int", 0, "Int", 1920, "Int", 1196, "Ptr", sdc, "Int", 0, "Int", 0, "UInt", 0x00CC0020)
+                DllCall("SelectObject", "Ptr", sdc, "Ptr", scen[cs[2]], "Ptr")
+                if (cs[1] = "relief")
+                    px0 := 0, py0 := Round(1196 * 0.115), pw0 := Round(1196 * 0.38), ph0 := Round(1196 * 0.29)
+                else
+                    px0 := Round(1920 * 0.25), py0 := Round(1196 * 0.60), pw0 := Round(1920 * 0.50), ph0 := Round(1196 * 0.20)
+                DllCall("BitBlt", "Ptr", ddc, "Int", px0, "Int", py0, "Int", pw0, "Int", ph0, "Ptr", sdc, "Int", px0, "Int", py0, "UInt", 0x00CC0020)
+                if (grid) {
+                    gx := 0
+                    while (gx < 1920) {
+                        DllCall("PatBlt", "Ptr", ddc, "Int", gx, "Int", 0, "Int", 1, "Int", 1196, "UInt", 0x00FF0062)
+                        gx += 17
+                    }
+                    gy := 0
+                    while (gy < 1196) {
+                        DllCall("PatBlt", "Ptr", ddc, "Int", 0, "Int", gy, "Int", 1920, "Int", 1, "UInt", 0x00FF0062)
+                        gy += 17
+                    }
+                }
+                seen := (cs[1] = "relief") ? (ReliefLook(swin, ddc).up ? 1 : 0) : (ScrambleBoxLook(swin, ddc) ? 1 : 0)
+                DllCall("SelectObject", "Ptr", sdc, "Ptr", os, "Ptr"), DllCall("SelectObject", "Ptr", ddc, "Ptr", od, "Ptr")
+                DllCall("DeleteDC", "Ptr", sdc), DllCall("DeleteDC", "Ptr", ddc), DllCall("DeleteObject", "Ptr", work)
+                ScrambleNote(seen ? "PASS" : "FAIL", "any scenery: " . (cs[1] = "relief" ? "relief panel" : "scramble cards") . " from " . cs[2] . " over " . cs[3] . (grid ? " under a white grid" : "") . ": " . (seen ? "seen" : "NOT seen"))
+                if (!seen)
+                    fails += 1
+            }
+        }
+        ; Other picture shapes and sizes (v5.3.0, "all screens and
+        ; resolutions").  Bruce's screenshots are all about 16:10.  A
+        ; picture of another shape is built from them: scenery stretched
+        ; to the shape, then the real relief panel (4 choices) or the real
+        ; 4 scramble cards laid on it - at the same size against the
+        ; picture's height, and at the size GSPro would give them if it
+        ; sized its panels by the picture's width instead.  Each must be
+        ; seen by the look and read in full.
+        saveLearned2 := ScrambleLearned
+        ScrambleLearned := {}
+        pm := LoadPicture(dir . "\relief-water-mulligan.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", pm, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        PW := NumGet(bm, 4, "Int"), PH := NumGet(bm, 8, "Int")
+        pc := LoadPicture(dir . "\gspro-4p-select.jpg")
+        DllCall("GetObject", "Ptr", pc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        CW := NumGet(bm, 4, "Int"), CH := NumGet(bm, 8, "Int")
+        shapes := [["16:9 (1920 x 1080)", 1920, 1080, 1.0], ["16:9, panels sized by width", 1920, 1080, 1.105]
+            , ["4:3 (1440 x 1080)", 1440, 1080, 1.0], ["4:3, panels sized by width", 1440, 1080, 0.829]
+            , ["5:4 (1350 x 1080)", 1350, 1080, 1.0]
+            , ["21:9 (2560 x 1080)", 2560, 1080, 1.0], ["21:9, panels half-way to width", 2560, 1080, 1.22], ["21:9, panels sized by width", 2560, 1080, 1.485]
+            , ["32:9 (3840 x 1080)", 3840, 1080, 1.0]
+            , ["16:10 at 1440 lines (2317 x 1440)", 2317, 1440, 1.0], ["16:10 at 1300 lines (2092 x 1300)", 2092, 1300, 1.0]
+            , ["16:9 at 1440 lines (2560 x 1440)", 2560, 1440, 1.0], ["16:9 at 4K (3840 x 2160)", 3840, 2160, 1.0]
+            , ["16:10 at 900 lines (1448 x 900)", 1448, 900, 1.0], ["16:9 at 768 lines (1366 x 768)", 1366, 768, 1.0], ["4:3 at 768 lines (1024 x 768)", 1024, 768, 1.0]]
+        for i, sp in shapes {
+            tw := sp[2], th := sp[3], us := sp[4]
+            for q, part in ["relief", "cards"] {
+                hb := ShapePicture(part, part = "relief" ? pm : pc, part = "relief" ? PW : CW, part = "relief" ? PH : CH, tw, th, us)
+                dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+                o := DllCall("SelectObject", "Ptr", dc, "Ptr", hb, "Ptr")
+                swin2 := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+                if (part = "relief") {
+                    seen := ReliefLook(swin2, dc).up ? 1 : 0
+                    scard := ScrambleBoxLook(swin2, dc) ? 1 : 0
+                    DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+                    rel := ReliefRead(swin2, Func("ShotRead").Bind(hb))
+                    got := ReliefNote(rel)
+                    ok := seen && !scard && (got = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 REHIT, 4 MULLIGAN")
+                    ScrambleNote(ok ? "PASS" : "FAIL", "picture shape " . sp[1] . ": relief list " . (seen ? "seen" : "NOT seen") . " by the look, read as [" . got . "]" . (scard ? ", scramble look fooled" : ""))
+                } else {
+                    seen := ScrambleBoxLook(swin2, dc) ? 1 : 0
+                    srel := ReliefLook(swin2, dc).up ? 1 : 0
+                    DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+                    st := ScrambleCardStrip(swin2)
+                    how := "", nb := 0
+                    for z, fz in (th >= 2000 ? [1] : th < 850 ? [3, 4] : th < 1300 ? [2, 3] : [1, 2]) {
+                        rd := ShotRead(hb, st.x, st.y, st.w, st.h, fz)
+                        nz := ScrambleRowButtons(rd.lines).Length()
+                        how .= fz . "x: " . nz . " "
+                        nb := Max(nb, nz)
+                        if (nb >= 4)
+                            break
+                    }
+                    ok := seen && !srel && nb = 4
+                    ScrambleNote(ok ? "PASS" : "FAIL", "picture shape " . sp[1] . ": 4 scramble cards " . (seen ? "seen" : "NOT seen") . " by the look, " . nb . " read in the strip (" . Trim(how) . ")" . (srel ? ", relief look fooled" : ""))
+                }
+                DllCall("DeleteDC", "Ptr", dc)
+                DllCall("DeleteObject", "Ptr", hb)
+                if (!ok)
+                    fails += 1
+            }
+        }
+        ; A screen left of and above the main one has negative
+        ; coordinates: the same looks through a picture placed there.
+        for q, part in ["relief", "cards"] {
+            hb := ShapePicture(part, part = "relief" ? pm : pc, part = "relief" ? PW : CW, part = "relief" ? PH : CH, 1920, 1080, 1.0)
+            dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+            o := DllCall("SelectObject", "Ptr", dc, "Ptr", hb, "Ptr")
+            DllCall("SetWindowOrgEx", "Ptr", dc, "Int", -1920, "Int", -1200, "Ptr", 0)
+            nwin := {found: true, x: -1920, y: -1200, w: 1920, h: 1080, hwnd: 0}
+            seen := (part = "relief") ? (ReliefLook(nwin, dc).up ? 1 : 0) : (ScrambleBoxLook(nwin, dc) ? 1 : 0)
+            other := (part = "relief") ? (ScrambleBoxLook(nwin, dc) ? 1 : 0) : (ReliefLook(nwin, dc).up ? 1 : 0)
+            blk := ScreenBlock(-1920, -1200, 40, 40, dc)
+            px := ScreenBlockPixel(blk, -1900, -1190)
+            ScreenRowsFree(blk)
+            DllCall("SetWindowOrgEx", "Ptr", dc, "Int", 0, "Int", 0, "Ptr", 0)
+            DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+            DllCall("DeleteDC", "Ptr", dc)
+            DllCall("DeleteObject", "Ptr", hb)
+            ok := seen && !other && px >= 0
+            ScrambleNote(ok ? "PASS" : "FAIL", "a screen left of and above the main one (picture at -1920, -1200): " . (part = "relief" ? "relief list" : "scramble cards") . " " . (seen ? "seen" : "NOT seen") . " by the look" . (other ? ", the other look fooled" : "") . (px < 0 ? ", pixel read failed" : ""))
+            if (!ok)
+                fails += 1
+        }
+        DllCall("DeleteObject", "Ptr", pm)
+        DllCall("DeleteObject", "Ptr", pc)
+        ; GSPro 4's look, drawn from Bruce's bay photos: the cheap look
+        ; (the bright blue Select button in a dark card), the read of
+        ; every card, where each name is, with the player board up.
+        for i, gc in [[3840, 2160, 4, 2], [3840, 2160, 3, 1], [2560, 1440, 4, 4], [1920, 1080, 4, 2], [1920, 1080, 2, 2], [1920, 1080, 3, 3], [1280, 800, 4, 1]] {
+            tw := gc[1], th := gc[2], gn := gc[3], ghi := gc[4]
+            gnames := [], gd := []
+            for k, nm in ["AL", "SAM", "BOB", "DON"] {
+                if (k <= gn)
+                    gnames.Push(nm), gd.Push([140, 146, 144, 194][k])
+            }
+            g4 := G4Picture(tw, th, gnames, gd, ghi)
+            dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+            o := DllCall("SelectObject", "Ptr", dc, "Ptr", g4.hbm, "Ptr")
+            gwin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+            seen := ScrambleBoxLook(gwin, dc) ? 1 : 0
+            rl := ReliefLook(gwin, dc)
+            DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+            DllCall("DeleteDC", "Ptr", dc)
+            st := ScrambleCardStrip(gwin)
+            how := "", bestU := [], bestL := ""
+            for z, fz in (th >= 2000 ? [1] : th < 850 ? [3, 4] : th < 1300 ? [2, 3] : [1, 2]) {
+                rd := ShotRead(g4.hbm, st.x, st.y, st.w, st.h, fz)
+                uz := ScrambleRowButtons(rd.lines)
+                how .= fz . "x: " . uz.Length() . " "
+                if (uz.Length() > bestU.Length())
+                    bestU := uz, bestL := rd.lines
+                if (bestU.Length() >= gn)
+                    break
+            }
+            okNames := (bestU.Length() = gn), nameNote := ""
+            if (okNames) {
+                gcards := {uses: bestU, lines: bestL}
+                for k, nr in g4.names {
+                    ; as the program does it: the names' row from the read,
+                    ; else the set distance above the Select word
+                    pt := ScrambleNamePoint(gcards, k)
+                    inside := IsObject(pt) && pt[1] >= nr.x && pt[1] <= nr.x + nr.w && pt[2] >= nr.y - nr.h * 0.3 && pt[2] <= nr.y + nr.h * 1.3
+                    nameNote .= k . (inside ? " on the name  " : " OFF (" . (IsObject(pt) ? pt[1] . "," . pt[2] : "none") . " vs " . nr.x . "," . nr.y . " " . nr.w . "x" . nr.h . ")  ")
+                    if (!inside)
+                        okNames := false
+                }
+            }
+            ok := seen && bestU.Length() = gn && okNames
+            if (!okNames && IsObject(bestL)) {
+                dbg := ""
+                for q, ln in bestL
+                    dbg .= "[" . ln.text . " @" . ln.x . "," . ln.y . " " . ln.w . "x" . ln.h . "] "
+                ScrambleNote("NOTE", "lines of that read: " . SubStr(dbg, 1, 1500) . " | Select boxes: " . bestU[1].x . "," . bestU[1].y . " " . bestU[1].w . "x" . bestU[1].h)
+            }
+            ScrambleNote(ok ? "PASS" : "FAIL", "GSPro 4 look (drawn) " . tw . " x " . th . ", " . gn . " cards, card " . ghi . " highlighted: cards " . (seen ? "seen" : "NOT seen") . " by the look, " . bestU.Length() . " read (" . Trim(how) . "), name clicks " . Trim(nameNote) . "; the player board " . (rl.up ? "looks like a relief panel to the look" : "does not fool the relief look") . " (" . Round(rl.panel * 100) . " / " . Round(rl.card * 100) . " / " . Round(rl.blue * 100) . "%)")
+            if (!ok)
+                fails += 1
+            DllCall("DeleteObject", "Ptr", g4.hbm)
+        }
+        ; no cards on screen: the look stays quiet
+        g4 := G4Picture(1920, 1080, [], [], 0, 8, false)
+        dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+        o := DllCall("SelectObject", "Ptr", dc, "Ptr", g4.hbm, "Ptr")
+        seen := ScrambleBoxLook({found: true, x: 0, y: 0, w: 1920, h: 1080, hwnd: 0}, dc) ? 1 : 0
+        DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
+        DllCall("DeleteDC", "Ptr", dc)
+        DllCall("DeleteObject", "Ptr", g4.hbm)
+        ScrambleNote(!seen ? "PASS" : "FAIL", "GSPro 4 look (drawn), no cards up: the scramble look " . (seen ? "is fooled" : "stays quiet"))
+        if (seen)
+            fails += 1
+        ScrambleLearned := saveLearned2
+        for f, hb in scen
+            DllCall("DeleteObject", "Ptr", hb)
+        ; Learned cards on the real 2-player screenshot at 1920 wide: the
+        ; read's buttons teach the spots; the look then sees these cards
+        ; and not the relief screen; the name spot sits on the card.
+        lsrc := LoadPicture(dir . "\gspro-2p.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", lsrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        LW := NumGet(bm, 4, "Int"), LH := NumGet(bm, 8, "Int"), lth := Round(LH * 1920 / LW)
+        lhbm := ShotScaled(lsrc, LW, LH, 1920, lth)
+        DllCall("DeleteObject", "Ptr", lsrc)
+        lwin := {found: true, x: 0, y: 0, w: 1920, h: lth}
+        lb := ScrambleCardBand(lwin)
+        lread := ShotRead(lhbm, lb.x, lb.y, lb.w, lb.h, 2)
+        luses := ScrambleButtons({found: true, win: lwin, lines: lread.lines, text: lread.text, lc: LowerStr(lread.text)})
+        ldc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+        lo := DllCall("SelectObject", "Ptr", ldc, "Ptr", lhbm, "Ptr")
+        saveLearned := ScrambleLearned, ScrambleLearned := {}
+        learnedOk := (luses.MaxIndex() = 2) && ScrambleLearn({uses: luses, n: 2, auto: false, lines: lread.lines}, lwin, ldc)
+        seesCards := ScrambleLearnedLook(lwin, ldc)
+        lnm := ScrambleNameFromLines(lread.lines, luses, 2)
+        DllCall("SelectObject", "Ptr", ldc, "Ptr", lo, "Ptr")
+        DllCall("DeleteDC", "Ptr", ldc)
+        DllCall("DeleteObject", "Ptr", lhbm)
+        rsrc := LoadPicture(dir . "\relief-water-lateral.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", rsrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        rhbm := ShotScaled(rsrc, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), 1920, lth)
+        DllCall("DeleteObject", "Ptr", rsrc)
+        rdc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+        ro := DllCall("SelectObject", "Ptr", rdc, "Ptr", rhbm, "Ptr")
+        seesRelief := ScrambleLearnedLook(lwin, rdc)
+        DllCall("SelectObject", "Ptr", rdc, "Ptr", ro, "Ptr")
+        DllCall("DeleteDC", "Ptr", rdc)
+        DllCall("DeleteObject", "Ptr", rhbm)
+        u2 := luses[2]
+        nameOk := IsObject(lnm) && IsObject(u2) && Abs(lnm[1] - (u2.x + u2.w / 2)) < 60 && lnm[2] < u2.y - 4 * u2.h && lnm[2] > u2.y - 11 * u2.h
+        ok := learnedOk && seesCards = 2 && !seesRelief && nameOk
+        ScrambleNote(ok ? "PASS" : "FAIL", "learned scramble spots (gspro-2p at 1920 wide): learned " . learnedOk . ", sees the cards " . seesCards . ", sees the relief screen " . seesRelief . "; card 2's name at " . (IsObject(lnm) ? lnm[1] . "," . lnm[2] : "none") . " (USE at " . (IsObject(u2) ? Round(u2.x + u2.w / 2) . "," . u2.y : "?") . ")")
+        if (!ok)
+            fails += 1
+        ScrambleLearned := saveLearned
+        ; ---- No fixed colours (v5.3.0) ----
+        ; Bruce, 2026-11-28: "people may change there colors and there
+        ; scenary so id rather not rely heavily on exact colors".  His
+        ; own screenshots with their colours changed twelve ways: turned
+        ; round the colour wheel, red and blue swapped, half and no
+        ; colour, washed out, dimmed, brightened.  The cards' sign must
+        ; be there in every one that keeps any colour and never on the
+        ; same view without the cards; the relief list's corner must be
+        ; taken for "read this" in every one.
+        ncLearned := ScrambleLearned, ScrambleLearned := {}
+        recols := [["hue +60", HueMatrix(60), ""], ["hue +120", HueMatrix(120), ""], ["hue +180", HueMatrix(180), ""], ["hue +240", HueMatrix(240), ""], ["hue +300", HueMatrix(300), ""]
+            , ["red and blue swapped", [0, 0, 1, 0, 1, 0, 1, 0, 0], ""], ["half colour", SatMatrix(0.5), ""], ["strong colour", SatMatrix(1.5), ""], ["no colour", SatMatrix(0), ""]
+            , ["washed out", [0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85], [0.12, 0.12, 0.12]], ["dimmed", [0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7], ""], ["brightened", [1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15], [0.04, 0.04, 0.04]]]
+        ncNote := "", ncBad := 0, ncN := 0, ncLeast := 99
+        for i, f in ["gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p.jpg", "gspro-2p-select.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg"] {
+            ncSrc := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int")
+            for k, tw in (f = "gspro-4p-select.jpg" ? [1920, 1280, ncW] : [1920]) {
+                th := Round(ncH * tw / ncW)
+                ncBase := ShotScaled(ncSrc, ncW, ncH, tw, th)
+                ncBare := ShotNoCards(ncBase, tw, th)
+                ncWin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+                for q, rcl in recols {
+                    ncA := ShotRecolour(ncBase, tw, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBare, tw, th, rcl[2], rcl[3])
+                    ; three looks each: a look starts on another row every time
+                    sa := 0, sb := 0
+                    Loop, 3 {
+                        la := ShotLook("cards", ncWin, ncA), lb := ShotLook("cards", ncWin, ncB)
+                        sa += (la.strong ? 1 : 0)
+                        sb += (lb.strong ? 1 : 0)
+                    }
+                    ch := LookChanged(la, lb, false)
+                    ncLeast := Min(ncLeast, ch)
+                    ok := (sa = (rcl[1] = "no colour" ? 0 : 3)) && sb = 0 && ch >= 2
+                    ncN += 1
+                    if (!ok)
+                        ncBad += 1, ncNote .= f . " " . tw . " wide, " . rcl[1] . ": sign on " . sa . " of 3 looks, without the cards on " . sb . ", parts changed " . ch . "; "
+                    DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB)
+                }
+                DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
+            }
+            DllCall("DeleteObject", "Ptr", ncSrc)
+        }
+        ScrambleNote(ncBad ? "FAIL" : "PASS", "no fixed colours, scramble cards: Bruce's 6 screenshots (one of them at 3 sizes) recoloured 12 ways, " . ncN . " pictures - the cards' sign (a strongly coloured button of any colour in a darker card) was there on every look in every colouring that keeps colour, not once on the same view without the cards, and without any colour there is no sign (the small read finds those); cards coming up changed " . ncLeast . " or more of the strip's 70 parts (2 count)" . (ncBad ? " - " . ncBad . " WRONG: " . SubStr(ncNote, 1, 1500) : ""))
+        if (ncBad)
+            fails += 1
+        ; the relief list's corner, and the round's board it takes the place of
+        ncSrc := LoadPicture(dir . "\gspro-4p.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        ncBoardH := Round(NumGet(bm, 8, "Int") * 1920 / NumGet(bm, 4, "Int"))
+        ncBoard := ShotScaled(ncSrc, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), 1920, ncBoardH)
+        DllCall("DeleteObject", "Ptr", ncSrc)
+        ncNote := "", ncBad := 0, ncN := 0, ncLeast := 99, ncUp := 0, ncFlat := 1
+        for i, f in ["relief-water-flagline.jpg", "relief-water-lateral.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan-picked.jpg"] {
+            ncSrc := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int")
+            for k, tw in (f = "relief-ob-rehit.jpg" ? [1920, 1280] : [1920]) {
+                th := Round(ncH * tw / ncW)
+                ncBase := ShotScaled(ncSrc, ncW, ncH, tw, th)
+                ncBd := (tw = 1920) ? ncBoard : ShotScaled(ncBoard, 1920, ncBoardH, tw, Round(ncBoardH * tw / 1920))
+                ncWin := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
+                ncBWin := {found: true, x: 0, y: 0, w: tw, h: Round(ncBoardH * tw / 1920), hwnd: 0}
+                for q, rcl in recols {
+                    ncA := ShotRecolour(ncBase, tw, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBd, tw, ncBWin.h, rcl[2], rcl[3])
+                    la := ShotLook("relief", ncWin, ncA), lb := ShotLook("relief", ncBWin, ncB)
+                    ch := LookChanged(la, lb, true)
+                    ncLeast := Min(ncLeast, ch), ncFlat := Min(ncFlat, la.flat)
+                    ncUp += (la.up ? 1 : 0)
+                    ok := la.any && ch >= 3
+                    ncN += 1
+                    if (!ok)
+                        ncBad += 1, ncNote .= f . " " . tw . " wide, " . rcl[1] . ": dark flat paint " . Round(la.flat * 100) . "%, parts changed against the board " . ch . "; "
+                    DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB)
+                }
+                DllCall("DeleteObject", "Ptr", ncBase)
+                if (ncBd != ncBoard)
+                    DllCall("DeleteObject", "Ptr", ncBd)
+            }
+            DllCall("DeleteObject", "Ptr", ncSrc)
+        }
+        ScrambleNote(ncBad ? "FAIL" : "PASS", "no fixed colours, relief list: Bruce's 4 relief screenshots recoloured 12 ways, " . ncN . " pictures - the corner was taken for 'read this' on every one (dark flat paint " . Round(ncFlat * 100) . "% or more; the panel's own known colours were there on only " . ncUp . "), and the list in place of the round's board changed " . ncLeast . " or more of the corner's 48 parts (3 count)" . (ncBad ? " - " . ncBad . " WRONG: " . SubStr(ncNote, 1, 1500) : ""))
+        if (ncBad)
+            fails += 1
+        ; Read with the real reader in four colourings: every choice,
+        ; the highlighted one (the card that stands out, whatever its
+        ; colour), and the words: still there in another colouring,
+        ; gone on the round's view.
+        for i, t in [["relief-water-flagline.jpg", 2, "LATERAL DROP|FLAG LINE|REHIT"], ["relief-water-lateral.jpg", 1, "LATERAL DROP|FLAG LINE|REHIT"], ["relief-water-mulligan-picked.jpg", 4, "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN"], ["relief-ob-rehit.jpg", 1, "REHIT"]] {
+            ncSrc := LoadPicture(dir . "\" . t[1])
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int"), th := Round(ncH * 1920 / ncW)
+            ncBase := ShotScaled(ncSrc, ncW, ncH, 1920, th)
+            DllCall("DeleteObject", "Ptr", ncSrc)
+            ncWin := {found: true, x: 0, y: 0, w: 1920, h: th, hwnd: 0}
+            ncOther := ShotRecolour(ncBase, 1920, th, recols[2][2], recols[2][3])
+            for q, ri in [3, 6, 10, 9] {
+                rcl := recols[ri]
+                ncA := ShotRecolour(ncBase, 1920, th, rcl[2], rcl[3])
+                rel := ReliefRead(ncWin, Func("ShotRead").Bind(ncA))
+                sel := ReliefSelected(rel, Func("ShotPixel").Bind(ncA))
+                names := ""
+                for j, o in rel.opts
+                    names .= (j > 1 ? "|" : "") . o.text
+                stA := ShotWords(rel.opts, ncA, ncA), stO := ShotWords(rel.opts, ncA, ncOther), stB := ShotWords(rel.opts, ncA, ncBoard)
+                ; without colour the highlight is 12 levels of grey: it may go unseen, it may not be put on another card
+                ; every choice by name - or, when the reader loses one in this
+                ; colouring, in its place all the same, so the numbers hold
+                namesOk := (names = t[3])
+                if (!namesOk && rel.opts.MaxIndex() = StrSplit(t[3], "|").MaxIndex()) {
+                    namesOk := true
+                    for j, nm in StrSplit(t[3], "|") {
+                        if (rel.opts[j].text != nm && !rel.opts[j].gap)
+                            namesOk := false
+                    }
+                }
+                ; OB Rehit must press REHIT's own number
+                wantRehit := 0
+                for j, nm in StrSplit(t[3], "|") {
+                    if (nm = "REHIT")
+                        wantRehit := j
+                }
+                rehitKeys := ReliefKeysText(ReliefPlan("Rehit", rel, sel).keys)
+                ok := rel.found && namesOk && (sel = t[2] || (ri = 9 && sel = 0)) && stA = 1 && stO = 1 && stB = 0 && rehitKeys = wantRehit . " {Enter}"
+                ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, " . t[1] . " " . rcl[1] . ": read [" . names . "]" . (names != t[3] && namesOk ? " (a choice the reader lost kept its place)" : "") . ", highlighted " . sel . " (want " . t[2] . (ri = 9 ? " or none" : "") . "), OB Rehit presses [" . rehitKeys . "]; the read words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone on the round's view (" . (stB = 0 ? "gone" : stB) . ")")
+                if (!ok) {
+                    fails += 1
+                    ScrambleNote("FAIL", "  read: " . ReliefLinesText(rel))
+                }
+                DllCall("DeleteObject", "Ptr", ncA)
+            }
+            DllCall("DeleteObject", "Ptr", ncOther), DllCall("DeleteObject", "Ptr", ncBase)
+        }
+        DllCall("DeleteObject", "Ptr", ncBoard)
+        ; The cards, read with the real reader in three colourings: the
+        ; small read finds Select words, the full strip every card, and
+        ; the words are still there / gone as they should be.
+        ncSrc := LoadPicture(dir . "\gspro-4p-select.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", ncSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        ncW := NumGet(bm, 4, "Int"), ncH := NumGet(bm, 8, "Int"), th := Round(ncH * 1920 / ncW)
+        ncBase := ShotScaled(ncSrc, ncW, ncH, 1920, th)
+        DllCall("DeleteObject", "Ptr", ncSrc)
+        ncBare := ShotNoCards(ncBase, 1920, th)
+        ncWin := {found: true, x: 0, y: 0, w: 1920, h: th, hwnd: 0}
+        for q, ri in [2, 6, 9, 11] {
+            rcl := recols[ri]
+            ncA := ShotRecolour(ncBase, 1920, th, rcl[2], rcl[3]), ncB := ShotRecolour(ncBare, 1920, th, rcl[2], rcl[3])
+            ncOther := ShotRecolour(ncBase, 1920, th, recols[4][2], recols[4][3])
+            ; the small read's part of the picture, at its size for 1080 lines (2x)
+            pw := Min(1920, Round(th * 1.7)), px := (1920 - pw) // 2
+            small := ScrambleButtons({lines: ShotRead(ncA, px, Round(th * 0.56), pw, Round(th * 0.30), 2).lines}).Length()
+            smallB := ScrambleButtons({lines: ShotRead(ncB, px, Round(th * 0.56), pw, Round(th * 0.30), 2).lines}).Length()
+            st := ScrambleCardStrip(ncWin)
+            uz := ScrambleRowButtons(ShotRead(ncA, st.x, st.y, st.w, st.h, 2).lines)
+            stA := ShotWords(uz, ncA, ncA), stO := ShotWords(uz, ncA, ncOther), stB := ShotWords(uz, ncA, ncB)
+            ok := small >= 1 && smallB = 0 && uz.Length() = 4 && stA = 1 && stO = 1 && stB = 0
+            ScrambleNote(ok ? "PASS" : "FAIL", "no fixed colours, 4 scramble cards " . rcl[1] . ": the small read finds " . small . " Select words (" . smallB . " on the same view without the cards), the strip read " . uz.Length() . " cards; their words are still there on this picture (" . stA . "), in another colouring (" . stO . "), and gone without the cards (" . (stB = 0 ? "gone" : stB) . ")")
+            if (!ok)
+                fails += 1
+            DllCall("DeleteObject", "Ptr", ncA), DllCall("DeleteObject", "Ptr", ncB), DllCall("DeleteObject", "Ptr", ncOther)
+        }
+        DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
+        ScrambleLearned := ncLearned
+        ; The whole thing on screen, timer running as in the program:
+        ; a screenshot in a window named like GSPro.
+        LoadProfile("Basic Secondary")
+        RemapActive := true, ReliefAutoSheet := true, ReliefNoFn := true, ScrambleAutoPick := false
+        ScrambleNote(A_ScreenHeight >= 1000 ? "PASS" : "FAIL", "on screen: test screen " . A_ScreenWidth . "x" . A_ScreenHeight . " at " . Round(A_ScreenDPI * 100 / 96) . "% Windows scale (needs 1080 lines, like a bay)")
+        if (A_ScreenHeight < 1000)
+            fails += 1
+        ; Shots 3 and 4 (v5.3.0): the same two screens with another
+        ; program clicked last - a video on a second screen - while
+        ; GSPro's picture stays uncovered.
+        ; Shots 5 and 6: the 3- and 4-player cards (GSPro 4's word,
+        ; Select), the window not at the screen's corner; every card's
+        ; name click checked against where the name is.  Shots 7 and
+        ; 8: a small picture (1280 wide) - noted, not required.
+        ; Shot 9: Auto-Pick on - its own read may leave a card out at
+        ; this size; the box's cards must still be all four.
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg"] {
+            away := (j = 3 || j = 4)
+            small := (j = 7 || j = 8 || j = 11)
+            tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
+            tall := (j = 10)    ; shot 10: the full 1080 lines of the screen, like full-screen 1080p
+            autoOn := (j = 9 || j = 11 || j = 12 || j = 16)   ; Auto-Pick on: 4 cards, 4 cards small, 2 cards, GSPro 4 look
+            ; Shots 15 and 16: GSPro 4's look, drawn from Bruce's bay
+            ; photos (Auto-Pick off, then on with its countdown and card
+            ; frame up as well).  Shot 17: GSPro 4's player board alone,
+            ; then the relief list comes up - it must be seen at once.
+            drawn := (j = 15 || j = 16)
+            boardFirst := (j = 17)
+            ; Shots 18 to 21 (v5.3.0, "id rather not rely heavily on exact
+            ; colors"): Bruce's screenshots in other colours, on a PC that
+            ; has never seen cards.  18: 3 cards, the colours turned by a
+            ; third of the wheel.  19: 4 cards without any colour (no sign
+            ; the program knows - the small read must find them).  20: the
+            ; water list, colours turned by half the wheel.  21: the OB
+            ; list without any colour.  Then the screen goes (the same
+            ; view without its cards / the round's view with its board)
+            ; and everything must go with it, by the words alone.
+            recol := (j >= 18 && j <= 21) ? [recols[2], recols[9], recols[3], recols[9]][j - 17] : ""
+            afterBmp := 0
+            ; Shot 22: a round with no cards up, on a PC that has never
+            ; seen cards - what the watch costs there.  With no sign to go
+            ; by it may read the card strip (a small read) once per new
+            ; standing view, not more often than every 5 s, and once a
+            ; minute once this PC has learned its cards.
+            quietShot := (j = 22)
+            sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
+            if (sh > A_ScreenHeight - 60)
+                sh := A_ScreenHeight - 60, sw := Round(sh * 3438 / 2137)
+            sx := 0, sy := 0
+            if (small)
+                sw := 1280, sh := 796
+            if (tiny)
+                sw := 1024, sh := 637
+            if (tall)
+                sh := A_ScreenHeight, sw := Round(sh * 3438 / 2137)
+            if (j >= 5 && !tall)
+                sx := Min(170, A_ScreenWidth - sw), sy := Min(36, A_ScreenHeight - sh)
+            ; shrunk smoothly first (like GSPro drawing at this size), so
+            ; the window shows clean text rather than a jagged resize
+            reliefBmp := 0
+            g4shot := ""
+            if (drawn) {
+                sh := Round(sw * 9 / 16)
+                g4shot := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4)
+                showBmp := g4shot.hbm
+            } else {
+                src := LoadPicture(dir . "\" . shotFile)
+                VarSetCapacity(bm, 32, 0)
+                DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                showBmp := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                DllCall("DeleteObject", "Ptr", src)
+                if (boardFirst)
+                    reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                if (quietShot) {
+                    ; two views of a round, the cards taken out: A (4 players' hole) and B (2 players' hole)
+                    ncPlain := showBmp
+                    showBmp := ShotNoCards(ncPlain, sw, sh)
+                    DllCall("DeleteObject", "Ptr", ncPlain)
+                    src := LoadPicture(dir . "\gspro-2p.jpg")
+                    VarSetCapacity(bm, 32, 0)
+                    DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                    ncRound := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                    DllCall("DeleteObject", "Ptr", src)
+                    viewB := ShotNoCards(ncRound, sw, sh)
+                    DllCall("DeleteObject", "Ptr", ncRound)
+                    viewA2 := ShotScaled(showBmp, sw, sh, sw, sh), viewB2 := ShotScaled(viewB, sw, sh, sw, sh), viewA3 := ShotScaled(showBmp, sw, sh, sw, sh)
+                    ScrambleLearned := {}, ScrambleBoxWeakNext := 0, ScrambleBoxWeakTries := 0, ScrambleBoxSeen := "", ScrambleBoxRetry := 0, ScrambleBoxPrev := "", ScrambleBoxHold := 0, ScrambleBoxWait := 0
+                }
+                if (IsObject(recol)) {
+                    ncPlain := showBmp
+                    showBmp := ShotRecolour(ncPlain, sw, sh, recol[2], recol[3])
+                    if (j <= 19) {
+                        ncBare := ShotNoCards(ncPlain, sw, sh)
+                    } else {
+                        src := LoadPicture(dir . "\gspro-4p.jpg")
+                        VarSetCapacity(bm, 32, 0)
+                        DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                        ncRound := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                        DllCall("DeleteObject", "Ptr", src)
+                        ncBare := ShotNoCards(ncRound, sw, sh)
+                        DllCall("DeleteObject", "Ptr", ncRound)
+                    }
+                    afterBmp := ShotRecolour(ncBare, sw, sh, recol[2], recol[3])
+                    DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncPlain)
+                    ; a PC that has never seen cards, nothing waiting from the shots before
+                    ScrambleLearned := {}, ScrambleBoxWeakNext := 0, ScrambleBoxWeakTries := 0, ScrambleBoxSeen := "", ScrambleBoxRetry := 0, ScrambleBoxPrev := "", ScrambleBoxHold := 0, ScrambleBoxWait := 0
+                    ReliefWatchSeen := "", ReliefWatchRetry := 0, ReliefWatchHold := 0, ReliefWatchWait := 0
+                }
+            }
+            Gui, Shot:New, -Caption +ToolWindow -DPIScale +HwndShotHwnd, GSPro screen watch test
+            Gui, Shot:Margin, 0, 0
+            Gui, Shot:Add, Picture, x0 y0 w%sw% h%sh%, HBITMAP:%showBmp%
+            if (away) {
+                ; shot 3: the other program is a look-alike - a note
+                ; named GSPro - which must not be taken for the game
+                if (j = 3) {
+                    if (!FileExist(A_ScriptDir . "\GSPro notes.txt"))
+                        FileAppend, a look-alike window title`n, %A_ScriptDir%\GSPro notes.txt
+                    Run, notepad.exe "%A_ScriptDir%\GSPro notes.txt", %A_WinDir%
+                } else {
+                    Run, notepad.exe, %A_WinDir%
+                }
+                WinWait, ahk_exe notepad.exe, , 10
+                WinRestore, ahk_exe notepad.exe
+                WinMove, ahk_exe notepad.exe, , % A_ScreenWidth - 420, 0, 400, 240
+                Gui, Shot:Show, x0 y0 w%sw% h%sh% NA
+                WinActivate, ahk_exe notepad.exe
+                WinWaitActive, ahk_exe notepad.exe, , 3
+            } else {
+                Gui, Shot:Show, x%sx% y%sy% w%sw% h%sh%
+                WinActivate, ahk_id %ShotHwnd%
+                WinWaitActive, ahk_id %ShotHwnd%, , 3
+            }
+            if (autoOn) {
+                ScrambleAutoPick := true, ScrambleArmedTick := 0, ScrambleCoolDown := false, ScrambleMissTicks := 0, ScrambleBoxPick := 0
+                ScrambleResetReads()
+                SetTimer, ScrambleTick, 2000
+                SetTimer, CdTick, 500       ; Auto-Pick's own countdown and card frame, as in the program
+            }
+            ScreenWatchOn := true
+            SetTimer, ScreenWatchTick, 400
+            t0 := A_TickCount
+            if (quietShot) {
+                Sleep, 4500
+                q1 := ScrambleBoxWeakTries
+                w22 := ReliefWatchWin()
+                sign := (w22.found && ScrambleBandLook(w22).strong) ? 1 : 0
+                Sleep, 3500
+                q2 := ScrambleBoxWeakTries               ; the same view 8 s: no second read
+                GuiControl, Shot:, Static1, HBITMAP:%viewB%
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 2 && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                q3 := ScrambleBoxWeakTries, q3ms := A_TickCount - t1      ; a new view: read once it stands
+                GuiControl, Shot:, Static1, HBITMAP:%viewA2%
+                Sleep, 2500
+                q4 := ScrambleBoxWeakTries               ; another new view straight after: not within 5 s
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 3 && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                q5 := ScrambleBoxWeakTries
+                ; this PC has learned its cards on this picture shape (cards in colours that are not on screen now)
+                ScrambleLearned[2] := {aspect: Round(sw * 1000 / sh), pts: [[0.40, 0.75, 0xFF00FF], [0.45, 0.75, 0xFF00FF], [0.55, 0.75, 0xFF00FF], [0.60, 0.75, 0xFF00FF]], palette: [0xFF00FF]}
+                GuiControl, Shot:, Static1, HBITMAP:%viewB2%
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 4 && A_TickCount - t1 < 9000)
+                    Sleep, 50
+                q6 := ScrambleBoxWeakTries
+                GuiControl, Shot:, Static1, HBITMAP:%viewA3%
+                Sleep, 8000
+                q7 := ScrambleBoxWeakTries               ; learned: the next small read is a minute away
+                quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
+                ok := !sign && q1 = 1 && q2 = 1 && q3 = 2 && q4 = 2 && q5 = 3 && q6 = 4 && q7 = 4 && quiet
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no cards up, a PC that has never seen cards: no sign in the strip (" . sign . "), so the strip gets a small read - 1 on the first view (" . q1 . "), no second one while the view stays 8 s (" . q2 . "), 1 more " . q3ms . " ms after a new view came up (" . q3 . "), none for another new view inside 5 s (" . q4 . "), then that one (" . q5 . "); once the PC has learned its cards: one more (" . q6 . ") and then none for the next new view (" . q7 . ": a minute apart); nothing came up all along (" . quiet . ")")
+                if (!ok)
+                    fails += 1
+                ScrambleLearned := {}
+            } else if (IsObject(recol)) {
+                ncCards := (j <= 19), nWant := (j = 18) ? 3 : 4
+                if (ncCards) {
+                    while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 15000)
+                        Sleep, 100
+                    seenMs := A_TickCount - t0
+                    nc := ScrambleBoxCards
+                    ok := IsObject(nc) && nc.n = nWant && CheatVisible && InStr(CheatShownText, "resetaim=CARD 1") && InStr(CheatShownText, "teeleft=CARD 2") && InStr(CheatShownText, "teeright=CARD 3") && (nWant = 4 ? InStr(CheatShownText, "shotcam=CARD 4") : !InStr(CheatShownText, "shotcam=CARD")) && !ReliefWatchUp && ((nc.weak ? 1 : 0) = (j = 19 ? 1 : 0)) && IsObject(ScrambleLearned[nWant])
+                    ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): the " . nWant . " scramble cards were seen in " . seenMs . " ms " . (IsObject(nc) ? (nc.weak ? "without any sign the program knows, by the small read" : "by their sign (a strongly coloured button)") . " (reads " . nc.how . ")" : "- NOT seen") . ", CARD 1-" . nWant . " on the sheet, and this PC has now learned its cards (" . (IsObject(ScrambleLearned[nWant]) ? "yes" : "no") . ") [" . CheatShownText . "]")
+                } else {
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 12000)
+                        Sleep, 100
+                    seenMs := A_TickCount - t0
+                    w18 := ReliefWatchWin()
+                    lk := w18.found ? ReliefLook(w18) : {up: 0, any: 0, flat: 0}
+                    wantText := (j = 20) ? "right=ENTER: FLAG LINE" : "right=ENTER: REHIT"
+                    ok := ReliefWatchUp && CheatVisible && InStr(CheatShownText, "NO FN NEEDED") && InStr(CheatShownText, wantText)
+                    ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): the " . (j = 20 ? "water" : "OB") . " list was seen in " . seenMs . " ms and the sheet came up by itself with " . wantText . " (the panel's known colours " . (lk.up ? "were" : "were NOT") . " there; dark flat paint " . Round(lk.flat * 100) . "%) [" . CheatShownText . "]")
+                }
+                if (!ok)
+                    fails += 1
+                ; the screen goes
+                GuiControl, Shot:, Static1, HBITMAP:%afterBmp%
+                t1 := A_TickCount
+                while ((ncCards ? IsObject(ScrambleBoxCards) : ReliefWatchUp) || CheatVisible) && A_TickCount - t1 < 9000
+                    Sleep, 50
+                goneMs := A_TickCount - t1
+                Sleep, 5000
+                quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
+                ok := goneMs <= 4000 && quiet
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no fixed colours (" . recol[1] . "): " . (ncCards ? "the cards were taken (the same view without them)" : "the list closed (the round's view with its board)") . " - sheet and box jobs back to normal after " . goneMs . " ms, by the words that were read; nothing came up in the 5 s after (" . quiet . ": watch " . ReliefWatchUp . ", cards " . IsObject(ScrambleBoxCards) . ", sheet " . CheatVisible . ")")
+                if (!ok)
+                    fails += 1
+            } else if (autoOn) {
+                ; Auto-Pick's own read must have every card and its pick
+                ; must be the best shot (4 cards: DON, 173, card 4) - at
+                ; this size its plain read alone leaves the highlighted
+                ; card out.
+                nWant := (j = 12) ? 2 : 4
+                wantLead := (j = 16) ? 1 : 4      ; drawn GSPro 4 cards: 140 / 146 / 144 / 194
+                lc9 := "", lead := 0
+                while (A_TickCount - t0 < 16000) {
+                    lc9 := ScrambleBoxCardsNow()
+                    lead := ScrambleVoteLeader()
+                    if (IsObject(lc9) && lc9.n = nWant && CheatVisible && lead > 0 && IsObject(ScrambleLastUses) && ScrambleLastUses.Length() = nWant && InStr(CheatShownText, "right=TAKE CARD " . lead))
+                        break
+                    Sleep, 100
+                }
+                seenMs := A_TickCount - t0
+                ownN := IsObject(ScrambleLastUses) ? ScrambleLastUses.Length() : 0
+                ok := IsObject(lc9) && lc9.auto && lc9.n = nWant && ownN = nWant && CheatVisible && (nWant = 4 ? (lead = wantLead && InStr(CheatShownText, "shotcam=CARD 4") && InStr(CheatShownText, "right=TAKE CARD " . wantLead)) : (lead >= 1 && lead <= 2 && InStr(CheatShownText, "teeleft=CARD 2")))
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick ON, " . nWant . " cards: Auto-Pick's own read has " . ownN . " buttons and its pick is card " . lead . (nWant = 4 ? " (best: card " . wantLead . ")" : "") . " after " . seenMs . " ms; the box has " . (IsObject(lc9) ? lc9.n : 0) . " cards [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+                ; Bruce, 2026-11-28: with Auto-Pick on its own panel comes
+                ; up as well.  Its countdown and card frame are up together
+                ; with the sheet, apart from each other, and none of them is
+                ; in what the program reads from the screen.
+                Sleep, 700
+                WinGetPos, cdx, cdy, cdw, cdh, ahk_id %CdHwndVar%
+                WinGetPos, chx, chy, chw, chh, ahk_id %CheatHwnd%
+                apart := (chx + chw <= cdx || cdx + cdw <= chx || chy + chh <= cdy || cdy + cdh <= chy) ? 1 : 0
+                lc9 := ScrambleBoxCardsNow()
+                ok := CdVisible && ScrambleFrameVisible && CheatVisible && apart && ScramblePreviewExcluded && CheatExcluded && IsObject(lc9) && lc9.n = nWant
+                ScrambleNote(ok ? "PASS" : "FAIL", "Auto-Pick ON, " . nWant . " cards: Auto-Pick's countdown (" . CdVisible . ") and card frame (" . ScrambleFrameVisible . ") are up together with the sheet (" . CheatVisible . "), apart from each other (" . apart . ": sheet " . chx . "," . chy . " " . chw . "x" . chh . ", countdown " . cdx . "," . cdy . " " . cdw . "x" . cdh . "), kept out of the screen reads (" . ScramblePreviewExcluded . " / " . CheatExcluded . "), and the cards are still read (" . (IsObject(lc9) ? lc9.n : 0) . ")")
+                if (!ok)
+                    fails += 1
+                pickKey := (nWant = 4) ? "v" : "c", pickCard := (nWant = 4) ? 3 : 2
+                HandleBoxKeyDown(pickKey)   ; Tee Right = card 3 (Tee Left = card 2 on the 2-card screen)
+                HandleBoxKeyUp(pickKey)
+                Sleep, 2300                 ; an Auto-Pick read after the pick
+                lc9 := ScrambleBoxCardsNow()
+                pt9 := IsObject(lc9) ? ScrambleNamePoint(lc9, pickCard) : ""
+                u9 := IsObject(lc9) ? lc9.uses[pickCard] : ""
+                ok := (ScrambleBoxPick = pickCard) && IsObject(lc9) && lc9.n = nWant && IsObject(pt9) && IsObject(u9) && Abs(pt9[1] - (u9.x + u9.w / 2)) < sw * 0.02 && ScrambleBoxTakeCard(lc9) = pickCard
+                ScrambleNote(ok ? "PASS" : "FAIL", "Auto-Pick ON, " . nWant . " cards: the box picked card " . pickCard . " and the cards stay " . nWant . " after the next read (pick " . ScrambleBoxPick . ", cards " . (IsObject(lc9) ? lc9.n : 0) . ", to take " . (IsObject(lc9) ? ScrambleBoxTakeCard(lc9) : 0) . ")")
+                if (!ok)
+                    fails += 1
+                HandleBoxKeyDown("Right")   ; AIM right takes it
+                HandleBoxKeyUp("Right")
+                Sleep, 300
+                ok := ScrambleCoolDown && !CheatVisible
+                ScrambleNote(ok ? "PASS" : "FAIL", "Auto-Pick ON, " . nWant . " cards: AIM right took the box's card (Auto-Pick stood down: " . ScrambleCoolDown . ", sheet gone: " . !CheatVisible . ")")
+                if (!ok)
+                    fails += 1
+                ScrambleAutoPick := false
+                SetTimer, ScrambleTick, Off
+                SetTimer, CdTick, Off
+                SetTimer, ScrambleZero, Off
+                ScrambleArmedTick := 0, ScrambleCoolDown := false
+                ScrambleResetReads()
+                ScrambleHidePreview()
+                ParkMouse()
+            } else if (boardFirst) {
+                ; the player board alone: nothing may come up; then the
+                ; relief list takes its place and must be seen at once,
+                ; whatever the watch made of the board before
+                Sleep, 7000
+                w17 := ReliefWatchWin()
+                lk := w17.found ? ReliefLook(w17) : {up: 0, panel: 0, card: 0, blue: 0}
+                quiet := !ReliefWatchUp && !CheatVisible && !IsObject(ScrambleBoxCards)
+                waitLeft := Max(0, ReliefWatchRetry - A_TickCount)
+                GuiControl, Shot:, Static1, HBITMAP:%reliefBmp%
+                t1 := A_TickCount
+                while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 8000)
+                    Sleep, 50
+                seenMs := A_TickCount - t1
+                ok := quiet && ReliefWatchUp && CheatVisible && seenMs <= 3000 && InStr(CheatShownText, "right=ENTER: FLAG LINE")
+                ScrambleNote(ok ? "PASS" : "FAIL", "GSPro 4's player board (drawn), then the relief list: with the board alone nothing came up (" . quiet . "; the look " . (lk.up ? "took the board for a panel" : "was not fooled") . ", " . Round(lk.panel * 100) . " / " . Round(lk.card * 100) . " / " . Round(lk.blue * 100) . "%, next read was " . Round(waitLeft / 1000, 1) . " s away); the list was seen " . seenMs . " ms after it came up [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+            } else if (away) {
+                if (j = 3) {
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 9000)
+                        Sleep, 100
+                } else {
+                    while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 12000)
+                        Sleep, 100
+                }
+                seenMs := A_TickCount - t0
+                npFront := WinActive("ahk_exe notepad.exe") ? 1 : 0
+                w3 := ReliefWatchWin()
+                WinGetTitle, npTitle, ahk_exe notepad.exe
+                if (j = 3)
+                    ok := npFront && InStr(npTitle, "GSPro") && ReliefWatchUp && CheatVisible && InStr(CheatShownText, "NO FN NEEDED") && InStr(CheatShownText, "right=ENTER: FLAG LINE") && w3.found && !w3.front && w3.hwnd = ShotHwnd
+                else
+                    ok := npFront && IsObject(ScrambleBoxCards) && ScrambleBoxCards.n = 2 && CheatVisible && InStr(CheatShownText, "SCRAMBLE:") && InStr(CheatShownText, "teeleft=CARD 2") && w3.found && !w3.front && w3.hwnd = ShotHwnd
+                ScrambleNote(ok ? "PASS" : "FAIL", "another program in front" . (j = 3 ? " (titled '" . npTitle . "', not taken for the game)" : "") . ", GSPro uncovered: the " . (j = 3 ? "water list" : "2 scramble cards") . " seen in " . seenMs . " ms and the sheet came up by itself (Notepad still in front: " . npFront . ", watch " . (w3.found ? (w3.front ? "front" : "not in front") : "no window") . ") [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+                if (j = 3) {
+                    ; what the extra check costs: the game window and its six
+                    ; cover points, no screen read
+                    tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
+                    DllCall("QueryPerformanceFrequency", "Int64*", tcf)
+                    DllCall("QueryPerformanceCounter", "Int64*", tc0)
+                    Loop, 50
+                        ReliefWatchWin()
+                    DllCall("QueryPerformanceCounter", "Int64*", tc1)
+                    awayWin := (tc1 - tc0) * 1000 / tcf / 50
+                    DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
+                    DllCall("QueryPerformanceCounter", "Int64*", tc0)
+                    Loop, 20 {
+                        w5 := ReliefWatchWin()
+                        ReliefLook(w5)
+                        ScrambleBoxLook(w5)
+                    }
+                    DllCall("QueryPerformanceCounter", "Int64*", tc1)
+                    DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k1, "Int64*", u1)
+                    awayCpu := ((k1 - k0) + (u1 - u0)) / 10000 / 20
+                    ok := awayWin < 3 && awayCpu < 12
+                    ScrambleNote(ok ? "PASS" : "FAIL", "watch cost with another program in front: window + cover check " . Round(awayWin, 3) . " ms; " . Round((tc1 - tc0) * 1000 / tcf / 20, 2) . " ms wall / " . Round(awayCpu, 2) . " ms CPU per look (the same looks as with GSPro in front)")
+                    if (!ok)
+                        fails += 1
+                    ; the first press: GSPro forward, then the list's job
+                    ReliefLastAct := ""
+                    HandleBoxKeyDown("Left")    ; no FN: Aim Left = Next Option
+                    HandleBoxKeyUp("Left")
+                    Sleep, 200
+                    ok := (ReliefLastAct = "NextOption") && WinActive("ahk_id " . ShotHwnd)
+                    ScrambleNote(ok ? "PASS" : "FAIL", "first press with another program in front: Aim Left without FN ran Next Option and GSPro came to the front [" . ReliefLastAct . "]")
+                    if (!ok)
+                        fails += 1
+                } else {
+                    ScrambleBoxPick := 0
+                    HandleBoxKeyDown("c")       ; no FN: Tee Left = card 2
+                    HandleBoxKeyUp("c")
+                    Sleep, 200
+                    ok := (ScrambleBoxPick = 2) && WinActive("ahk_id " . ShotHwnd)
+                    ScrambleNote(ok ? "PASS" : "FAIL", "first press with another program in front: Tee Left picked card 2 and GSPro came to the front [pick " . ScrambleBoxPick . "]")
+                    if (!ok)
+                        fails += 1
+                    ParkMouse()
+                }
+                ; another window over the game: nothing to watch, the sheet goes
+                WinActivate, ahk_exe notepad.exe
+                WinWaitActive, ahk_exe notepad.exe, , 3
+                WinMaximize, ahk_exe notepad.exe
+                t1 := A_TickCount
+                while ((ReliefWatchUp || IsObject(ScrambleBoxCards) || CheatVisible) && A_TickCount - t1 < 5000)
+                    Sleep, 100
+                w4 := ReliefWatchWin()
+                ok := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible && !w4.found
+                ScrambleNote(ok ? "PASS" : "FAIL", "another program covering GSPro: the watch stops and the sheet goes (" . (A_TickCount - t1) . " ms; watch " . ReliefWatchUp . ", cards " . IsObject(ScrambleBoxCards) . ", sheet " . CheatVisible . ", window " . w4.found . ", FN " . FnIsDown . ") [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+                WinKill, ahk_exe notepad.exe
+                WinWaitClose, ahk_exe notepad.exe, , 5
+            } else if (j >= 5) {
+                if (j = 7 || j = 13) {
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 9000)
+                        Sleep, 100
+                    ok := ReliefWatchUp && CheatVisible && InStr(CheatShownText, "right=ENTER: FLAG LINE") && InStr(CheatShownText, "up=CLOSER")
+                    seenMs := A_TickCount - t0
+                    w7 := ReliefWatchWin()
+                    ScrambleNote(ok ? "PASS" : "FAIL", "small picture " . sw . "x" . sh . " at " . sx . "," . sy . ": the water list " . (ok ? "was seen in " . seenMs . " ms" : "was NOT confirmed (look " . ((w7.found && ReliefLook(w7).up) ? "sees the panel" : "does not see the panel") . "; read: " . (IsObject(ReliefLast) ? ReliefNote(ReliefLast) : "none") . ")") . " [" . CheatShownText . "]")
+                    if (!ok)
+                        fails += 1
+                } else {
+                    nCards := (j = 5) ? 3 : 4
+                    want := (nCards = 3) ? ["AL", "BOB", "DON"] : ["AL", "SAM", "BOB", "DON"]
+                    Sleep, 300      ; the sheet for these cards (a look may have started before the clock)
+                    while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 12000)
+                        Sleep, 100
+                    seenMs := A_TickCount - t0
+                    okCards := IsObject(ScrambleBoxCards) && ScrambleBoxCards.n = nCards && CheatVisible && InStr(CheatShownText, "resetaim=CARD 1") && InStr(CheatShownText, "teeleft=CARD 2") && InStr(CheatShownText, "teeright=CARD 3") && (nCards = 4 ? InStr(CheatShownText, "shotcam=CARD 4") : !InStr(CheatShownText, "shotcam=CARD")) && !ReliefWatchUp
+                    ; the sheet sits at the top right of the picture, clear of the cards
+                    WinGetPos, chx, chy, chw, chh, ahk_id %CheatHwnd%
+                    okSpot := okCards && chx + chw <= sx + sw && chx + chw > sx + sw - 60 && chy >= sy && chy < sy + 60 && chy + chh < sy + Round(sh * 0.60)
+                    ; each card's click lands on that player's name: over
+                    ; its Select word, above it, and the reader finds the name there
+                    nameNote := "", okNames := okCards
+                    if (okCards) {
+                        c := ScrambleBoxCards
+                        for k, nm in want {
+                            pt := ScrambleNamePoint(c, k)
+                            u := c.uses[k]
+                            hit := ""
+                            if (IsObject(pt)) {
+                                OcrLockTake()
+                                o := OcrRegionScaled(pt[1] - Round(sh * 0.07), pt[2] - Round(sh * 0.022), Round(sh * 0.14), Round(sh * 0.044), 3)
+                                OcrBusy := false
+                                hit := Trim(RegExReplace(o.text, "\s+", " "))
+                            }
+                            geo := IsObject(pt) && Abs(pt[1] - (u.x + u.w / 2)) < sw * 0.02 && pt[2] < u.y - sh * 0.05 && pt[2] > u.y - sh * 0.13 && pt[1] > sx && pt[2] > sy
+                            nameNote .= k . ": " . (IsObject(pt) ? pt[1] . "," . pt[2] : "none") . " reads '" . hit . "'" . (geo ? "" : " (off the card)") . "  "
+                            ; a two-letter name alone is too little print for the
+                            ; reader's check here; its place is checked like the others.
+                            ; On a drawn screen the name's place is known exactly.
+                            if (IsObject(g4shot)) {
+                                nr := g4shot.names[k]
+                                onName := IsObject(pt) && pt[1] >= sx + nr.x && pt[1] <= sx + nr.x + nr.w && pt[2] >= sy + nr.y - nr.h * 0.3 && pt[2] <= sy + nr.y + nr.h * 1.3
+                                if (!geo || !onName)
+                                    okNames := false
+                            } else if (!geo || (StrLen(nm) >= 3 && !InStr(hit, nm)))
+                                okNames := false
+                        }
+                    }
+                    ok := okCards && okSpot && okNames
+                    readHow := IsObject(ScrambleBoxCards) ? ScrambleBoxCards.how : "no cards"
+                    if (small || tiny) {
+                        ScrambleNote(ok ? "PASS" : "FAIL", "small picture " . sw . "x" . sh . " at " . sx . "," . sy . ": " . nCards . " scramble cards " . (okCards ? "seen in " . seenMs . " ms" : "NOT seen") . " (reads " . readHow . "), sheet top right " . okSpot . ", names " . nameNote . "[" . CheatShownText . "]")
+                        if (!ok)
+                            fails += 1
+                    } else {
+                        ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . " at " . sx . "," . sy . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick off: the " . nCards . " scramble cards (Select) seen in " . seenMs . " ms, CARD 1-" . nCards . " on the sheet (reads " . readHow . "; top right: " . okSpot . " at " . chx . "," . chy . " " . chw . "x" . chh . "); name clicks " . nameNote . "[" . CheatShownText . "]")
+                        if (!ok)
+                            fails += 1
+                    }
+                }
+            } else if (j = 1) {
+                while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t0 < 9000)
+                    Sleep, 100
+                ok := ReliefWatchUp && CheatVisible && InStr(CheatShownText, "NO FN NEEDED") && InStr(CheatShownText, "right=ENTER: FLAG LINE") && InStr(CheatShownText, "up=CLOSER") && InStr(CheatShownText, "clubup=|")
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ": the water list was seen in " . (A_TickCount - t0) . " ms and the sheet came up by itself [" . CheatShownText . "]")
+                if (!ok)
+                    fails += 1
+                if (CheatVisible)
+                    CheatPixels(CheatHwnd, "relief")
+                ; What the watch costs: the window check and both looks,
+                ; 60 times, on this 1080p screen.
+                tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
+                DllCall("QueryPerformanceFrequency", "Int64*", tcf)
+                DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
+                DllCall("QueryPerformanceCounter", "Int64*", tc0)
+                Loop, 60 {
+                    w2 := ReliefWatchWin()
+                    ReliefLook(w2)
+                    ScrambleBoxLook(w2)
+                }
+                DllCall("QueryPerformanceCounter", "Int64*", tc1)
+                DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k1, "Int64*", u1)
+                perLook := (tc1 - tc0) * 1000 / tcf / 60
+                cpuLook := ((k1 - k0) + (u1 - u0)) / 10000 / 60   ; 100 ns units -> ms (Windows counts in 15.6 ms ticks: 60 looks for a steady figure)
+                ; parts, for the record: each look alone, the window check,
+                ; one copy of a single row, of the panel corner, of the whole
+                ; game picture
+                parts := ""
+                for pk, part in ["win", "relief", "scramble", "row", "corner", "full"] {
+                    DllCall("QueryPerformanceCounter", "Int64*", tc0)
+                    Loop, 10 {
+                        if (part = "win")
+                            ReliefWatchWin()
+                        else if (part = "relief")
+                            ReliefLook(w2)
+                        else if (part = "scramble")
+                            ScrambleBoxLook(w2)
+                        else if (part = "row")
+                            ScreenRowsFree(ScreenBlock(w2.x, w2.y + 100, Round(w2.h * 0.5), 1))
+                        else if (part = "corner")
+                            ScreenRowsFree(ScreenBlock(w2.x, w2.y + Round(w2.h * 0.08), Round(w2.h * 0.5), Round(w2.h * 0.2)))
+                        else
+                            ScreenRowsFree(ScreenBlock(w2.x, w2.y, w2.w, w2.h))
+                    }
+                    DllCall("QueryPerformanceCounter", "Int64*", tc1)
+                    parts .= part . " " . Round((tc1 - tc0) * 1000 / tcf / 10, 2) . " ms, "
+                }
+                ; the cost per 400 ms tick: relief look every tick, scramble
+                ; look every other tick (Auto-Pick off)
+                ok := w2.found && cpuLook < 12
+                ScrambleNote(ok ? "PASS" : "FAIL", "watch cost: " . Round(perLook, 2) . " ms wall / " . Round(cpuLook, 2) . " ms CPU per look (window check + relief look + scramble look); CPU use about " . Round(cpuLook / 4, 2) . "% of one core at most [" . parts . "]")
+                if (!ok)
+                    fails += 1
+                ReliefLastAct := ""
+                HandleBoxKeyDown("Right")   ; no FN: Drop Ball = Enter on Flag Line
+                HandleBoxKeyUp("Right")
+                ok := (ReliefLastAct = "DropRehit")
+                ScrambleNote(ok ? "PASS" : "FAIL", "AIM right without FN on the relief list ran Drop Ball (Enter): [" . ReliefLastAct . "]")
+                if (!ok)
+                    fails += 1
+                Sleep, 2500
+                ok := ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found
+                ScrambleNote(ok ? "PASS" : "FAIL", "the list still up after Enter was read again (Flag Line shows the lie with the list up)")
+                if (!ok)
+                    fails += 1
+            } else {
+                while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 12000)
+                    Sleep, 100
+                ok := IsObject(ScrambleBoxCards) && ScrambleBoxCards.n = 2 && CheatVisible && InStr(CheatShownText, "SCRAMBLE:") && InStr(CheatShownText, "teeleft=CARD 2") && InStr(CheatShownText, "teeright=|") && !ReliefWatchUp && IsObject(ScrambleLearned[2])
+                sw2 := ReliefWatchWin()
+                diag := ""
+                if (!ok) {
+                    OcrLockTake()
+                    dscan := ScanWinClient(GSProWinNeedle, GSProWinExclude)
+                    OcrBusy := false
+                    duses := dscan.found ? ScrambleButtons(ScrambleRecoverCards(dscan)) : ""
+                    dtext := dscan.found ? SubStr(RegExReplace(dscan.text, "\s+", " "), 1, 300) : ""
+                    diag := " read now: found " . dscan.found . ", " . (dscan.found ? dscan.lines.MaxIndex() : 0) . " lines, " . (IsObject(duses) ? duses.MaxIndex() : 0) . " USE/Select; hits " . ScrambleBoxHits . ", wait " . ScrambleBoxWait . " [" . dtext . "]"
+                }
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, Auto-Pick off: the 2 scramble cards were seen in " . (A_TickCount - t0) . " ms and the sheet shows the bottom row [" . CheatShownText . "] (look " . (sw2.found ? (ScrambleBoxLook(sw2) ? "sees the cards" : "does not see the cards") : "no GSPro window") . ")" . diag)
+                if (!ok)
+                    fails += 1
+                if (CheatVisible)
+                    CheatPixels(CheatHwnd, "scramble-screen")
+            }
+            ; shots 1 and 2: the sheet's own timer stopped (as when a hide
+            ; lands in the middle of a redraw) - the screen watch alone
+            ; must still take the sheet away
+            if (j <= 2)
+                SetTimer, CheatTick, Off
+            Gui, Shot:Destroy
+            Sleep, 1200
+            ok := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible && !(CheatHwnd && DllCall("IsWindowVisible", "Ptr", CheatHwnd))
+            ScrambleNote(ok ? "PASS" : "FAIL", "screen gone" . (j <= 2 ? " (the sheet's own timer stopped)" : "") . ": sheet and box jobs back to normal (watch " . ReliefWatchUp . ", cards " . IsObject(ScrambleBoxCards) . ", sheet " . CheatVisible . ", FN " . FnIsDown . ")")
+            if (!ok)
+                fails += 1
+        }
+        SetTimer, ScreenWatchTick, Off
+        ScreenWatchOn := false
         FileAppend, % (fails ? "FAIL: " . fails . " relief checks failed" : "PASS: GSPro 4 relief screens read and planned") . "`n", % A_ScriptDir . "\result.txt"
         ExitApp, % fails ? 1 : 0
     } catch failure {
@@ -1520,6 +2641,253 @@ ReliefShotSmoke:
         ExitApp, 1
     }
 Return
+
+; ---- Colours changed (v5.3.0) ----
+; A copy of a picture with every pixel's colour put through a 3 x 3
+; matrix plus an offset (GDI+ ColorMatrix): m[(in - 1) * 3 + out] is
+; what the source's red / green / blue (in) gives to the result's
+; red / green / blue (out); off: [r, g, b] added, 0..1.
+ShotRecolour(hbm, w, h, m, off := "") {
+    static token := 0
+    if (!token) {
+        DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
+        VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
+        DllCall("gdiplus\GdiplusStartup", "Ptr*", token, "Ptr", &si, "Ptr", 0)
+    }
+    src := 0, dst := 0, g := 0, attr := 0, out := 0
+    DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "Ptr", hbm, "Ptr", 0, "Ptr*", src)
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", w, "Int", h, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", dst)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", dst, "Ptr*", g)
+    DllCall("gdiplus\GdipSetInterpolationMode", "Ptr", g, "Int", 5)     ; nearest pixel: a 1:1 copy
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", g, "Int", 2)
+    DllCall("gdiplus\GdipCreateImageAttributes", "Ptr*", attr)
+    VarSetCapacity(cm, 100, 0)
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            NumPut(m[(i - 1) * 3 + A_Index], cm, ((i - 1) * 5 + A_Index - 1) * 4, "Float")
+    }
+    NumPut(1.0, cm, (3 * 5 + 3) * 4, "Float")
+    Loop, 3
+        NumPut(IsObject(off) ? off[A_Index] : 0.0, cm, (4 * 5 + A_Index - 1) * 4, "Float")
+    NumPut(1.0, cm, (4 * 5 + 4) * 4, "Float")
+    DllCall("gdiplus\GdipSetImageAttributesColorMatrix", "Ptr", attr, "Int", 0, "Int", 1, "Ptr", &cm, "Ptr", 0, "Int", 0)
+    DllCall("gdiplus\GdipDrawImageRectRectI", "Ptr", g, "Ptr", src, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 0, "Int", 0, "Int", w, "Int", h, "Int", 2, "Ptr", attr, "Ptr", 0, "Ptr", 0)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", dst, "Ptr*", out, "UInt", 0)
+    DllCall("gdiplus\GdipDisposeImageAttributes", "Ptr", attr)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", g)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", src)
+    if (!out)
+        throw Exception("ShotRecolour: no picture")
+    ; the same kind of bitmap as every other test picture
+    res := ShotScaled(out, w, h, w, h)
+    DllCall("DeleteObject", "Ptr", out)
+    return res
+}
+
+; The colours turned round the colour wheel by deg degrees, brightness
+; kept (the matrix of the web's hue-rotate filter).
+HueMatrix(deg) {
+    c := Cos(deg * 0.017453292519943), s := Sin(deg * 0.017453292519943)
+    a := [0.213, 0.715, 0.072]
+    b := [0.787, -0.715, -0.072, -0.213, 0.285, -0.072, -0.213, -0.715, 0.928]
+    d := [-0.213, -0.715, 0.928, 0.143, 0.140, -0.283, -0.787, 0.715, 0.072]
+    m := []
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            m.Push(a[i] + c * b[(A_Index - 1) * 3 + i] + s * d[(A_Index - 1) * 3 + i])
+    }
+    return m
+}
+
+; k times the colour: 0 none (grey), 0.5 half, 1.5 strong.
+SatMatrix(k) {
+    w := [0.299, 0.587, 0.114]
+    m := []
+    Loop, 3 {
+        i := A_Index
+        Loop, 3
+            m.Push((1 - k) * w[i] + (A_Index = i ? k : 0))
+    }
+    return m
+}
+
+; A copy of a 2/3/4-player scramble screenshot without its cards: the
+; grass left of them laid over them (the round's view as it is before
+; the cards come up; the player board stays).
+ShotNoCards(hbm, w, h) {
+    out := ShotScaled(hbm, w, h, w, h)
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    x0 := Round(w * 0.335), wid := Round(w * 0.67) - x0, y0 := Round(h * 0.625), hh := Round(h * 0.80) - y0
+    DllCall("BitBlt", "Ptr", dc, "Int", x0, "Int", y0, "Int", wid, "Int", hh, "Ptr", dc, "Int", x0 - wid, "Int", y0, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return out
+}
+
+; One look at a test picture: the card strip or the panel corner.
+ShotLook(kind, win, hbm) {
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbm, "Ptr")
+    res := (kind = "cards") ? ScrambleBandLook(win, dc) : ReliefLook(win, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
+
+; The words in `boxes` remembered on one picture: are they still there
+; on another?  1 yes, 0 no, -1 cannot tell.
+ShotWords(boxes, hbmStamp, hbmNow) {
+    marks := []
+    for i, o in boxes
+        marks.Push({x: o.x, y: o.y, w: o.w, h: o.h})
+    dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbmStamp, "Ptr")
+    TextStamp(marks, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", hbmNow, "Ptr")
+    res := TextStillThere(marks, dc)
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
+
+; ---- GSPro 4's look, drawn (v5.3.0) ----
+; Bruce's bay photos (2026-11-28) show how GSPro 4 draws the scramble
+; screen.  A phone photo of a projector is no screenshot, so the screen
+; is drawn here from what the photos show: dark solid cards, the
+; highlighted one dark blue with a light blue edge and a bright blue
+; Select button, grey buttons on the others; the player board (dark
+; navy rows, each ending in a blue or red box) in the top left corner;
+; data tiles top right.  Sizes are shares of the picture's height taken
+; from the photos; colours are worked out from them (the Auto-Pick
+; panel in one photo has a known colour).  A drawing, not GSPro: it
+; shows the looks and reads cope with this look.
+; {hbm, names: [{x, y, w, h}], btns: [...]}
+G4Picture(tw, th, names, dists, hi, boardRows := 8, cards := true) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    dc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    H := th
+    G4Fill(dc, 0, 0, tw, Round(H * 0.48), 0x78A0D2)
+    G4Fill(dc, 0, Round(H * 0.48), tw, th - Round(H * 0.48), 0x3C6E32)
+    ; the player board
+    bx := Round(H * 0.013), by := Round(H * 0.020), rowH := Round(H * 0.052), rowP := Round(H * 0.057)
+    if (boardRows > 0) {
+        G4Fill(dc, bx, by, Round(H * 0.29), Round(H * 0.030), 0xC83232)
+        G4Text(dc, "AL", bx + Round(H * 0.006), by, Round(H * 0.2), Round(H * 0.030), Round(H * 0.022), 0xFFFFFF, 0)
+        G4Fill(dc, bx, by + Round(H * 0.030), Round(H * 0.29), Round(H * 0.030), 0x0B111F)
+        G4Text(dc, "332.6yd    11.0yd    Tee", bx + Round(H * 0.006), by + Round(H * 0.030), Round(H * 0.26), Round(H * 0.030), Round(H * 0.013), 0xFFFFFF, 0, 400)
+    }
+    Loop, % boardRows - 1 {
+        ry := by + Round(H * 0.066) + (A_Index - 1) * rowP
+        G4Fill(dc, bx, ry, Round(H * 0.205), rowH, 0x0B111F)
+        G4Fill(dc, bx + Round(H * 0.205), ry, Round(H * 0.045), rowH, A_Index <= 4 ? 0x2563EB : 0xC83232)
+        G4Text(dc, "Player" . A_Index, bx + Round(H * 0.006), ry, Round(H * 0.19), rowH // 2, Round(H * 0.013), 0xFFFFFF, 0, 400)
+        G4Text(dc, "336.1yds    11.0yds    Tee", bx + Round(H * 0.006), ry + rowH // 2, Round(H * 0.19), rowH // 2, Round(H * 0.013), 0xFFFFFF, 0, 400)
+        G4Text(dc, "E", bx + Round(H * 0.205), ry, Round(H * 0.045), rowH, Round(H * 0.026))
+    }
+    ; data tiles
+    Loop, 6 {
+        ty := Round(H * 0.020) + (A_Index - 1) * Round(H * 0.060)
+        G4Fill(dc, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), 0x0B111F)
+        G4Text(dc, 80 + A_Index * 7 . "." . A_Index, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), Round(H * 0.028))
+    }
+    res := {hbm: out, names: [], btns: []}
+    if (cards) {
+        n := names.Length()
+        cw := Round(H * 0.104), ch := Round(H * 0.140), pitch := Round(H * 0.113), edge := Max(2, Round(H * 0.003))
+        x0 := (tw - ((n - 1) * pitch + cw)) // 2, cy := Round(H * 0.606)
+        for k, nm in names {
+            cx := x0 + (k - 1) * pitch
+            if (k = hi) {
+                G4Fill(dc, cx - edge, cy - edge, cw + 2 * edge, ch + 2 * edge, 0x6EA0EB)
+                G4Fill(dc, cx, cy, cw, ch, 0x2C3856)
+            } else {
+                G4Fill(dc, cx, cy, cw, ch, 0x1A222C)
+            }
+            G4Text(dc, k, cx + Round(H * 0.004), cy + Round(H * 0.003), Round(H * 0.02), Round(H * 0.022), Round(H * 0.017), 0xFFFFFF, 0)
+            G4Text(dc, nm, cx, cy + Round(H * 0.012), cw, Round(H * 0.030), Round(H * 0.024))
+            G4Text(dc, dists[k], cx, cy + Round(H * 0.046), cw, Round(H * 0.028), Round(H * 0.022), 0xFFFFFF, 1, 600)
+            G4Text(dc, "ROUGH", cx + Round(H * 0.008), cy + Round(H * 0.077), Round(H * 0.06), Round(H * 0.018), Round(H * 0.012), 0xFFFFFF, 0)
+            G4Text(dc, "2ND", cx + cw - Round(H * 0.040), cy + Round(H * 0.077), Round(H * 0.032), Round(H * 0.018), Round(H * 0.012), 0xFFFFFF, 2)
+            bw := Round(H * 0.081), bh := Round(H * 0.025), bxx := cx + (cw - bw) // 2, byy := cy + Round(H * 0.103)
+            G4Fill(dc, bxx, byy, bw, bh, k = hi ? 0x3B82F6 : 0x374151)
+            G4Text(dc, "Select", bxx, byy, bw, bh, Round(H * 0.015), 0xFFFFFF, 1, 600)
+            res.names.Push({x: cx, y: cy + Round(H * 0.012), w: cw, h: Round(H * 0.030)})
+            res.btns.Push({x: bxx, y: byy, w: bw, h: bh})
+        }
+    }
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return res
+}
+
+G4Fill(dc, x, y, w, h, rgb) {
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x, rc, 0, "Int"), NumPut(y, rc, 4, "Int"), NumPut(x + w, rc, 8, "Int"), NumPut(y + h, rc, 12, "Int")
+    br := DllCall("CreateSolidBrush", "UInt", ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF), "Ptr")
+    DllCall("FillRect", "Ptr", dc, "Ptr", &rc, "Ptr", br)
+    DllCall("DeleteObject", "Ptr", br)
+}
+
+; align: 0 left, 1 centre, 2 right
+G4Text(dc, text, x, y, w, h, px, rgb := 0xFFFFFF, align := 1, weight := 700) {
+    font := DllCall("CreateFont", "Int", -px, "Int", 0, "Int", 0, "Int", 0, "Int", weight, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 4, "UInt", 0, "Str", "Segoe UI", "Ptr")
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", font, "Ptr")
+    DllCall("SetTextColor", "Ptr", dc, "UInt", ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF))
+    DllCall("SetBkMode", "Ptr", dc, "Int", 1)
+    VarSetCapacity(rc, 16, 0)
+    NumPut(x, rc, 0, "Int"), NumPut(y, rc, 4, "Int"), NumPut(x + w, rc, 8, "Int"), NumPut(y + h, rc, 12, "Int")
+    text := text . ""
+    DllCall("DrawText", "Ptr", dc, "Str", text, "Int", -1, "Ptr", &rc, "UInt", 0x20 | 0x4 | 0x100 | (align = 1 ? 0x1 : align = 2 ? 0x2 : 0))
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteObject", "Ptr", font)
+}
+
+; A picture of another shape: sky over grass, tw x th, then one part
+; of the real screenshot `src` (SW x SH) laid on it, `us` times its size against the picture's height: the relief
+; panel in the top left corner, or the scramble cards in the middle
+; above the bottom edge.
+ShapePicture(part, src, SW, SH, tw, th, us) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    ddc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    sdc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    od := DllCall("SelectObject", "Ptr", ddc, "Ptr", out, "Ptr")
+    for i, band in [[0, Round(th * 0.45), 0xD2A078], [Round(th * 0.45), th, 0x326E3C]] {   ; sky, grass (0x00BBGGRR)
+        br := DllCall("CreateSolidBrush", "UInt", band[3], "Ptr")
+        ob := DllCall("SelectObject", "Ptr", ddc, "Ptr", br, "Ptr")
+        DllCall("PatBlt", "Ptr", ddc, "Int", 0, "Int", band[1], "Int", tw, "Int", band[2] - band[1], "UInt", 0x00F00021)
+        DllCall("SelectObject", "Ptr", ddc, "Ptr", ob, "Ptr")
+        DllCall("DeleteObject", "Ptr", br)
+    }
+    os := DllCall("SelectObject", "Ptr", sdc, "Ptr", src, "Ptr")
+    DllCall("SetStretchBltMode", "Ptr", ddc, "Int", 4)
+    DllCall("SetBrushOrgEx", "Ptr", ddc, "Int", 0, "Int", 0, "Ptr", 0)
+    k := us * th / SH
+    if (part = "relief") {
+        ; the panel with a little of what is around it: 0 to 0.40
+        ; heights across, 0.10 to 0.47 heights down
+        cropX := 0, cropY := Round(SH * 0.10), cropW := Round(SH * 0.40), cropH := Round(SH * 0.37)
+        dx := 0, dy := Round(cropY * k)
+    } else {
+        ; the cards: the middle 44% of the width, 0.60 to 0.82 heights down
+        cropX := Round(SW * 0.28), cropY := Round(SH * 0.60), cropW := Round(SW * 0.44), cropH := Round(SH * 0.22)
+        dx := Round((tw - cropW * k) / 2), dy := th - Round((SH - cropY) * k)
+    }
+    DllCall("StretchBlt", "Ptr", ddc, "Int", dx, "Int", dy, "Int", Round(cropW * k), "Int", Round(cropH * k), "Ptr", sdc, "Int", cropX, "Int", cropY, "Int", cropW, "Int", cropH, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", sdc, "Ptr", os, "Ptr")
+    DllCall("SelectObject", "Ptr", ddc, "Ptr", od, "Ptr")
+    DllCall("DeleteDC", "Ptr", sdc)
+    DllCall("DeleteDC", "Ptr", ddc)
+    return out
+}
 
 ; A picture shrunk or grown to tw x th (HALFTONE, like a smaller window).
 ShotScaled(src, W, H, tw, th) {
@@ -1644,6 +3012,7 @@ def runtime_checks(source, ahk):
     assert digest == "effdea83c6b7a1dc2ce9e9d40e91dfd59bed9fcbd580903423648b7ca97d9696", "Use official AutoHotkey v1.1.37.02 Unicode 64-bit"
     with tempfile.TemporaryDirectory(prefix="BA-Remapper-tests-") as directory:
         work = Path(directory)
+        shutil.copytree(ROOT / "assets", work / "assets")
         # Parse the exact production source without running its startup section.
         syntax = subprocess.run([str(ahk), "/ErrorStdOut", "/iLib", str(work / "includes.ahk"), str(ROOT / "BARemapper.ahk")], capture_output=True, text=True, timeout=40)
         assert syntax.returncode == 0, syntax.stdout + syntax.stderr
@@ -1693,6 +3062,18 @@ def runtime_checks(source, ahk):
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
         print("PASS: the box's Ctrl+M reached the game untouched; no number or Enter followed it without the relief list")
+        assert 0x75 in downs and 0x76 in downs, f"F6 / F7 markers around the scramble take: {downs}"
+        take = downs[downs.index(0x75) + 1:downs.index(0x76)]
+        assert take == [0x31], f"Scramble screen: AIM right sent the card's number 1 and nothing else, got {take}"
+        print("PASS: scramble cards from the box: Tee Left / Reset Aim tap picked, AIM right sent 1; no A, V or arrow leaked")
+        assert 0x72 in downs and 0x73 in downs, f"F3 / F4 markers around the tap with another program in front: {downs}"
+        away = downs[downs.index(0x72) + 1:downs.index(0x73)]
+        assert away == [0x55], f"Putt tapped with another program in front: U reached GSPro and nothing else, got {away}"
+        print("PASS: a box tap with another program in front: GSPro was brought to the front and got the key (U)")
+        assert 0x74 in downs, f"F5 marker after the tap with a look-alike title in front: {downs}"
+        like = downs[downs.index(0x73) + 1:downs.index(0x74)]
+        assert like == [0x55], f"Putt tapped with a look-alike 'GSPro' title in front: U reached the real GSPro window and nothing else, got {like}"
+        print("PASS: a look-alike window title (a note named GSPro, maximized, in front) is not taken for the game: the tap reached the real GSPro window")
         relief_downs = [key for _, message, key in rows if message in (0x100, 0x104) and key in (0x32, 0x33, 0x0D, 0x34, 0x71, 0x58)]
         assert relief_downs[:6] == [0x32, 0x33, 0x0D, 0x34, 0x71, 0x58], f"Panel keys 2, 3, Enter; sequence 4, F2; custom tap X: {relief_downs}"
         assert not any(key in (0x59, 0x56, 0x4F) for _, _, key in rows), f"Heat Map / Tee Right / Flyover leaked their printed keys: {rows}"
@@ -1805,7 +3186,7 @@ def runtime_checks(source, ahk):
             script = work / "ReliefShotSmoke.ahk"
             script.write_text(candidate + "\n" + SMOKE + "\n" + SCRAMBLE + "\n" + REALSHOT + "\n" + RELIEF, encoding="utf-8-sig")
             try:
-                check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=240)
+                check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=840)
                 returncode, output = check.returncode, check.stdout + check.stderr
             except subprocess.TimeoutExpired:
                 returncode, output = -1, "timed out"
@@ -1813,17 +3194,60 @@ def runtime_checks(source, ahk):
             print(notes)
             annotate("notice", "GSPro 4 relief screenshots", notes)
             report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
-            assert returncode == 0 and report.startswith("PASS:"), "ReliefShotSmoke: " + report + output
+            failed = "\n".join(line for line in notes.splitlines() if line.startswith("FAIL") or "on screen" in line or "watch cost" in line or "another program" in line or "no fixed colours" in line)
+            assert returncode == 0 and report.startswith("PASS:"), "ReliefShotSmoke: " + report + failed + output
             print("PASS: GSPro 4 relief screenshots: panel, choices, highlighted choice and the keys for every box button")
+            for line in notes.splitlines():
+                if "watch cost" in line or "on screen" in line or "another program" in line or "no fixed colours" in line:
+                    print(line)
+                    annotate("notice", "Screen watch", line)
 
+
+
+def screen_watch_only(source, ahk):
+    """The on-screen screen-watch checks alone (ReliefShotSmoke), for a
+    second run at another Windows display scale."""
+    assert os.name == "nt", "AutoHotkey runtime checks require Windows"
+    with tempfile.TemporaryDirectory(prefix="BA-Remapper-scale-") as directory:
+        work = Path(directory)
+        shutil.copytree(ROOT / "assets", work / "assets")
+        isolated = source.replace('ConfigDir    := DocsRoot . "\\BA Custom Products\\Remapper"', 'ConfigDir    := A_ScriptDir . "\\data"')
+        isolated = isolated.replace('TriggerFile  := A_Temp . "\\baremapper_show.tmp"', 'TriggerFile  := A_ScriptDir . "\\show.tmp"')
+        isolated = isolated.replace("BARemapper_BACustomProducts_SingleInstance", "BARemapper_Regression_" + work.name)
+        isolated = isolated.replace("\nMigrateLegacyFiles()\n", "\n; migration disabled in isolated test\n")
+        isolated = isolated.replace("\nRefreshAutoStartPath()\n", "\n; startup repair disabled in isolated test\n")
+        marker = "SetTimer, OcrWarmup, -3000\nReturn"
+        assert marker in isolated
+        candidate = isolated.replace(marker, "SetTimer, ReliefShotSmoke, -50\nReturn", 1)
+        script = work / "ReliefShotSmoke.ahk"
+        script.write_text(candidate + "\n" + SMOKE + "\n" + SCRAMBLE + "\n" + REALSHOT + "\n" + RELIEF, encoding="utf-8-sig")
+        try:
+            check = subprocess.run([str(ahk), "/ErrorStdOut", str(script), str(ROOT / "tests" / "fixtures" / "gspro")], capture_output=True, text=True, timeout=840)
+            returncode, output = check.returncode, check.stdout + check.stderr
+        except subprocess.TimeoutExpired:
+            returncode, output = -1, "timed out"
+        notes = (work / "scramble-checks.txt").read_text(encoding="utf-8-sig") if (work / "scramble-checks.txt").exists() else "No notes recorded"
+        shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left", "GSPro 4", "no fixed colours"))]
+        for line in shown:
+            print("SCALE RUN " + line)
+        report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
+        assert returncode == 0 and report.startswith("PASS:"), "Scale run: " + report + output
+        print("PASS: the on-screen screen-watch checks passed at this Windows display scale")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--ahk", type=Path)
+    parser.add_argument("--screen-watch-only", action="store_true")
     args = parser.parse_args()
     source = (ROOT / "BARemapper.ahk").read_text(encoding="utf-8-sig")
+    if args.screen_watch_only:
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        screen_watch_only(source, args.ahk.resolve())
+        return
     baseline = args.baseline.read_text(encoding="utf-8-sig") if args.baseline else subprocess.check_output(["git", "show", BASE + ":BARemapper.ahk"], cwd=ROOT).decode("utf-8-sig")
     # The scramble checks print feet/inch marks (curly quotes, primes) that
     # the Windows console code page cannot encode.
