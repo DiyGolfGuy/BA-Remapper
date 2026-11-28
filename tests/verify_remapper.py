@@ -2124,7 +2124,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2145,8 +2145,14 @@ ReliefShotSmoke:
             ; list without any colour.  Then the screen goes (the same
             ; view without its cards / the round's view with its board)
             ; and everything must go with it, by the words alone.
-            recol := (j >= 18) ? [recols[2], recols[9], recols[3], recols[9]][j - 17] : ""
+            recol := (j >= 18 && j <= 21) ? [recols[2], recols[9], recols[3], recols[9]][j - 17] : ""
             afterBmp := 0
+            ; Shot 22: a round with no cards up, on a PC that has never
+            ; seen cards - what the watch costs there.  With no sign to go
+            ; by it may read the card strip (a small read) once per new
+            ; standing view, not more often than every 5 s, and once a
+            ; minute once this PC has learned its cards.
+            quietShot := (j = 22)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
             if (sh > A_ScreenHeight - 60)
                 sh := A_ScreenHeight - 60, sw := Round(sh * 3438 / 2137)
@@ -2175,6 +2181,21 @@ ReliefShotSmoke:
                 DllCall("DeleteObject", "Ptr", src)
                 if (boardFirst)
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                if (quietShot) {
+                    ; two views of a round, the cards taken out: A (4 players' hole) and B (2 players' hole)
+                    ncPlain := showBmp
+                    showBmp := ShotNoCards(ncPlain, sw, sh)
+                    DllCall("DeleteObject", "Ptr", ncPlain)
+                    src := LoadPicture(dir . "\gspro-2p.jpg")
+                    VarSetCapacity(bm, 32, 0)
+                    DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                    ncRound := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                    DllCall("DeleteObject", "Ptr", src)
+                    viewB := ShotNoCards(ncRound, sw, sh)
+                    DllCall("DeleteObject", "Ptr", ncRound)
+                    viewA2 := ShotScaled(showBmp, sw, sh, sw, sh), viewB2 := ShotScaled(viewB, sw, sh, sw, sh), viewA3 := ShotScaled(showBmp, sw, sh, sw, sh)
+                    ScrambleLearned := {}, ScrambleBoxWeakNext := 0, ScrambleBoxWeakTries := 0, ScrambleBoxSeen := "", ScrambleBoxRetry := 0, ScrambleBoxPrev := "", ScrambleBoxHold := 0, ScrambleBoxWait := 0
+                }
                 if (IsObject(recol)) {
                     ncPlain := showBmp
                     showBmp := ShotRecolour(ncPlain, sw, sh, recol[2], recol[3])
@@ -2229,7 +2250,42 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (IsObject(recol)) {
+            if (quietShot) {
+                Sleep, 4500
+                q1 := ScrambleBoxWeakTries
+                w22 := ReliefWatchWin()
+                sign := (w22.found && ScrambleBandLook(w22).strong) ? 1 : 0
+                Sleep, 3500
+                q2 := ScrambleBoxWeakTries               ; the same view 8 s: no second read
+                GuiControl, Shot:, Static1, HBITMAP:%viewB%
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 2 && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                q3 := ScrambleBoxWeakTries, q3ms := A_TickCount - t1      ; a new view: read once it stands
+                GuiControl, Shot:, Static1, HBITMAP:%viewA2%
+                Sleep, 2500
+                q4 := ScrambleBoxWeakTries               ; another new view straight after: not within 5 s
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 3 && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                q5 := ScrambleBoxWeakTries
+                ; this PC has learned its cards on this picture shape (cards in colours that are not on screen now)
+                ScrambleLearned[2] := {aspect: Round(sw * 1000 / sh), pts: [[0.40, 0.75, 0xFF00FF], [0.45, 0.75, 0xFF00FF], [0.55, 0.75, 0xFF00FF], [0.60, 0.75, 0xFF00FF]], palette: [0xFF00FF]}
+                GuiControl, Shot:, Static1, HBITMAP:%viewB2%
+                t1 := A_TickCount
+                while (ScrambleBoxWeakTries < 4 && A_TickCount - t1 < 9000)
+                    Sleep, 50
+                q6 := ScrambleBoxWeakTries
+                GuiControl, Shot:, Static1, HBITMAP:%viewA3%
+                Sleep, 8000
+                q7 := ScrambleBoxWeakTries               ; learned: the next small read is a minute away
+                quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
+                ok := !sign && q1 = 1 && q2 = 1 && q3 = 2 && q4 = 2 && q5 = 3 && q6 = 4 && q7 = 4 && quiet
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, no cards up, a PC that has never seen cards: no sign in the strip (" . sign . "), so the strip gets a small read - 1 on the first view (" . q1 . "), no second one while the view stays 8 s (" . q2 . "), 1 more " . q3ms . " ms after a new view came up (" . q3 . "), none for another new view inside 5 s (" . q4 . "), then that one (" . q5 . "); once the PC has learned its cards: one more (" . q6 . ") and then none for the next new view (" . q7 . ": a minute apart); nothing came up all along (" . quiet . ")")
+                if (!ok)
+                    fails += 1
+                ScrambleLearned := {}
+            } else if (IsObject(recol)) {
                 ncCards := (j <= 19), nWant := (j = 18) ? 3 : 4
                 if (ncCards) {
                     while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 15000)
@@ -2489,20 +2545,20 @@ ReliefShotSmoke:
                 if (CheatVisible)
                     CheatPixels(CheatHwnd, "relief")
                 ; What the watch costs: the window check and both looks,
-                ; 50 times, on this 1080p screen.
+                ; 60 times, on this 1080p screen.
                 tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
                 DllCall("QueryPerformanceFrequency", "Int64*", tcf)
                 DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
                 DllCall("QueryPerformanceCounter", "Int64*", tc0)
-                Loop, 20 {
+                Loop, 60 {
                     w2 := ReliefWatchWin()
                     ReliefLook(w2)
                     ScrambleBoxLook(w2)
                 }
                 DllCall("QueryPerformanceCounter", "Int64*", tc1)
                 DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k1, "Int64*", u1)
-                perLook := (tc1 - tc0) * 1000 / tcf / 20
-                cpuLook := ((k1 - k0) + (u1 - u0)) / 10000 / 20   ; 100 ns units -> ms
+                perLook := (tc1 - tc0) * 1000 / tcf / 60
+                cpuLook := ((k1 - k0) + (u1 - u0)) / 10000 / 60   ; 100 ns units -> ms (Windows counts in 15.6 ms ticks: 60 looks for a steady figure)
                 ; parts, for the record: each look alone, the window check,
                 ; one copy of a single row, of the panel corner, of the whole
                 ; game picture
