@@ -3410,14 +3410,42 @@ ReliefNoFnPress(btnId) {
         return false
     if (SecType[btnId] != "ocr" || !ReliefNoFnAction(SecValue[btnId]))
         return false
-    ; a fresh look at press time: the list's words still there (or,
-    ; with nothing read to compare, a panel still in the corner)
-    global ReliefLast
+    ; a fresh look at press time: the list's words still there
+    global ReliefLast, OcrBusy
     win := ReliefWatchWin()
     still := (win.found && IsObject(ReliefLast) && ReliefLast.found) ? TextStillThere(ReliefLast.opts) : -1
-    if (!win.found || still = 0 || (still = -1 && !ReliefLook(win).any)) {
+    if (!win.found || still = 0) {
         ReliefWatchSet(false)
         return false
+    }
+    if (still = -1) {
+        ; No read to check the list by (Enter, Rehit or Mulligan used
+        ; it up, or its words cannot be checked): the list is read now.
+        ; No list - the watch stands down and the button does its own
+        ; job.  (v5.3.0 went by "dark paint is still in the corner",
+        ; and GSPro 4's player board is: after a Mulligan the aim
+        ; buttons stayed on their relief jobs over the tee.)
+        OcrStaleCheck()
+        if (OcrBusy) {
+            if (!ReliefLook(win).any) {
+                ReliefWatchSet(false)
+                return false
+            }
+        } else {
+            OcrLockTake()
+            rel := ""
+            try {
+                rel := ReliefProbe()
+            } catch appErr {
+                LogAppError("ReliefNoFnPress", appErr)
+            }
+            OcrBusy := false
+            if (!IsObject(rel) || !rel.found) {
+                OcrTrace("key " . btnId . ": no relief list on screen any more - the button does its own job")
+                ReliefWatchSet(false)
+                return false
+            }
+        }
     }
     OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . SecValue[btnId])
     FireSecondary(btnId)

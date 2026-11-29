@@ -2305,7 +2305,14 @@ ReliefShotSmoke:
                 goneMs := A_TickCount - t3
                 Sleep, 4000
                 quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
-                ok := hadRead && up1 && pressed && goneMs <= 3500 && quiet
+                ; A press in the second before that read, while the watch still
+                ; has the list up: no list on screen - the button must keep
+                ; its own job and the watch must stand down at once.
+                ReliefWatchUp := true, ReliefLast := "", ReliefLastAct := ""
+                handled := ReliefNoFnPress("Left") ? 1 : 0
+                own := (!handled && !ReliefWatchUp && ReliefLastAct = "") ? 1 : 0
+                ok := hadRead && up1 && pressed && goneMs <= 3500 && quiet && own
+                ScrambleNote(own ? "PASS" : "FAIL", "on screen, a box press while the watch still has the list up but the list is gone: Aim Left kept its own job (taken as a relief press: " . handled . ", watch " . ReliefWatchUp . ", relief job run: [" . ReliefLastAct . "])")
                 ScrambleNote(ok ? "PASS" : "FAIL", "on screen, " . (j = 23 ? "Mulligan" : "Rehit") . " on the relief list after minutes of play (GSPro 4's board in the corner, read before: " . hadRead . ", its wait at two minutes): the list was seen " . seenMs . " ms after it came up with " . wantJob . " on the sheet (" . up1 . "), the box's " . (j = 23 ? "Mulligan button" : "Tee Left without FN") . " ran (" . pressed . ": " . ReliefLastAct . "), and when the round's view came back the sheet went away after " . goneMs . " ms; nothing came up in the 4 s after (" . quiet . ": watch " . ReliefWatchUp . ", sheet " . CheatVisible . ") [" . shown1 . "]")
                 if (!ok)
                     fails += 1
