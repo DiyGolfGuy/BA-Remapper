@@ -2124,7 +2124,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2153,6 +2153,17 @@ ReliefShotSmoke:
             ; standing view, not more often than every 5 s, and once a
             ; minute once this PC has learned its cards.
             quietShot := (j = 22)
+            ; Shots 23 and 25 (v5.3.1): Bruce on the bay, 2026-11-28 -
+            ; "When I use mulligan after a hazard this is not going away":
+            ; the sheet stayed up over the tee.  A round's view with GSPro
+            ; 4's player board first, read long ago (its wait at two
+            ; minutes); then the list; the box's Mulligan (23) or Rehit
+            ; (25) closes it and the round's view is back - the sheet
+            ; must go with it.  Shot 24: scramble cards coming up while a
+            ; wait from an earlier view is still running, and again after
+            ; a card was taken - they must be read all the same.
+            closeShot := (j = 23 || j = 25)
+            staleShot := (j = 24)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
             if (sh > A_ScreenHeight - 60)
                 sh := A_ScreenHeight - 60, sw := Round(sh * 3438 / 2137)
@@ -2181,6 +2192,17 @@ ReliefShotSmoke:
                 DllCall("DeleteObject", "Ptr", src)
                 if (boardFirst)
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                if (closeShot) {
+                    ; the round's view first (GSPro 4's board, drawn), the list after it, the round's view again
+                    reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm, afterBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                    ReliefWatchSeen := "", ReliefWatchRetry := 0, ReliefWatchHold := 0, ReliefWatchWait := 0
+                }
+                if (staleShot) {
+                    ; the same cards for the next shot, and the view without them in between
+                    viewB := ShotNoCards(showBmp, sw, sh), viewA2 := ShotScaled(showBmp, sw, sh, sw, sh)
+                    ; a view that was read minutes ago and held no cards: its wait is still running, the view itself is long gone
+                    ScrambleBoxSeen := "", ScrambleBoxWait := 120000, ScrambleBoxRetry := A_TickCount + 120000, ScrambleBoxHold := 0, ScrambleBoxPrev := ""
+                }
                 if (quietShot) {
                     ; two views of a round, the cards taken out: A (4 players' hole) and B (2 players' hole)
                     ncPlain := showBmp
@@ -2250,7 +2272,76 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (quietShot) {
+            if (closeShot) {
+                ; the board in the corner is read once and is not the list;
+                ; minutes of play later its wait stands at two minutes
+                Sleep, 4000
+                hadRead := IsObject(ReliefWatchSeen) ? 1 : 0
+                ReliefWatchWait := 120000, ReliefWatchRetry := A_TickCount + 120000
+                GuiControl, Shot:, Static1, HBITMAP:%reliefBmp%
+                t1 := A_TickCount
+                while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 8000)
+                    Sleep, 50
+                seenMs := A_TickCount - t1
+                wantJob := (j = 23) ? "MULLIGAN + ENTER" : "REHIT + ENTER"
+                up1 := (ReliefWatchUp && CheatVisible && InStr(CheatShownText, wantJob)) ? 1 : 0
+                shown1 := CheatShownText
+                ReliefLastAct := ""
+                if (j = 23) {
+                    MulliganPressed()               ; the box's Mulligan button (its Ctrl+M)
+                } else {
+                    HandleBoxKeyDown("c")           ; no FN: Tee Left = Rehit + Enter
+                    HandleBoxKeyUp("c")
+                }
+                t2 := A_TickCount
+                while (ReliefLastAct != (j = 23 ? "ReliefMulligan" : "Rehit") && A_TickCount - t2 < 5000)
+                    Sleep, 30
+                pressed := (ReliefLastAct = (j = 23 ? "ReliefMulligan" : "Rehit")) ? 1 : 0
+                ; GSPro takes it: the list closes, the round's view is back
+                GuiControl, Shot:, Static1, HBITMAP:%afterBmp%
+                t3 := A_TickCount
+                while ((ReliefWatchUp || CheatVisible) && A_TickCount - t3 < 12000)
+                    Sleep, 50
+                goneMs := A_TickCount - t3
+                Sleep, 4000
+                quiet := !ReliefWatchUp && !IsObject(ScrambleBoxCards) && !CheatVisible
+                ok := hadRead && up1 && pressed && goneMs <= 3500 && quiet
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, " . (j = 23 ? "Mulligan" : "Rehit") . " on the relief list after minutes of play (GSPro 4's board in the corner, read before: " . hadRead . ", its wait at two minutes): the list was seen " . seenMs . " ms after it came up with " . wantJob . " on the sheet (" . up1 . "), the box's " . (j = 23 ? "Mulligan button" : "Tee Left without FN") . " ran (" . pressed . ": " . ReliefLastAct . "), and when the round's view came back the sheet went away after " . goneMs . " ms; nothing came up in the 4 s after (" . quiet . ": watch " . ReliefWatchUp . ", sheet " . CheatVisible . ") [" . shown1 . "]")
+                if (!ok)
+                    fails += 1
+            } else if (staleShot) {
+                while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t0 < 9000)
+                    Sleep, 100
+                seenMs := A_TickCount - t0
+                up1 := (IsObject(ScrambleBoxCards) && ScrambleBoxCards.n = 2 && CheatVisible) ? 1 : 0
+                ScrambleBoxPick := 0
+                HandleBoxKeyDown("c")       ; Tee Left = card 2
+                HandleBoxKeyUp("c")
+                Sleep, 400
+                pick := ScrambleBoxPick
+                HandleBoxKeyDown("Right")   ; AIM right takes it
+                HandleBoxKeyUp("Right")
+                t1 := A_TickCount
+                while ((IsObject(ScrambleBoxCards) || CheatVisible) && A_TickCount - t1 < 1500)
+                    Sleep, 50
+                took := (!IsObject(ScrambleBoxCards) && !CheatVisible) ? 1 : 0
+                ParkMouse()
+                ; the cards go, the round goes on ...
+                GuiControl, Shot:, Static1, HBITMAP:%viewB%
+                Sleep, 5000
+                quiet := (!IsObject(ScrambleBoxCards) && !CheatVisible) ? 1 : 0
+                ; ... and the next shot's cards come up
+                GuiControl, Shot:, Static1, HBITMAP:%viewA2%
+                t1 := A_TickCount
+                while (!(IsObject(ScrambleBoxCards) && CheatVisible) && A_TickCount - t1 < 9000)
+                    Sleep, 100
+                seen2Ms := A_TickCount - t1
+                up2 := (IsObject(ScrambleBoxCards) && ScrambleBoxCards.n = 2 && CheatVisible) ? 1 : 0
+                ok := up1 && seenMs <= 5000 && pick = 2 && took && quiet && up2 && seen2Ms <= 5000
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, scramble cards with a wait from an earlier view still running: the 2 cards were seen in " . seenMs . " ms (" . up1 . "), Tee Left picked card " . pick . " and AIM right took it (sheet gone: " . took . "), nothing came up on the view without cards (" . quiet . "), and the next shot's cards were seen " . seen2Ms . " ms after they came up (" . up2 . ")")
+                if (!ok)
+                    fails += 1
+            } else if (quietShot) {
                 Sleep, 4500
                 q1 := ScrambleBoxWeakTries
                 w22 := ReliefWatchWin()
