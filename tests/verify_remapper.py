@@ -2124,7 +2124,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2162,7 +2162,11 @@ ReliefShotSmoke:
             ; must go with it.  Shot 24: scramble cards coming up while a
             ; wait from an earlier view is still running, and again after
             ; a card was taken - they must be read all the same.
-            closeShot := (j = 23 || j = 25)
+            ; Shot 26: the OB list closed with Enter (Aim Right) - Enter
+            ; may also leave a list up, so the watch gives GSPro 0.9 s
+            ; before it believes the words are gone.
+            closeShot := (j = 23 || j = 25 || j = 26)
+            closeAct := (j = 23) ? "ReliefMulligan" : (j = 25) ? "Rehit" : "DropRehit"
             staleShot := (j = 24)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
             if (sh > A_ScreenHeight - 60)
@@ -2283,20 +2287,24 @@ ReliefShotSmoke:
                 while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 8000)
                     Sleep, 50
                 seenMs := A_TickCount - t1
-                wantJob := (j = 23) ? "MULLIGAN + ENTER" : "REHIT + ENTER"
+                wantJob := (j = 23) ? "MULLIGAN + ENTER" : (j = 25) ? "REHIT + ENTER" : "ENTER: REHIT"
                 up1 := (ReliefWatchUp && CheatVisible && InStr(CheatShownText, wantJob)) ? 1 : 0
                 shown1 := CheatShownText
                 ReliefLastAct := ""
                 if (j = 23) {
                     MulliganPressed()               ; the box's Mulligan button (its Ctrl+M)
-                } else {
+                } else if (j = 25) {
                     HandleBoxKeyDown("c")           ; no FN: Tee Left = Rehit + Enter
                     HandleBoxKeyUp("c")
+                } else {
+                    HandleBoxKeyDown("Right")       ; no FN: Aim Right = Enter on the highlighted choice
+                    HandleBoxKeyUp("Right")
                 }
                 t2 := A_TickCount
-                while (ReliefLastAct != (j = 23 ? "ReliefMulligan" : "Rehit") && A_TickCount - t2 < 5000)
+                while (ReliefLastAct != closeAct && A_TickCount - t2 < 5000)
                     Sleep, 30
-                pressed := (ReliefLastAct = (j = 23 ? "ReliefMulligan" : "Rehit")) ? 1 : 0
+                pressed := (ReliefLastAct = closeAct) ? 1 : 0
+                ranAct := ReliefLastAct
                 ; GSPro takes it: the list closes, the round's view is back
                 GuiControl, Shot:, Static1, HBITMAP:%afterBmp%
                 t3 := A_TickCount
@@ -2311,9 +2319,9 @@ ReliefShotSmoke:
                 ReliefWatchUp := true, ReliefLast := "", ReliefLastAct := ""
                 handled := ReliefNoFnPress("Left") ? 1 : 0
                 own := (!handled && !ReliefWatchUp && ReliefLastAct = "") ? 1 : 0
-                ok := hadRead && up1 && pressed && goneMs <= 2000 && quiet && own
+                ok := hadRead && up1 && pressed && goneMs <= (j = 26 ? 2500 : 2000) && quiet && own
                 ScrambleNote(own ? "PASS" : "FAIL", "on screen, a box press while the watch still has the list up but the list is gone: Aim Left kept its own job (taken as a relief press: " . handled . ", watch " . ReliefWatchUp . ", relief job run: [" . ReliefLastAct . "])")
-                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, " . (j = 23 ? "Mulligan" : "Rehit") . " on the relief list after minutes of play (GSPro 4's board in the corner, read before: " . hadRead . ", its wait at two minutes): the list was seen " . seenMs . " ms after it came up with " . wantJob . " on the sheet (" . up1 . "), the box's " . (j = 23 ? "Mulligan button" : "Tee Left without FN") . " ran (" . pressed . ": " . ReliefLastAct . "), and when the round's view came back the sheet went away after " . goneMs . " ms; nothing came up in the 4 s after (" . quiet . ": watch " . ReliefWatchUp . ", sheet " . CheatVisible . ") [" . shown1 . "]")
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, " . (j = 23 ? "Mulligan" : (j = 25 ? "Rehit" : "Enter")) . " on the relief list after minutes of play (GSPro 4's board in the corner, read before: " . hadRead . ", its wait at two minutes): the list was seen " . seenMs . " ms after it came up with " . wantJob . " on the sheet (" . up1 . "), the box's " . (j = 23 ? "Mulligan button" : (j = 25 ? "Tee Left without FN" : "Aim Right without FN")) . " ran (" . pressed . ": " . ranAct . "), and when the round's view came back the sheet went away after " . goneMs . " ms; nothing came up in the 4 s after (" . quiet . ": watch " . ReliefWatchUp . ", sheet " . CheatVisible . ") [" . shown1 . "]")
                 if (!ok)
                     fails += 1
             } else if (staleShot) {

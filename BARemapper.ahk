@@ -3259,7 +3259,7 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
-    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm
+    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
@@ -3275,6 +3275,13 @@ ReliefWatchLook(win) {
     if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
         still := TextStillThere(ReliefLast.opts)
         if (still = 0) {
+            ; Rehit and Mulligan close the list for certain: its words
+            ; going is the list going.  Enter may only move it (Lateral
+            ; Drop and Flag Line show the lie with the list still up),
+            ; so while GSPro is taking an Enter the watch waits before
+            ; it believes the words are gone - the sheet never blinks.
+            if (ReliefLast.used && (A_TickCount - ReliefLastActTick) < 900 && ReliefLastAct != "Rehit" && ReliefLastAct != "ReliefMulligan")
+                return
             ReliefWatchMiss += 1
             if (ReliefWatchMiss >= 2) {
                 ReliefWatchHits := 0
