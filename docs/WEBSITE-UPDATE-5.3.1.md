@@ -2,7 +2,7 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.3.0.md](WEBSITE-UPDATE-5.3.0.md): that note has the page wording for the 5.3 features, this one only adds the fix release. Nothing here asks for emails, payments or any other change. Written 2026-11-28 by the Claude Code session that built 5.3.1.
 
-**Status: candidate.** The release facts below are filled in from the published files at the release.
+**Status: RELEASED 2026-11-28 (night).** Bruce (22:24, from the bay): "Get it built and pushed to git so I can sync download and test."
 
 ## Do this, in order
 
@@ -11,15 +11,18 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 3. **Anything that shows a version, date, file size or checksum** takes its value from the table.
 4. **No email** goes out for this update unless Bruce asks for one.
 
-## Release facts (filled in at release, from the published files)
+## Release facts (from the published files, downloaded and checked)
 
 | | |
 |---|---|
 | Version | **5.3.1** |
-| Released | (at release) |
+| Released | 2026-11-28, 10:57 pm Central (published 2026-11-29 04:57 UTC) |
 | Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.3.1 |
-| Setup | `BARemapper_Setup_v5.3.1.zip`, size and SHA-256 at release |
-| Portable | `BARemapper_v5.3.1_portable.zip`, size and SHA-256 at release |
+| Setup | `BARemapper_Setup_v5.3.1.zip`, 1,198,598 bytes, SHA-256 `9cbb8bc096e5fa1d9c6925bcc1885fe742a6907a7e731da8a325655f264f34a4` |
+| Setup link | https://github.com/DiyGolfGuy/BA-Remapper/releases/download/v5.3.1/BARemapper_Setup_v5.3.1.zip |
+| Portable | `BARemapper_v5.3.1_portable.zip`, 1,247,712 bytes, SHA-256 `3934c3f21b9f1a7de97ce39f60fbff82276d8df1d6db0c4677cafbdfc359278c` |
+| Checksums file | `SHA256SUMS.txt` on the release page (both files match it) |
+| Source | main `a3ddaa12c0d9b47e1ab9e4d095184327385d8127` |
 | Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
 | Upgrade | Run the new setup over the old version; profiles and settings are kept. |
 
