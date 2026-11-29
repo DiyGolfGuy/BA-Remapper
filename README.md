@@ -166,6 +166,8 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 ## Version History
 
+**v5.3.1** — Found on the bay with 5.3.0: after a Mulligan (or Rehit) on the relief list the sheet could stay up over the next shot for up to two minutes with the aim buttons still on their relief jobs, and in a scramble the next shot's cards could be read late. A wait left over from an earlier picture held the watch's read back; it no longer can.
+
 **v5.3.0** — GSPro 4 only: the older GSPro relief menu's reading and Reset Smart Click Spots are removed. New installs start on Basic Secondary. The cheat sheet is now a real picture of the V2.5 box (round buttons) with the yellow print on it. A light screen watch (a few pixels, short reads of one part of the picture; it goes by a dark panel, a coloured button on a card and the words, not by exact colours) finds GSPro 4's relief list and the scramble cards: the sheet comes up by itself and says what each button does on that screen, and the buttons work there without FN. Scramble: Reset Aim (tap) / Tee Left / Tee Right / Shot Cam pick card 1-4 (GSPro shows that ball), Aim Right takes it; Auto-Pick takes the box's card at zero.
 
 **v5.2.2** — Mulligan button on GSPro 4's water relief list: it highlighted Mulligan but did not press Enter (the highlighted 4th card was not read: its number circle shifted its line out of the list's column). The highlighted card now always counts, a card without its detail line still counts, text beside the list can't hide a title, the list is read again while GSPro moves the map, and Enter alone takes a Mulligan that is already highlighted.

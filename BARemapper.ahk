@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.3.0
+;@Ahk2Exe-SetVersion 5.3.1
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -19,8 +19,20 @@ CoordMode, Mouse, Screen
 DllCall("SetProcessDPIAware")
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.3.0
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.3.1
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
+;  - "When I use mulligan after a hazard this is not going away": the
+;    relief sheet stayed up over the tee.  After Mulligan, Rehit or
+;    Enter the watch reads the corner again to see whether the list
+;    is still up; that read was held back by the wait of a picture
+;    read before the list came (GSPro 4's player board stands in the
+;    same corner; the wait grows to two minutes during play).  The
+;    wait now belongs to its remembered picture only, and a list that
+;    is up without a read to check it by is read as soon as GSPro
+;    has taken the press.  The scramble watch had the same leftover
+;    wait (the next shot's cards could wait for their read).
 ;
 ;  CHANGES IN v5.3.0  (Bruce, Nov 27 2026)
 ;  - The cheat sheet is a real picture of the V2.5 box (top-down,
@@ -396,7 +408,7 @@ DllCall("SetProcessDPIAware")
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.3.0"
+AppVersion := "5.3.1"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
@@ -725,6 +737,8 @@ ScreenWatchFast := 0         ; quick looks left after a press (see ScreenWatchHu
 ScrambleAutoStamp := ""      ; Auto-Pick's cards with their Select words remembered {id, uses}
 ReliefWatchSeen := ""        ; the look a read found no list in {look, changed}
 ReliefWatchHold := 0         ; no read before this tick, changed picture or not
+ReliefWatchConfirm := 0      ; the list is up without a read to check it by: next read not before this tick
+ScrambleBoxPause := 0        ; a card was just taken or the cards were not there at a press: no read before this tick
 ReliefWatchFails := {n: 0, at: 0}   ; reads in a row that found nothing (WatchHold)
 ScrambleBoxSeen := ""        ; the same for the cards
 ScrambleBoxHold := 0
@@ -1293,7 +1307,7 @@ CheatModel(st := "") {
 CheatReliefState() {
     global ReliefLast, ReliefExpectSel, ReliefExpectTick
     rel := ReliefLast
-    if (!IsObject(rel) || !rel.found || (A_TickCount - rel.at) >= 4000)
+    if (!IsObject(rel) || !rel.found || rel.used || (A_TickCount - rel.at) >= 4000)
         return {on: false, sel: 0, key: "off"}
     ; v5.3.0: the sheet asks several times a second while the list is
     ; up - one copy of the cards' corner instead of a screen read per
@@ -2697,7 +2711,7 @@ SmartAction(actionId) {
     global ReliefLast, OcrBusy, PendingOcrAction, PendingOcrSince
     rel := ReliefLast
     age := IsObject(rel) ? A_TickCount - rel.at : 99999
-    fresh := (age <= 1500)
+    fresh := (age <= 1500 && IsObject(rel) && !rel.used)     ; a read a closing press used is never used twice
     ; A remembered panel may have been closed with the mouse: unless
     ; the read is brand new, a highlighted choice must still be there.
     if (fresh && rel.found && age > 400 && ReliefSelected(rel) = 0)
@@ -3226,6 +3240,8 @@ ScreenWatchStep() {
             ScrambleAutoMiss := 0
         } else if (TextStillThere(ScrambleAutoStamp.uses) = 0) {
             ScrambleAutoMiss += 1
+            if (ScrambleAutoMiss = 1)
+                ScreenWatchHurry()      ; the second look in 150 ms
             if (ScrambleAutoMiss >= 2 && ScrambleAutoGoneId != lc.id) {
                 ScrambleAutoGoneId := lc.id
                 ScramblePreviewRead := ""
@@ -3243,7 +3259,7 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
-    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails
+    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
@@ -3251,24 +3267,56 @@ ReliefWatchLook(win) {
     ; The list that was read: are its words still where they were?
     ; (Not a matter of colours - GSPro 4's player board has the panel's
     ; colours and stands in the same corner once the list has gone.)
+    ; This is also how the list is seen to close after Rehit, Mulligan
+    ; or Enter (v5.3.1): the read that was used is kept and its words
+    ; are watched, so the sheet goes as soon as GSPro takes the list
+    ; away - no waiting for a new read.
+    mustRead := false, still := -1
     if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
         still := TextStillThere(ReliefLast.opts)
-        if (still = -1)
-            still := ReliefLook(win).any ? 1 : 0
-        if (still) {
-            ReliefLast.at := A_TickCount
-            ReliefWatchMiss := 0
-        } else {
+        if (still = 0) {
+            ; Rehit and Mulligan close the list for certain: its words
+            ; going is the list going.  Enter may only move it (Lateral
+            ; Drop and Flag Line show the lie with the list still up),
+            ; so while GSPro is taking an Enter the watch waits before
+            ; it believes the words are gone - the sheet never blinks.
+            if (ReliefLast.used && (A_TickCount - ReliefLastActTick) < 900 && ReliefLastAct != "Rehit" && ReliefLastAct != "ReliefMulligan")
+                return
             ReliefWatchMiss += 1
             if (ReliefWatchMiss >= 2) {
                 ReliefWatchHits := 0
                 ReliefWatchSet(false)
+            } else {
+                ScreenWatchHurry()      ; the second look in 150 ms, not 400
             }
+            return
         }
-        return
+        if (still = 1) {
+            ReliefWatchMiss := 0
+            if (!ReliefLast.used) {
+                ReliefLast.at := A_TickCount
+                return
+            }
+            ; Enter was pressed and the list is still up (Lateral Drop
+            ; and Flag Line show the lie with the list up): it is read
+            ; again for the sheet, below
+        }
+        ; a used read whose words are still there, or words that cannot
+        ; be checked: a read decides
+        mustRead := true
+    } else if (ReliefWatchUp) {
+        ; a read at a press just found no list: gone
+        if (IsObject(ReliefLast) && !ReliefLast.found && (A_TickCount - ReliefLast.at) < 1500) {
+            ReliefWatchHits := 0
+            ReliefWatchSet(false)
+            return
+        }
+        mustRead := true
     }
     look := ReliefLook(win)
-    if (!look.any) {
+    ; (words that are still there outrank the look: then the read below
+    ; decides, whatever the corner's paint)
+    if (!look.any && !(mustRead && still = 1)) {
         ReliefWatchSeen := ""
         ReliefWatchHits := 0
         ReliefWatchMiss += 1
@@ -3279,26 +3327,39 @@ ReliefWatchLook(win) {
             ReliefWatchSet(false)
         return
     }
-    ReliefWatchMiss := 0
+    if (!mustRead)
+        ReliefWatchMiss := 0
     ReliefWatchHits += 1
-    ; Something dark that was read and was not the list is still there
-    ; (GSPro 4's player board in the top left corner; a dark sky).
-    ; While that picture stays as it is, it is left alone.  The moment
-    ; it changes - the list coming up over it - it is read again.
-    changed := false
-    if (IsObject(ReliefWatchSeen)) {
-        ReliefWatchSeen.changed := (LookChanged(look, ReliefWatchSeen.look, true) >= 3) ? ReliefWatchSeen.changed + 1 : 0
-        changed := (ReliefWatchSeen.changed >= 2)
+    byChange := false
+    if (mustRead) {
+        ; The watch has the list up but nothing to check it by.  A read
+        ; decides, as soon as GSPro has taken the press - NEVER held
+        ; back by the wait of a picture that was read before the list
+        ; came up.  (v5.3.0 did hold it back: after a Mulligan on a
+        ; hazard the sheet stayed up over the tee for up to two
+        ; minutes, because GSPro 4's player board is dark paint in this
+        ; corner too - Bruce, 2026-11-28.)
+        if (OcrBusy || (A_TickCount - ReliefLastActTick) < 900 || A_TickCount < ReliefWatchConfirm)
+            return
+        ReliefWatchConfirm := A_TickCount + 1500
+    } else {
+        ; Something dark that was read and was not the list is still
+        ; there (GSPro 4's player board in the top left corner; a dark
+        ; sky).  While that picture stays as it is, it is left alone.
+        ; The moment it changes - the list coming up over it - it is
+        ; read again.  The wait belongs to that remembered picture
+        ; only.
+        changed := false
+        if (IsObject(ReliefWatchSeen)) {
+            ReliefWatchSeen.changed := (LookChanged(look, ReliefWatchSeen.look, true) >= 3) ? ReliefWatchSeen.changed + 1 : 0
+            changed := (ReliefWatchSeen.changed >= 2)
+        }
+        if (ReliefWatchHits < 2 || OcrBusy || A_TickCount < ReliefWatchHold)
+            return
+        if (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry && !changed)
+            return
+        byChange := (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry)   ; read because the picture changed, not because its wait is over
     }
-    ; New panel, or the read was used up by Enter (Lateral Drop and
-    ; Flag Line show the lie with the list still up): read it once.
-    if (ReliefWatchHits < 2 || OcrBusy || A_TickCount < ReliefWatchHold)
-        return
-    if (A_TickCount < ReliefWatchRetry && !changed)
-        return
-    if (ReliefWatchUp && (A_TickCount - ReliefLastActTick) < 900)
-        return   ; GSPro is still taking the last press
-    byChange := (A_TickCount < ReliefWatchRetry)    ; read because the picture changed, not because its wait is over
     OcrLockTake()
     rel := ""
     try {
@@ -3310,6 +3371,7 @@ ReliefWatchLook(win) {
     if (IsObject(rel) && rel.found) {
         ReliefWatchSet(true)
         ReliefWatchWait := 0
+        ReliefWatchRetry := 0
         ReliefWatchHold := 0
         ReliefWatchSeen := ""
         ReliefWatchFails := {n: 0, at: 0}
@@ -3380,14 +3442,42 @@ ReliefNoFnPress(btnId) {
         return false
     if (SecType[btnId] != "ocr" || !ReliefNoFnAction(SecValue[btnId]))
         return false
-    ; a fresh look at press time: the list's words still there (or,
-    ; with nothing read to compare, a panel still in the corner)
-    global ReliefLast
+    ; a fresh look at press time: the list's words still there
+    global ReliefLast, OcrBusy
     win := ReliefWatchWin()
     still := (win.found && IsObject(ReliefLast) && ReliefLast.found) ? TextStillThere(ReliefLast.opts) : -1
-    if (!win.found || still = 0 || (still = -1 && !ReliefLook(win).any)) {
+    if (!win.found || still = 0) {
         ReliefWatchSet(false)
         return false
+    }
+    if (still = -1) {
+        ; No read to check the list by (Enter, Rehit or Mulligan used
+        ; it up, or its words cannot be checked): the list is read now.
+        ; No list - the watch stands down and the button does its own
+        ; job.  (v5.3.0 went by "dark paint is still in the corner",
+        ; and GSPro 4's player board is: after a Mulligan the aim
+        ; buttons stayed on their relief jobs over the tee.)
+        OcrStaleCheck()
+        if (OcrBusy) {
+            if (!ReliefLook(win).any) {
+                ReliefWatchSet(false)
+                return false
+            }
+        } else {
+            OcrLockTake()
+            rel := ""
+            try {
+                rel := ReliefProbe()
+            } catch appErr {
+                LogAppError("ReliefNoFnPress", appErr)
+            }
+            OcrBusy := false
+            if (!IsObject(rel) || !rel.found) {
+                OcrTrace("key " . btnId . ": no relief list on screen any more - the button does its own job")
+                ReliefWatchSet(false)
+                return false
+            }
+        }
     }
     OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . SecValue[btnId])
     FireSecondary(btnId)
@@ -3572,7 +3662,7 @@ ScrambleBoxPress(btnId) {
 ; gone, the press is the button's own key.  Auto-Pick on: its own
 ; read every 2 s is the proof.  A read already running: trust it.
 ScrambleBoxConfirm(c) {
-    global ScrambleBoxCards, ScrambleBoxRetry, ScrambleBoxOkTick, ScrambleBoxOkId, OcrBusy
+    global ScrambleBoxCards, ScrambleBoxRetry, ScrambleBoxPause, ScrambleBoxOkTick, ScrambleBoxOkId, OcrBusy
     if (c.auto)
         return true
     if (ScrambleBoxOkId = c.id && A_TickCount - ScrambleBoxOkTick < 3000)
@@ -3611,7 +3701,7 @@ ScrambleBoxConfirm(c) {
     }
     OcrTrace("scramble watch: no cards at the press - the button keeps its own job")
     ScrambleBoxCards := ""
-    ScrambleBoxRetry := A_TickCount + 3000
+    ScrambleBoxPause := A_TickCount + 3000
     CheatHide()
     return false
 }
@@ -3636,7 +3726,7 @@ ScrambleBoxVote(k, n) {
 ; AIM right: the card's number goes to GSPro, as Auto-Pick sends it.
 ScrambleBoxTake(k, c) {
     global ScrambleCoolDown, ScrambleArmedTick, ScrambleTries, ScrambleLastRead, ScrambleBoxCards
-    global ScrambleBoxPick, ScrambleBoxRetry
+    global ScrambleBoxPick, ScrambleBoxRetry, ScrambleBoxPause
     ScrambleHidePreview()
     ; A held keypress into the game window, like every box key GSPro
     ; must not miss between frames (SendSecondaryKey).
@@ -3652,7 +3742,7 @@ ScrambleBoxTake(k, c) {
             ScrambleLogDecision(lr.n, lr.cards, lr.minShot, k, "OK - PICKED " . k . " on the box (AIM right)")
     } else {
         ScrambleBoxCards := ""
-        ScrambleBoxRetry := A_TickCount + 3000   ; the cards are going away
+        ScrambleBoxPause := A_TickCount + 3000   ; the cards are going away
     }
     ScrambleBoxPick := 0
     global FnIsDown
@@ -3665,7 +3755,7 @@ ScrambleBoxTake(k, c) {
 ; Auto-Pick off: the cheap look for the cards, one read when they
 ; show up, gone after two looks without them.
 ScrambleBoxWatchStep(win) {
-    global ScrambleAutoPick, ScrambleBoxCards, ScrambleBoxHits, ScrambleBoxMiss, ScrambleBoxRetry
+    global ScrambleAutoPick, ScrambleBoxCards, ScrambleBoxHits, ScrambleBoxMiss, ScrambleBoxRetry, ScrambleBoxPause
     global ReliefNoFn, ReliefWatchUp, OcrBusy, GSProWinNeedle, GSProWinExclude, FnIsDown
     global ScrambleBoxWait, ScrambleBoxTick
     if (ScrambleAutoPick || ReliefWatchUp || !ReliefNoFn) {
@@ -3673,9 +3763,11 @@ ScrambleBoxWatchStep(win) {
         ScrambleBoxHits := 0
         return
     }
-    ; every other tick (0.8 s) is plenty for a screen that stays up
+    ; Looking for cards: every other tick (0.8 s) is plenty.  Cards
+    ; that are up: their words are checked at every tick (one small
+    ; copy), so the sheet goes sooner when they are taken (v5.3.1).
     ScrambleBoxTick := !ScrambleBoxTick
-    if (ScrambleBoxTick)
+    if (ScrambleBoxTick && !IsObject(ScrambleBoxCards))
         return
     if (CheatCovers(win.x + Round(win.w * 0.15), win.y + Round(win.h * 0.50), Round(win.w * 0.70), Round(win.h * 0.38)))
         return
@@ -3700,6 +3792,8 @@ ScrambleBoxWatchStep(win) {
                 OcrTrace("scramble watch: cards gone")
                 if (!FnIsDown)
                     CheatHide()
+            } else {
+                ScreenWatchHurry()      ; the second look in 150 ms
             }
             return
         }
@@ -3729,7 +3823,7 @@ ScrambleBoxWatchStep(win) {
         }
         return
     }
-    if (IsObject(ScrambleBoxCards) || !IsObject(look))
+    if (IsObject(ScrambleBoxCards) || !IsObject(look) || A_TickCount < ScrambleBoxPause)
         return
     ; No cards known.  Does the strip stand still (as at the last
     ; look), and has it changed since a read that found no cards in it?
@@ -3759,11 +3853,15 @@ ScrambleBoxWatchStep(win) {
         if (!stands || A_TickCount < ScrambleBoxWeakNext)
             return
     }
-    ; (a sign showing up on a picture that only had a small read is
-    ; read in full at once)
-    if (OcrBusy || (A_TickCount < ScrambleBoxRetry && !changed && !(look.strong && IsObject(ScrambleBoxSeen) && !ScrambleBoxSeen.strong)))
+    ; The wait after a read that found no cards belongs to that
+    ; remembered picture only (v5.3.0 kept it after cards had been
+    ; found and taken, so the next cards could wait up to two minutes
+    ; for their read).  A sign showing up on a picture that only had a
+    ; small read is read in full at once.
+    waiting := IsObject(ScrambleBoxSeen) && A_TickCount < ScrambleBoxRetry
+    if (OcrBusy || (waiting && !changed && !(look.strong && !ScrambleBoxSeen.strong)))
         return
-    byChange := (A_TickCount < ScrambleBoxRetry)    ; read because the picture changed, not because its wait is over
+    byChange := waiting     ; read because the picture changed, not because its wait is over
     OcrLockTake()
     uses := "", readLines := "", readHow := ""
     try {
@@ -3778,6 +3876,7 @@ ScrambleBoxWatchStep(win) {
     if (IsObject(uses) && uses.Length() >= 2) {
         ScrambleBoxCards := {uses: uses, n: Min(uses.Length(), 4), hwnd: win.hwnd, auto: false, id: "b" . A_TickCount, lines: readLines, how: readHow, at: A_TickCount, again: false, weak: !look.strong, look: look}
         ScrambleBoxWait := 0
+        ScrambleBoxRetry := 0
         ScrambleBoxHold := 0
         ScrambleBoxSeen := ""
         ScrambleBoxFails := {n: 0, at: 0}
@@ -5023,7 +5122,13 @@ ReliefRun(actionId, rel) {
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
     if (closes) {
-        ReliefLast := ""
+        ; The read is used up: the next press reads the screen anew.
+        ; It is kept all the same (v5.3.1), so the screen watch can see
+        ; its words go when GSPro closes the list - that is what takes
+        ; the sheet away, within half a second of the list.
+        rel.used := true
+        if (IsObject(ReliefLast))
+            ReliefLast.used := true
         ReliefExpectSel := 0
     } else {
         if (actionId = "NextOption") {
@@ -7767,7 +7872,8 @@ MulliganSend(keys) {
     }
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
-    ReliefLast := ""
+    if (IsObject(ReliefLast))
+        ReliefLast.used := true     ; kept for the screen watch: its words going is the list closing (see ReliefRun)
     ReliefExpectSel := 0
 }
 
