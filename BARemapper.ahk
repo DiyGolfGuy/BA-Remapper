@@ -1307,7 +1307,7 @@ CheatModel(st := "") {
 CheatReliefState() {
     global ReliefLast, ReliefExpectSel, ReliefExpectTick
     rel := ReliefLast
-    if (!IsObject(rel) || !rel.found || (A_TickCount - rel.at) >= 4000)
+    if (!IsObject(rel) || !rel.found || rel.used || (A_TickCount - rel.at) >= 4000)
         return {on: false, sel: 0, key: "off"}
     ; v5.3.0: the sheet asks several times a second while the list is
     ; up - one copy of the cards' corner instead of a screen read per
@@ -2711,7 +2711,7 @@ SmartAction(actionId) {
     global ReliefLast, OcrBusy, PendingOcrAction, PendingOcrSince
     rel := ReliefLast
     age := IsObject(rel) ? A_TickCount - rel.at : 99999
-    fresh := (age <= 1500)
+    fresh := (age <= 1500 && IsObject(rel) && !rel.used)     ; a read a closing press used is never used twice
     ; A remembered panel may have been closed with the mouse: unless
     ; the read is brand new, a highlighted choice must still be there.
     if (fresh && rel.found && age > 400 && ReliefSelected(rel) = 0)
@@ -3240,6 +3240,8 @@ ScreenWatchStep() {
             ScrambleAutoMiss := 0
         } else if (TextStillThere(ScrambleAutoStamp.uses) = 0) {
             ScrambleAutoMiss += 1
+            if (ScrambleAutoMiss = 1)
+                ScreenWatchHurry()      ; the second look in 150 ms
             if (ScrambleAutoMiss >= 2 && ScrambleAutoGoneId != lc.id) {
                 ScrambleAutoGoneId := lc.id
                 ScramblePreviewRead := ""
@@ -3265,25 +3267,49 @@ ReliefWatchLook(win) {
     ; The list that was read: are its words still where they were?
     ; (Not a matter of colours - GSPro 4's player board has the panel's
     ; colours and stands in the same corner once the list has gone.)
+    ; This is also how the list is seen to close after Rehit, Mulligan
+    ; or Enter (v5.3.1): the read that was used is kept and its words
+    ; are watched, so the sheet goes as soon as GSPro takes the list
+    ; away - no waiting for a new read.
+    mustRead := false, still := -1
     if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
         still := TextStillThere(ReliefLast.opts)
-        if (still = 1) {
-            ReliefLast.at := A_TickCount
-            ReliefWatchMiss := 0
-            return
-        }
         if (still = 0) {
             ReliefWatchMiss += 1
             if (ReliefWatchMiss >= 2) {
                 ReliefWatchHits := 0
                 ReliefWatchSet(false)
+            } else {
+                ScreenWatchHurry()      ; the second look in 150 ms, not 400
             }
             return
         }
-        ; words that cannot be checked: a read decides, below
+        if (still = 1) {
+            ReliefWatchMiss := 0
+            if (!ReliefLast.used) {
+                ReliefLast.at := A_TickCount
+                return
+            }
+            ; Enter was pressed and the list is still up (Lateral Drop
+            ; and Flag Line show the lie with the list up): it is read
+            ; again for the sheet, below
+        }
+        ; a used read whose words are still there, or words that cannot
+        ; be checked: a read decides
+        mustRead := true
+    } else if (ReliefWatchUp) {
+        ; a read at a press just found no list: gone
+        if (IsObject(ReliefLast) && !ReliefLast.found && (A_TickCount - ReliefLast.at) < 1500) {
+            ReliefWatchHits := 0
+            ReliefWatchSet(false)
+            return
+        }
+        mustRead := true
     }
     look := ReliefLook(win)
-    if (!look.any) {
+    ; (words that are still there outrank the look: then the read below
+    ; decides, whatever the corner's paint)
+    if (!look.any && !(mustRead && still = 1)) {
         ReliefWatchSeen := ""
         ReliefWatchHits := 0
         ReliefWatchMiss += 1
@@ -3294,19 +3320,18 @@ ReliefWatchLook(win) {
             ReliefWatchSet(false)
         return
     }
-    ReliefWatchMiss := 0
+    if (!mustRead)
+        ReliefWatchMiss := 0
     ReliefWatchHits += 1
     byChange := false
-    if (ReliefWatchUp) {
-        ; The watch has the list up but no read to check it by: Enter,
-        ; Rehit or Mulligan used the read up (Lateral Drop and Flag Line
-        ; show the lie with the list still up; Rehit and Mulligan close
-        ; it), or its words cannot be checked.  A read decides, as soon
-        ; as GSPro has taken the press - NEVER held back by the wait of
-        ; a picture that was read before the list came up.  (v5.3.0 did
-        ; hold it back: after a Mulligan on a hazard the sheet stayed up
-        ; over the tee for up to two minutes, because GSPro 4's player
-        ; board is dark paint in this corner too - Bruce, 2026-11-28.)
+    if (mustRead) {
+        ; The watch has the list up but nothing to check it by.  A read
+        ; decides, as soon as GSPro has taken the press - NEVER held
+        ; back by the wait of a picture that was read before the list
+        ; came up.  (v5.3.0 did hold it back: after a Mulligan on a
+        ; hazard the sheet stayed up over the tee for up to two
+        ; minutes, because GSPro 4's player board is dark paint in this
+        ; corner too - Bruce, 2026-11-28.)
         if (OcrBusy || (A_TickCount - ReliefLastActTick) < 900 || A_TickCount < ReliefWatchConfirm)
             return
         ReliefWatchConfirm := A_TickCount + 1500
@@ -3731,9 +3756,11 @@ ScrambleBoxWatchStep(win) {
         ScrambleBoxHits := 0
         return
     }
-    ; every other tick (0.8 s) is plenty for a screen that stays up
+    ; Looking for cards: every other tick (0.8 s) is plenty.  Cards
+    ; that are up: their words are checked at every tick (one small
+    ; copy), so the sheet goes sooner when they are taken (v5.3.1).
     ScrambleBoxTick := !ScrambleBoxTick
-    if (ScrambleBoxTick)
+    if (ScrambleBoxTick && !IsObject(ScrambleBoxCards))
         return
     if (CheatCovers(win.x + Round(win.w * 0.15), win.y + Round(win.h * 0.50), Round(win.w * 0.70), Round(win.h * 0.38)))
         return
@@ -3758,6 +3785,8 @@ ScrambleBoxWatchStep(win) {
                 OcrTrace("scramble watch: cards gone")
                 if (!FnIsDown)
                     CheatHide()
+            } else {
+                ScreenWatchHurry()      ; the second look in 150 ms
             }
             return
         }
@@ -5086,7 +5115,13 @@ ReliefRun(actionId, rel) {
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
     if (closes) {
-        ReliefLast := ""
+        ; The read is used up: the next press reads the screen anew.
+        ; It is kept all the same (v5.3.1), so the screen watch can see
+        ; its words go when GSPro closes the list - that is what takes
+        ; the sheet away, within half a second of the list.
+        rel.used := true
+        if (IsObject(ReliefLast))
+            ReliefLast.used := true
         ReliefExpectSel := 0
     } else {
         if (actionId = "NextOption") {
@@ -7830,7 +7865,8 @@ MulliganSend(keys) {
     }
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
-    ReliefLast := ""
+    if (IsObject(ReliefLast))
+        ReliefLast.used := true     ; kept for the screen watch: its words going is the list closing (see ReliefRun)
     ReliefExpectSel := 0
 }
 
