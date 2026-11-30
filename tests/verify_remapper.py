@@ -2846,6 +2846,28 @@ ReliefShotSmoke:
                 ScrambleNote(ok ? "PASS" : "FAIL", "watch cost: " . Round(perLook, 2) . " ms wall / " . Round(cpuLook, 2) . " ms CPU per look (window check + relief look + scramble look); CPU use about " . Round(cpuLook / 4, 2) . "% of one core at most [" . parts . "]")
                 if (!ok)
                     fails += 1
+                ; v5.3.2: the highlighted choice, read at every press on the
+                ; list.  With the sheet up (a window left out of screen
+                ; copies) each read of the screen waits about a frame: 20
+                ; points one by one (before), or one copy for all of them.
+                if (IsObject(ReliefLast) && ReliefLast.found && CheatVisible) {
+                    tp0 := 0, tp1 := 0, tpf := 0
+                    DllCall("QueryPerformanceFrequency", "Int64*", tpf)
+                    DllCall("QueryPerformanceCounter", "Int64*", tp0)
+                    Loop, 3
+                        selOld := ReliefSelectedBy(ReliefLast, Func("ReliefScreenPixel"))
+                    DllCall("QueryPerformanceCounter", "Int64*", tp1)
+                    oldMs := (tp1 - tp0) * 1000 / tpf / 3
+                    DllCall("QueryPerformanceCounter", "Int64*", tp0)
+                    Loop, 3
+                        selNew := ReliefSelected(ReliefLast)
+                    DllCall("QueryPerformanceCounter", "Int64*", tp1)
+                    newMs := (tp1 - tp0) * 1000 / tpf / 3
+                    ok := (selOld = selNew) && selNew >= 1 && newMs < 80
+                    ScrambleNote(ok ? "PASS" : "FAIL", "watch cost, the highlighted choice with the sheet up: " . Round(newMs, 1) . " ms from one screen copy (point by point, as up to v5.3.1: " . Round(oldMs, 1) . " ms); both say choice " . selNew . " (" . selOld . ")")
+                    if (!ok)
+                        fails += 1
+                }
                 ReliefLastAct := ""
                 HandleBoxKeyDown("Right")   ; no FN: Drop Ball = Enter on Flag Line
                 HandleBoxKeyUp("Right")

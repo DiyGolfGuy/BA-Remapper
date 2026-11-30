@@ -1310,13 +1310,10 @@ CheatReliefState() {
     rel := ReliefLast
     if (!IsObject(rel) || !rel.found || rel.used || rel.gone || (A_TickCount - rel.at) >= 4000)
         return {on: false, sel: 0, key: "off"}
-    ; v5.3.0: the sheet asks several times a second while the list is
-    ; up - one copy of the cards' corner instead of a screen read per
-    ; sample point keeps that light
-    blk := ReliefCardsBlock(rel)
-    sel := IsObject(blk) ? ReliefSelected(rel, Func("ScreenBlockPixel").Bind(blk)) : ReliefSelected(rel)
-    if (IsObject(blk))
-        ScreenRowsFree(blk)
+    ; (the sheet asks several times a second while the list is up:
+    ; ReliefSelected takes one copy of the cards' corner, not a screen
+    ; read per sample point)
+    sel := ReliefSelected(rel)
     if (ReliefExpectSel && (A_TickCount - ReliefExpectTick) < 700)
         sel := ReliefExpectSel
     names := ""
@@ -4904,8 +4901,26 @@ ReliefMedian(vals) {
 ReliefSelected(rel, pixFn := "") {
     if (!IsObject(rel) || !rel.found)
         return 0
-    if (!IsObject(pixFn))
-        pixFn := Func("ReliefScreenPixel")
+    if (IsObject(pixFn))
+        return ReliefSelectedBy(rel, pixFn)
+    ; v5.3.2: one copy of the screen for all the sample points.  Until
+    ; now every press on the list read its 20 points off the screen one
+    ; by one - and while the sheet is up (a window left out of screen
+    ; copies) Windows takes about a screen frame for each such read:
+    ; a third of a second before the keys went out, and more on a busy
+    ; graphics card.
+    blk := ReliefCardsBlock(rel)
+    if (IsObject(blk) && blk.ok) {
+        sel := ReliefSelectedBy(rel, Func("ScreenBlockPixel").Bind(blk))
+        ScreenRowsFree(blk)
+        return sel
+    }
+    if (IsObject(blk))
+        ScreenRowsFree(blk)
+    return ReliefSelectedBy(rel, Func("ReliefScreenPixel"))
+}
+
+ReliefSelectedBy(rel, pixFn) {
     best := 0
     bestV := -999
     secondV := -999
@@ -7906,10 +7921,7 @@ MulliganFromWatch() {
     if (!MulliganWatchHas())
         return false
     rel := ReliefLast
-    blk := ReliefCardsBlock(rel)
-    sel := IsObject(blk) ? ReliefSelected(rel, Func("ScreenBlockPixel").Bind(blk)) : ReliefSelected(rel)
-    if (IsObject(blk))
-        ScreenRowsFree(blk)
+    sel := ReliefSelected(rel)
     keys := MulliganFollowKeys(rel, sel)
     if (!keys.MaxIndex())
         return false
