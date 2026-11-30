@@ -2143,7 +2143,7 @@ ReliefShotSmoke:
             sl := ShotLook("scout", fwin, src)
             if (sr.found)
                 scNo += 1
-            scNoLog .= f . " " . (sr.found ? "FOUND [" . sr.hits . "]" : "no") . " (dark flat " . Round(sl.flat * 100) . "%); "
+            scNoLog .= f . " " . (sr.found ? "FOUND [" . sr.hits . "]" : "no") . " (dark flat " . Round(sl.flat * 100) . "% in the middle, " . Round(sl.out * 100) . "% beside it, sign " . sl.sign . "); "
             DllCall("DeleteObject", "Ptr", src)
         }
         ScrambleNote(scNo ? "FAIL" : "PASS", "SCOUT bar, Bruce's real screenshots without it: " . scNoLog)
@@ -2166,7 +2166,7 @@ ReliefShotSmoke:
             scText := ""
             for li, ln in sr.lines
                 scText .= ln.text . " / "
-            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
+            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% (beside " . Round(sl.out * 100) . "%) / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
             DllCall("DeleteObject", "Ptr", sbm), DllCall("DeleteObject", "Ptr", sbn)
         }
         ScrambleNote(scBad ? "FAIL" : "PASS", "SCOUT bar drawn from Bruce's bay photos (a drawing, not GSPro): " . scLog)

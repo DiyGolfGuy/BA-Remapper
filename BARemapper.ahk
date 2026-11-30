@@ -3575,18 +3575,25 @@ ScoutRegion(win) {
 }
 
 ; One look at the bar's place: two rows (0.885 and 0.935 heights
-; down), the middle half height of the picture wide, 8 parts of 8
-; samples each.  sign: dark flat paint on 40% of the samples asked
-; (grass has grain).  bins / lum: for LookChanged.  srcDC (tests): a
-; DC holding a screenshot.
+; down) across 1.1 heights in the middle of the picture.  The middle
+; half height lies inside the bar (8 parts of 8 samples on each row:
+; bins / lum, for LookChanged); the outer 0.15 heights on either side
+; lie beyond its ends.  sign: dark flat paint on 45% or more of the
+; samples asked inside AND 25 points more than beyond the ends - a dark
+; band that ends, not a dark fairway (Bruce's real round screenshots
+; give 23 to 66% dark flat paint in the middle, the same as beside it).
+; A bar on a dark flat fairway is not seen by this look; the read
+; after a Shot Cam press does not need it.  srcDC (tests): a DC holding
+; a screenshot.
 ScoutLook(win, srcDC := 0) {
-    res := {sign: false, flat: 0, bins: [], lum: []}
-    w := Min(Round(win.h * 0.50), win.w)
-    if (w < 64 || win.h < 100)
+    res := {sign: false, flat: 0, out: 0, bins: [], lum: []}
+    w := Round(win.h * 1.10)
+    if (w > win.w || win.h < 100)
         return res
+    wi := Round(win.h * 0.50), xi0 := (w - wi) // 2, wo := Round(win.h * 0.15)
     ys := [win.y + Round(win.h * 0.885), win.y + Round(win.h * 0.935)]
     o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
-    flat := 0, n := 0
+    flat := 0, n := 0, oflat := 0, osn := 0
     if (o.ok) {
         Loop, 2 {
             ri := A_Index
@@ -3595,14 +3602,14 @@ ScoutLook(win, srcDC := 0) {
             Loop, 8 {
                 gi := A_Index, ls := 0, fl := 0
                 Loop, 8 {
-                    xi := Floor(((gi - 1) * 8 + A_Index - 0.5) * w / 64)
+                    xi := xi0 + Floor(((gi - 1) * 8 + A_Index - 0.5) * wi / 64)
                     at := row + xi * 4
                     c := NumGet(o.bits + 0, at, "UInt")
                     b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
                     lum := r * 77 + g * 150 + b * 29
                     ls += lum
                     if ((A_Index & 1) && lum <= 25600) {
-                        c2 := NumGet(o.bits + 0, at + vert + ((xi + 2 < w) ? 8 : -8), "UInt")
+                        c2 := NumGet(o.bits + 0, at + vert + 8, "UInt")
                         if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
                             fl += 1
                     }
@@ -3610,13 +3617,28 @@ ScoutLook(win, srcDC := 0) {
                 res.bins.Push(fl), res.lum.Push(ls >> 8)
                 flat += fl
             }
+            ; beyond the bar's ends: 8 samples on either side
+            Loop, 16 {
+                xi := (A_Index <= 8) ? Floor((A_Index - 0.5) * wo / 8) : w - wo + Floor((A_Index - 8.5) * wo / 8)
+                xi := Min(xi, w - 4)
+                at := row + xi * 4
+                c := NumGet(o.bits + 0, at, "UInt")
+                b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                osn += 1
+                if (r * 77 + g * 150 + b * 29 <= 25600) {
+                    c2 := NumGet(o.bits + 0, at + vert + 8, "UInt")
+                    if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
+                        oflat += 1
+                }
+            }
         }
         n := 2 * 64
     }
     ScreenRowsFree(o)
-    if (n) {
+    if (n && osn) {
         res.flat := flat * 2 / n
-        res.sign := (res.flat >= 0.40)
+        res.out := oflat / osn
+        res.sign := (res.flat >= 0.45 && res.flat - res.out >= 0.25)
     }
     return res
 }
@@ -3709,7 +3731,8 @@ ScoutSet(up, why := "") {
 }
 
 ; Shot Cam's key (J) was just sent: GSPro may be opening SCOUT.  The
-; bar's place is read in a moment, and once more if it is not there.
+; bar's place is read in a moment, and again while it is not there yet
+; (GSPro may fly the view to the target first).
 ; (With the bar up, J is AIM HERE and closes it: quick looks see it go.)
 ScoutAskNow() {
     global ReliefNoFn, ScoutUp, ScoutAsk, ScoutHold
@@ -3718,7 +3741,7 @@ ScoutAskNow() {
     ScreenWatchHurry()
     if (ScoutUp)
         return
-    ScoutAsk := A_TickCount + 1600
+    ScoutAsk := A_TickCount + 2700     ; up to four reads, 0.6 s apart, until the bar is read
     ScoutHold := A_TickCount + 300
 }
 
