@@ -594,7 +594,7 @@ UiSmoke:
         SendSecondaryKey("{F2}")
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
-        FileAppend, % "NOTE: four Ctrl+M presses with no time between their keys (as Bruce's box sends them): GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        FileAppend, % "NOTE: four Ctrl+M presses with no time between their keys (as Bruce's box sends them): GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl; Ctrl down [" . tp.lead . "] ms before M); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
         Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four instant Ctrl+M presses (all four key events at once, as the box sends them) reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
         Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
         ; (2) Four 60 ms taps while this program is busy in pieces of
@@ -616,7 +616,7 @@ UiSmoke:
         SendSecondaryKey("{F2}")
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
-        FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl; Ctrl down [" . tp.lead . "] ms before M); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
         Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four 60 ms Ctrl+M taps while the program is busy reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
         Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
         ; (3) A box that sends its Ctrl+M over and over while the button
@@ -629,7 +629,7 @@ UiSmoke:
         SendSecondaryKey("{F2}")
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
-        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro, sent when the burst is over: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
@@ -971,11 +971,11 @@ RecenterTestPix(y0, y1, x, y) {
 
 ; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
 ; and the F2 after it: {n, min, list (ms each M was held), bare (M
-; presses without Ctrl down)}.
+; presses without Ctrl down), lead (ms Ctrl was down before each M)}.
 TapParse(file) {
     FileRead, tapEvents, %file%
-    res := {n: 0, min: 9999, list: "", bare: 0}
-    tapOn := false, mDown := 0, ctrl := false
+    res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
+    tapOn := false, mDown := 0, ctrl := false, ctrlAt := 0
     Loop, Parse, tapEvents, `n, `r
     {
         ev := StrSplit(A_LoopField, ",")
@@ -983,16 +983,20 @@ TapParse(file) {
             continue
         dn := (ev[2] = 256 || ev[2] = 260), up := (ev[2] = 257 || ev[2] = 261)
         if (ev[3] = 117 && dn) {
-            res := {n: 0, min: 9999, list: "", bare: 0}
+            res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
             tapOn := true, mDown := 0
         } else if (ev[3] = 113) {
             tapOn := false
         } else if (ev[3] = 17) {
+            if (dn && !ctrl)
+                ctrlAt := ev[1]
             ctrl := dn ? true : (up ? false : ctrl)
         } else if (tapOn && ev[3] = 77 && dn && !mDown) {
             mDown := ev[1]
             if (!ctrl)
                 res.bare += 1
+            else
+                res.lead .= (ev[1] - ctrlAt) . " "
         } else if (tapOn && ev[3] = 77 && up && mDown) {
             res.n += 1, res.list .= (ev[1] - mDown) . " ", res.min := Min(res.min, ev[1] - mDown), mDown := 0
         }

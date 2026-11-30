@@ -8481,11 +8481,19 @@ MulliganKey() {
     ; is still held after a quarter second gets its press then, under
     ; the box's own Ctrl (that Ctrl has been down all that time).
     t0 := A_TickCount
-    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P")) && A_TickCount - t0 < 250)
+    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P") || GetKeyState("Ctrl")) && A_TickCount - t0 < 250)
         Sleep, 5
     held := A_TickCount - t0
-    mHeld := GetKeyState("m", "P"), cHeld := GetKeyState("Ctrl", "P")
-    how := ((mHeld || cHeld) ? "still held after 250 ms" : "let go after " . held . " ms") . (dropped ? "; " . dropped . " more Ctrl+M since the last press were dropped" : "")
+    ; Keys that were let go in the same instant may come again and
+    ; again while the button is held (each with a Ctrl of its own that
+    ; would cut this press's Ctrl short): the press goes out when 60 ms
+    ; have passed without another one - 1.5 s at most.
+    if (held < 15) {
+        while (A_TickCount - seen < 60 && A_TickCount - t0 < 1500)
+            Sleep, 5
+    }
+    mHeld := GetKeyState("m", "P"), cHeld := (GetKeyState("Ctrl", "P") || GetKeyState("Ctrl"))
+    how := ((mHeld || cHeld) ? "still held after 250 ms" : "let go after " . held . " ms") . (dropped ? "; " . dropped . " more Ctrl+M with it were dropped" : "")
     dropped := 0
     if (mHeld) {
         MulliganWaitUp := A_TickCount
@@ -9032,11 +9040,14 @@ Return
 ;  GSPro a whole Ctrl+M through SendSecondaryKey - Ctrl down, M held
 ;  60 ms, Ctrl up - the press every FN key has used since v5.0.  It
 ;  goes out when the box has let go of its keys, so that the whole
-;  press is this program's: at once for a box that lets go in the
-;  same instant, at the end of a tap otherwise, and after a quarter
+;  press is this program's: at the end of a tap, after a quarter
 ;  second for a button that is held ("when I hold Mulligan, it seems
-;  to work" - Bruce, on v5.3.1).  One press for one press: a held
-;  key's repeats and a burst of Ctrl+M within 0.3 s are dropped.
+;  to work" - Bruce, on v5.3.1), and 60 ms after the last one for a
+;  box that lets go in the same instant (it may send the key again
+;  and again while held).  AutoHotkey puts Ctrl down one press time
+;  (60 ms) before the M: Ctrl first, then M, as a hand does it.  One
+;  press for one press: a held key's repeats and a burst of Ctrl+M
+;  within 0.3 s are dropped.
 ;    NO #If on this hotkey (v5.3.0 had two): a hotkey under #If makes
 ;  Windows wait for the program's answer at every Ctrl+M, and the
 ;  program cannot answer while it copies the screen.  Whether that
