@@ -39,23 +39,24 @@ DllCall("SetProcessDPIAware")
 ;    is closing.  Belt and braces: while the list is up a check read
 ;    every 8 s, and two in a row without the list take the sheet away.
 ;  - The box's Mulligan button: "Nothing happens" on the hazard
-;    list; later "when the code is running I have to hold or hit the
-;    mulligan a lot of times even when not in a hazard", while Ctrl+M
-;    on a keyboard worked.  His trace holds two Mulligan presses for
-;    the whole test.  Cause NOT proven on the bay.  What v5.3.0 had
-;    changed on that key: two Ctrl+M hotkeys under #If conditions,
-;    which AutoHotkey asks the program about from inside the keyboard
-;    hook at every Ctrl+M - a program busy with the screen answers
-;    late and the key waits.  Now ONE hotkey, ~^m, with no condition:
-;    the key passes at once, and what to do is decided afterwards
-;    (MulliganKey).  Also: with the sheet up every screen read waits
-;    about a frame and each press read 20 points one by one (0.3 to
-;    1.0 s from press to keys in his trace) - the highlighted choice
-;    now comes from ONE screen copy; with the list up in the screen
-;    watch the button goes by the watch's read (no second read); the
-;    trace writes down the press, every key, and a slow screen look.
-;    Still to rule out on the bay: that box's button itself (the
-;    same taps with Remapper closed).
+;    list; "when the code is running I have to hold or hit the
+;    mulligan a lot of times even when not in a hazard"; Ctrl+M on a
+;    keyboard worked at once; with the Remapper closed GSPro took the
+;    button more often, not always.  His box sends Ctrl and M in the
+;    same instant.  His ruling: the Remapper takes that key and gives
+;    GSPro "a normal press that a normal person would", without
+;    making it slow.  Now: $^m with no condition (v5.3.0 had two #If
+;    conditions on Ctrl+M, which Windows waits for) - the box's own M
+;    is kept back and GSPro gets a whole Ctrl+M, M held 60 ms under
+;    Ctrl, the press every FN key uses.  One press for one press.
+;    Mapping OFF or no GSPro: the same press goes on to whatever is
+;    in front.  On the relief list the button goes by the screen
+;    watch's read (no second read), and the highlighted choice comes
+;    from ONE screen copy (it was 20 single reads, 0.3 to 1.0 s from
+;    press to keys in his trace).  The trace writes down how long
+;    the box held its keys and an M that arrives before its Ctrl.
+;    NOT shown: that the v5.3.x conditions were what cost the box
+;    its presses (a test's key waits for the hook, a box's does not).
 ;  - NEW: GSPro's SCOUT bar (Shot Cam opens it now).  Putt = Go to
 ;    pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN +
 ;    aim arrows turn and zoom; the aim arrows, Shot Cam, Reset Aim,
@@ -63,6 +64,11 @@ DllCall("SetProcessDPIAware")
 ;    comes up by itself, top right.  See GSPRO'S SCOUT BAR.  The
 ;    bar's place and print as measured on Bruce's screenshots.
 ;  - Relief list: DROP ZONE is printed by its name like the others.
+;    On a small picture (1280 wide) the reader gave "DROP" for
+;    LATERAL DROP on Bruce's new screenshots and every choice under
+;    it moved up one number: a known name's last word with its detail
+;    line starting to its left is that name, in its place.  Recenter
+;    is clicked on its word when the reader's box reaches below it.
 ;  - A full ocr_trace.txt becomes ocr_trace_old.txt (was deleted).
 ;
 ;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
