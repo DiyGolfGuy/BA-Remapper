@@ -630,6 +630,19 @@ UiSmoke:
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
         Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro, sent when the burst is over: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
+        ; (4) The same slower than the 60 ms this program waits for the
+        ; burst to end: six instant ones 75 ms apart.  The second one
+        ; lets go of Ctrl while this program's own Ctrl is down ahead of
+        ; its M; the M must still not go down without Ctrl.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 6`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 75`n}`nExitApp`n", %A_ScriptDir%\tap4.ahk
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap4.ahk", , , tapPid
+        Sleep, 2600
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A slower burst (six instant Ctrl+M 75 ms apart) is one normal press too, its M never without Ctrl: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
