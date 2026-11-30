@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.3.1
+;@Ahk2Exe-SetVersion 5.4.0
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -19,8 +19,59 @@ CoordMode, Mouse, Screen
 DllCall("SetProcessDPIAware")
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.3.1
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.0
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.0  (Bruce on the bay, Nov 30 2026)
+;  - The relief sheet still stayed up over the tee after Mulligan or
+;    Enter.  GSPro does not take the list away in the instant of the
+;    press (Bruce's trace of that day: Enter at 10:42:47.0, the list
+;    read again at 10:42:48.4, "list gone" at 10:44:03 when the view
+;    changed).  v5.3.1 read the corner again 0.9 s after the press;
+;    that read could still read the closing list, and the words'
+;    marks were then taken AFTER the read - from the tee picture.  The
+;    tee picture matched itself at every look: the sheet stayed and
+;    the buttons kept their relief jobs.  (The v5.3.1 tests took the
+;    list away in the instant of the press; the new one keeps it up
+;    and takes it away during the read - it fails on v5.3.1.)  Now
+;    the corner is copied BEFORE the read and the marks come from
+;    that copy; words that went while they were read are a list that
+;    is closing.  Belt and braces: while the list is up a check read
+;    every 8 s, and two in a row without the list take the sheet away.
+;  - The box's Mulligan button: "Nothing happens" on the hazard
+;    list; "when the code is running I have to hold or hit the
+;    mulligan a lot of times even when not in a hazard"; Ctrl+M on a
+;    keyboard worked at once; with the Remapper closed GSPro took the
+;    button more often, not always.  His box sends Ctrl and M in the
+;    same instant.  His ruling: the Remapper takes that key and gives
+;    GSPro "a normal press that a normal person would", without
+;    making it slow.  Now: $^m with no condition (v5.3.0 had two #If
+;    conditions on Ctrl+M, which Windows waits for) - the box's own M
+;    is kept back and GSPro gets a whole Ctrl+M, M held 60 ms under
+;    Ctrl, the press every FN key uses, when the box has let go (a
+;    held button after 0.25 s).  One press for one press.
+;    Mapping OFF or no GSPro: the same press goes on to whatever is
+;    in front.  On the relief list the button goes by the screen
+;    watch's read (no second read), and the highlighted choice comes
+;    from ONE screen copy (it was 20 single reads, 0.3 to 1.0 s from
+;    press to keys in his trace).  The trace writes down how long
+;    the box held its keys and an M that arrives before its Ctrl.
+;    NOT shown: that the v5.3.x conditions were what cost the box
+;    its presses (a test's key waits for the hook, a box's does not).
+;  - NEW: GSPro's SCOUT bar (Shot Cam opens it now).  Putt = Go to
+;    pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN +
+;    aim arrows turn and zoom; the aim arrows, Shot Cam, Reset Aim,
+;    Heat Map and the club buttons keep their own jobs.  The sheet
+;    comes up by itself, top right.  See GSPRO'S SCOUT BAR.  The
+;    bar's place and print as measured on Bruce's screenshots.
+;  - Relief list: DROP ZONE is printed by its name like the others.
+;    On a small picture (1280 wide) the reader gave "DROP" for
+;    LATERAL DROP on Bruce's new screenshots and every choice under
+;    it moved up one number: a known name's last word with its detail
+;    line starting to its left is that name, in its place.  Recenter
+;    is clicked in the middle of its button (the reader's box for the
+;    word stood a line too low on two of the screenshots).
+;  - A full ocr_trace.txt becomes ocr_trace_old.txt (was deleted).
 ;
 ;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
 ;  - "When I use mulligan after a hazard this is not going away": the
@@ -408,7 +459,7 @@ DllCall("SetProcessDPIAware")
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.3.1"
+AppVersion := "5.4.0"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
@@ -712,6 +763,8 @@ CheatAdjHwnd := 0
 CheatShownKey := ""          ; relief state the sheet on screen was drawn for
 CheatPendingKey := ""
 MulliganPressTick := 0
+MulliganWaitUp := 0          ; a held Ctrl+M has had its press (the tick): nothing more until its M comes up
+MulliganHow := ""            ; how the Mulligan button last found the relief list: "watch" (the screen watch had it) or "read" (its own read)
 CheatAdjOrig := ""
 CheatDrag := ""
 CheatVisible := false
@@ -739,6 +792,17 @@ ReliefWatchSeen := ""        ; the look a read found no list in {look, changed}
 ReliefWatchHold := 0         ; no read before this tick, changed picture or not
 ReliefWatchConfirm := 0      ; the list is up without a read to check it by: next read not before this tick
 ScrambleBoxPause := 0        ; a card was just taken or the cards were not there at a press: no read before this tick
+ScoutUp := false             ; GSPro's SCOUT bar is on screen (see GSPRO'S SCOUT BAR)
+ScoutLast := ""              ; its read: {found, boxes: [{x, y, w, h, text, mask}], hits, at, readAt}
+ScoutMiss := 0               ; looks in a row without its words
+ScoutSeen := ""              ; the bar's place as it looked at a read that found no SCOUT bar
+ScoutWait := 0               ; ... and how long that same look is left alone (ms)
+ScoutNext := 0               ; ... until this tick
+ScoutAsk := 0                ; Shot Cam was pressed: the bar's place is read until this tick, whatever it looks like
+ScoutHold := 0               ; no read of the bar's place before this tick
+ScoutTicks := 0              ; looks counted (the bar's place is looked at on every third one while it is not up)
+ScoutLastJob := ""           ; the last SCOUT job a box press ran ("putt:w"), for support and tests
+ScoutFails := {n: 0, at: 0}  ; reads of a changing dark look that found no bar, in a row (see WatchHold)
 ReliefWatchFails := {n: 0, at: 0}   ; reads in a row that found nothing (WatchHold)
 ScrambleBoxSeen := ""        ; the same for the cards
 ScrambleBoxHold := 0
@@ -1307,15 +1371,12 @@ CheatModel(st := "") {
 CheatReliefState() {
     global ReliefLast, ReliefExpectSel, ReliefExpectTick
     rel := ReliefLast
-    if (!IsObject(rel) || !rel.found || rel.used || (A_TickCount - rel.at) >= 4000)
+    if (!IsObject(rel) || !rel.found || rel.used || rel.gone || (A_TickCount - rel.at) >= 4000)
         return {on: false, sel: 0, key: "off"}
-    ; v5.3.0: the sheet asks several times a second while the list is
-    ; up - one copy of the cards' corner instead of a screen read per
-    ; sample point keeps that light
-    blk := ReliefCardsBlock(rel)
-    sel := IsObject(blk) ? ReliefSelected(rel, Func("ScreenBlockPixel").Bind(blk)) : ReliefSelected(rel)
-    if (IsObject(blk))
-        ScreenRowsFree(blk)
+    ; (the sheet asks several times a second while the list is up:
+    ; ReliefSelected takes one copy of the cards' corner, not a screen
+    ; read per sample point)
+    sel := ReliefSelected(rel)
     if (ReliefExpectSel && (A_TickCount - ReliefExpectTick) < 700)
         sel := ReliefExpectSel
     names := ""
@@ -1332,7 +1393,8 @@ ReliefShortName(t) {
         return "LATERAL"
     ; v5.3.0: a known choice is printed by its name, also when the
     ; reader got a letter wrong on a very small picture ("FUG LINE").
-    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN"] {
+    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.)
+    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE"] {
         if (FuzzyIs(t, name))
             return name
     }
@@ -1445,11 +1507,12 @@ CheatDrawNow(adjust := false) {
         CheatHide(adjust)
         return
     }
-    global ReliefNoFn
+    global ReliefNoFn, ScoutUp
     st := CheatReliefState()
     scr := (!adjust && ReliefNoFn && !st.on) ? ScrambleBoxCardsNow() : ""
+    sct := (!adjust && ReliefNoFn && !st.on && !IsObject(scr) && ScoutUp) ? true : false
     model := CheatModel(st)
-    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : CheatSheetLabels(model, st)
+    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : (sct ? CheatScoutLabels(model, FnIsDown) : CheatSheetLabels(model, st))
     any := false
     for i, l in labels {
         if (!l.fn && l.text != "")
@@ -1459,7 +1522,7 @@ CheatDrawNow(adjust := false) {
         CheatHide()
         return
     }
-    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : st.key
+    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : (sct ? "c|" . (FnIsDown ? 1 : 0) : st.key)
     chip := "", chipColor := 0
     if (adjust) {
         title := "DRAG TO PLACE  -  " . ActiveProfile
@@ -1467,6 +1530,14 @@ CheatDrawNow(adjust := false) {
         k := ScrambleBoxPickNow(scr)
         title := "SCRAMBLE:  " . (k ? "CARD " . k . " PICKED" : "PICK A CARD")
         chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
+    } else if (sct) {
+        if (FnIsDown) {
+            title := "SCOUT:  FN + AIM ARROWS"
+            chip := "FN HELD", chipColor := 0xFFFFD400
+        } else {
+            title := "SCOUT:  HOLD FN TO TURN / ZOOM"
+            chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
+        }
     } else if (st.on) {
         title := "RELIEF LIST" . ((st.sel && st.rel.opts.HasKey(st.sel)) ? ":  " . st.sel . " " . ReliefShortName(st.rel.opts[st.sel].text) . " PICKED" : "")
         if (ReliefNoFnActive())
@@ -1499,7 +1570,7 @@ CheatDrawNow(adjust := false) {
     ; Scramble screen: the sheet goes to the top right, clear of the
     ; cards (Bruce, 2026-11-27).  Everywhere else it is where Size and
     ; Place put it; the size is the chosen one on every screen.
-    if (IsObject(scr)) {
+    if (IsObject(scr) || sct) {
         g.x := win.x + win.w - g.pw - g.pad
         g.y := win.y + g.pad
     }
@@ -2519,6 +2590,10 @@ HandleBoxKeyDown(keyName) {
         FnUsedAsModifier := true
         if (AnyOcrSecondary())
             OcrTrace("key " . keyName . " (" . btnId . ") down with FN held")
+        ; v5.4.0: on GSPro's SCOUT bar FN + an aim arrow turns or zooms
+        ; the view; every other FN job is the profile's, as always
+        if (ScoutPress(btnId, true))
+            return
         FireSecondary(btnId)
         return
     }
@@ -2532,7 +2607,7 @@ HandleBoxKeyDown(keyName) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
-    if (ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId)) {
+    if (ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId)) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
@@ -2542,6 +2617,9 @@ HandleBoxKeyDown(keyName) {
     if (pk != "") {
         GsproToFront()
         Send, %pk%
+        ; v5.4.0: J opens GSPro's SCOUT - its bar is looked for now
+        if (pk = "j")
+            ScoutAskNow()
     }
 }
 
@@ -2711,7 +2789,7 @@ SmartAction(actionId) {
     global ReliefLast, OcrBusy, PendingOcrAction, PendingOcrSince
     rel := ReliefLast
     age := IsObject(rel) ? A_TickCount - rel.at : 99999
-    fresh := (age <= 1500 && IsObject(rel) && !rel.used)     ; a read a closing press used is never used twice
+    fresh := (age <= 1500 && IsObject(rel) && !rel.used && !rel.gone)     ; a read a closing press used, or of a list that was closing, is never used twice
     ; A remembered panel may have been closed with the mouse: unless
     ; the read is brand new, a highlighted choice must still be there.
     if (fresh && rel.found && age > 400 && ReliefSelected(rel) = 0)
@@ -3162,6 +3240,24 @@ TextStillThere(boxes, srcDC := 0) {
     return told ? (same * 2 >= told ? 1 : 0) : -1
 }
 
+; For support (v5.4.0): how long one look keeps the program busy on
+; this PC.  While it copies the screen the program answers nothing -
+; box keys wait that long.  The first three looks are written to the
+; trace, then any look of 50 ms or more, once a minute at most.
+ScreenWatchNoteTime(a, b) {
+    static f := 0, n := 0, last := 0
+    if (!f)
+        DllCall("QueryPerformanceFrequency", "Int64*", f)
+    if (!f || !a || !b)
+        return
+    ms := (b - a) * 1000 / f
+    n += 1
+    if (n <= 3 || (ms >= 50 && A_TickCount - last >= 60000)) {
+        last := A_TickCount
+        OcrTrace("screen watch: this look took " . Round(ms) . " ms")
+    }
+}
+
 ; A press just changed the screen: look quickly for the next 1.5 s.
 ScreenWatchHurry() {
     global ScreenWatchFast, ScreenWatchOn
@@ -3176,6 +3272,7 @@ ScreenWatchStep() {
     global RemapActive, ReliefAutoSheet, ReliefNoFn, ReliefWatchHits, ScrambleBoxCards, CheatVisible, FnIsDown
     if (!RemapActive || (!ReliefAutoSheet && !ReliefNoFn)) {
         ReliefWatchSet(false)
+        ScoutSet(false)
         ScrambleBoxCards := ""
         CheatWatchCheck()
         return
@@ -3188,6 +3285,7 @@ ScreenWatchStep() {
         WatchSeenHwnd := 0
         ReliefWatchHits := 0
         ReliefWatchSet(false)
+        ScoutSet(false)
         ScrambleBoxCards := ""
         CheatWatchCheck()
         return
@@ -3200,6 +3298,7 @@ ScreenWatchStep() {
     WatchSeenHwnd := win.hwnd, WatchSeenTick := A_TickCount
     ReliefWatchLook(win)
     ScrambleBoxWatchStep(win)
+    ScoutWatchStep(win)
     global ScrambleLearnedId, ScrambleBoxDeepId, ScrambleBoxDeepHow, OcrBusy, ScrambleBusy
     lc := ScrambleBoxCardsNow()
     ; Auto-Pick on, a picture under 2000 px high: a read can leave out
@@ -3259,7 +3358,7 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
-    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct
+    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct, CheatVisible, CheatExcluded
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
@@ -3271,7 +3370,7 @@ ReliefWatchLook(win) {
     ; or Enter (v5.3.1): the read that was used is kept and its words
     ; are watched, so the sheet goes as soon as GSPro takes the list
     ; away - no waiting for a new read.
-    mustRead := false, still := -1
+    mustRead := false, still := -1, check := false
     if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
         still := TextStillThere(ReliefLast.opts)
         if (still = 0) {
@@ -3285,7 +3384,7 @@ ReliefWatchLook(win) {
             ReliefWatchMiss += 1
             if (ReliefWatchMiss >= 2) {
                 ReliefWatchHits := 0
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "its words are gone")
             } else {
                 ScreenWatchHurry()      ; the second look in 150 ms, not 400
             }
@@ -3295,7 +3394,18 @@ ReliefWatchLook(win) {
             ReliefWatchMiss := 0
             if (!ReliefLast.used) {
                 ReliefLast.at := A_TickCount
-                return
+                ; v5.4.0, belt and braces: the marks say the words are
+                ; there.  Every 8 s a read makes sure (two reads in a
+                ; row without the list take the sheet away), so nothing
+                ; the marks could ever get wrong keeps the sheet up or
+                ; the buttons on their relief jobs for long.
+                ; (Not on a Windows that cannot leave the sheet out of
+                ; a screen copy: a read hides the sheet for a moment
+                ; there, and it must not blink every 8 s.)
+                ra := ReliefLast.HasKey("readAt") ? ReliefLast.readAt : A_TickCount
+                if ((A_TickCount - ra < 8000 && !ReliefLast.doubt) || (CheatVisible && !CheatExcluded))
+                    return
+                check := true
             }
             ; Enter was pressed and the list is still up (Lateral Drop
             ; and Flag Line show the lie with the list up): it is read
@@ -3308,7 +3418,7 @@ ReliefWatchLook(win) {
         ; a read at a press just found no list: gone
         if (IsObject(ReliefLast) && !ReliefLast.found && (A_TickCount - ReliefLast.at) < 1500) {
             ReliefWatchHits := 0
-            ReliefWatchSet(false)
+            ReliefWatchSet(false, "a read at a press saw no list")
             return
         }
         mustRead := true
@@ -3324,7 +3434,7 @@ ReliefWatchLook(win) {
         ReliefWatchWait := 0
         ReliefWatchHold := 0
         if (ReliefWatchUp && ReliefWatchMiss >= 2)
-            ReliefWatchSet(false)
+            ReliefWatchSet(false, "nothing dark in the corner")
         return
     }
     if (!mustRead)
@@ -3360,6 +3470,7 @@ ReliefWatchLook(win) {
             return
         byChange := (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry)   ; read because the picture changed, not because its wait is over
     }
+    prev := ReliefLast
     OcrLockTake()
     rel := ""
     try {
@@ -3368,29 +3479,51 @@ ReliefWatchLook(win) {
         LogAppError("ReliefWatch", appErr)
     }
     OcrBusy := false
-    if (IsObject(rel) && rel.found) {
+    if (IsObject(rel) && rel.found && !rel.gone) {
         ReliefWatchSet(true)
         ReliefWatchWait := 0
         ReliefWatchRetry := 0
         ReliefWatchHold := 0
         ReliefWatchSeen := ""
         ReliefWatchFails := {n: 0, at: 0}
+    } else if (IsObject(rel) && rel.found) {
+        ; The list was read as it closed (v5.4.0): it is not taken as
+        ; a list that is up.  No wait is set - the corner is read again
+        ; after two more looks, which settles it either way.
+        ReliefWatchSet(false, "it closed while it was read")
+        ReliefLast := ""
+        ReliefWatchSeen := ""
+        ReliefWatchHits := 0
+        ReliefWatchRetry := 0
+        ReliefWatchWait := 0
+        ReliefWatchHold := A_TickCount + 400
+    } else if (check && IsObject(prev) && !prev.doubt) {
+        ; The marks say the words are there, the check read saw no
+        ; list (a label passing over it, say): the list stays up and is
+        ; read once more before the sheet goes.
+        prev.doubt := true
+        ReliefLast := prev
+        ReliefWatchConfirm := A_TickCount + 700
+        OcrTrace("relief watch: a check read did not see the list while its words are in place - reading once more")
     } else {
         ; not the list: the same picture is read again less and less
         ; often (3, 6, 12 ... 120 s); a changed picture at once, a
         ; picture that keeps changing at most every 12 s (WatchHold
         ; counts only the reads a change asked for).  Dark paint in
         ; colours the program does not know is read at most every 3 s.
-        ReliefWatchSet(false)
+        ReliefWatchSet(false, check ? "two check reads saw no list" : "a read saw no list")
         same := IsObject(ReliefWatchSeen) && LookChanged(look, ReliefWatchSeen.look, true) < 3
         ReliefWatchWait := (same && ReliefWatchWait) ? Min(120000, ReliefWatchWait * 2) : 3000
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
         ReliefWatchSeen := {look: look, changed: 0}
         ReliefWatchHold := A_TickCount + Max(byChange ? WatchHold(ReliefWatchFails) : 0, look.up ? 0 : 3000)
+        ; (for support: how often the corner is read in vain, and how
+        ; long a list would wait if this read missed it)
+        OcrTrace("relief watch: the corner was read, no list (dark flat paint " . Round(look.flat * 100) . "%, panel colours " . (look.up ? "yes" : "no") . "; next read after " . Round(Max(ReliefWatchHold - A_TickCount, 0) / 1000, 1) . " s if the picture changes, else in " . Round(ReliefWatchWait / 1000) . " s)")
     }
 }
 
-ReliefWatchSet(up) {
+ReliefWatchSet(up, why := "") {
     global ReliefWatchUp, ReliefLast, ReliefExpectSel, CheatAuto, FnIsDown
     if ((up ? true : false) = (ReliefWatchUp ? true : false))
         return
@@ -3399,7 +3532,7 @@ ReliefWatchSet(up) {
         OcrTrace("relief watch: list on screen - " . ReliefNote(ReliefLast))
         return
     }
-    OcrTrace("relief watch: list gone")
+    OcrTrace("relief watch: list gone" . (why != "" ? " (" . why . ")" : ""))
     ReliefLast := ""
     ReliefExpectSel := 0
     if (!FnIsDown)
@@ -3431,6 +3564,396 @@ ReliefNoFnAction(a) {
     return (a = "DropRehit" || a = "NextOption" || a = "Rehit" || a = "MoveForward" || a = "MoveBack" || ReliefOnlyAction(a))
 }
 
+; ============================================================
+;  GSPRO'S SCOUT BAR  (v5.4.0, Bruce 2026-11-30)
+;
+;  Shot Cam (J) now opens SCOUT in GSPro: a target on the hole that
+;  the arrows move, and a bar at the bottom of the picture -
+;      SCOUT  Arrows move the target . Click to place it . Scroll
+;      zoom . Q / E or right-drag rotate . G grid . D balls
+;      CANCEL Esc   -  +   CLUBS M   RESET A   GO TO PIN W   AIM HERE J
+;  The box as printed already does the main things there: the aim
+;  arrows move the target, Reset Aim (A) is RESET, Shot Cam (J) is
+;  AIM HERE, Club Up / Down change the club, Heat Map stays Heat Map.
+;  Bruce's ruling: those stay as they are; Putt, Flyover, Tee Left
+;  and Tee Right get the bar's other jobs while the bar is on screen,
+;  no FN needed -
+;      Putt        GO TO PIN (W)
+;      Flyover     GRID (G, GSPro's Green Grid)
+;      Tee Left    CLUBS (M)
+;      Tee Right   CANCEL (Esc)
+;  and with FN held the aim arrows turn and zoom the view -
+;      FN + Aim Left / Right   TURN (Q / E)
+;      FN + Aim Up / Down      ZOOM in / out (one notch of the wheel)
+;  The cheat sheet comes up by itself with these on it (top right, as
+;  on the scramble cards).  Both follow the two screen-watch settings.
+;
+;  How the bar is known: the screen watch reads the bottom middle of
+;  the picture - one small read - after a Shot Cam press, and when
+;  something dark and flat shows up there by itself.  The bar's words
+;  are then looked for where they were at every look, as on the
+;  relief list (marks taken from a copy made before the read; a check
+;  read every 8 s).  Nothing goes by colours.  Sizes are shares of the
+;  picture's height, measured on Bruce's screenshots of 2026-11-30
+;  (3412 x 2128): the bar stands 0.888 to 0.983 heights down, 0.766
+;  heights wide, centred; its hint line 0.903 to 0.920, its buttons
+;  0.934 to 0.975 down.
+; ============================================================
+
+; What Putt, Flyover, Tee Left and Tee Right do while the bar is up.
+ScoutJobs() {
+    static j := {putt: {key: "w", name: "GO TO PIN"}, flyover: {key: "g", name: "GRID"}, teeleft: {key: "m", name: "CLUBS"}, teeright: {key: "{Esc}", name: "CANCEL"}}
+    return j
+}
+
+; ... and the aim arrows with FN held.
+ScoutFnJobs() {
+    static j := {left: {key: "q", name: "TURN LEFT"}, right: {key: "e", name: "TURN RIGHT"}, up: {key: "@wheelup", name: "ZOOM IN"}, down: {key: "@wheeldown", name: "ZOOM OUT"}}
+    return j
+}
+
+; The part of the picture the bar is read in: the bottom fifth, 1.3
+; heights wide in the middle.
+ScoutRegion(win) {
+    w := Min(win.w, Round(win.h * 1.3))
+    y := win.y + Round(win.h * 0.80)
+    return {x: win.x + (win.w - w) // 2, y: y, w: w, h: win.y + win.h - y}
+}
+
+; One look at the bar's place: three rows inside the bar (0.897,
+; 0.928 and 0.966 heights down - above its hint line, between the hint
+; line and the buttons, and through the buttons under their print)
+; across 1.1 heights in the middle of the picture.  The middle half
+; height lies inside the bar (8 parts of 8 samples on each row: bins /
+; lum, for LookChanged); the outer 0.15 heights on either side lie
+; beyond its ends.  sign: dark flat paint on 72% or more of the samples
+; asked inside AND 45 points more than beyond the ends - a dark band
+; that ends.  On Bruce's screenshots of 2026-11-30, as captured and
+; shrunk to 1600, 1200, 1000, 800 and 638 lines: the SCOUT bar 77 to
+; 97% inside and 0 to 12% beside it; rounds and scramble cards up to
+; 84% inside with as much or more beside it (a dark fairway); the
+; relief list's own bottom bar up to 87% inside with 41 to 54% beside
+; it (Flag Line's wide bar) or under 72% inside.  The sign only asks
+; for a read, and the read's words decide.  A bar this look does not
+; see (another picture shape, a GSPro that moves it) is still found by
+; the reads after a Shot Cam press, which do not ask this look.
+; srcDC (tests): a DC holding a screenshot.
+ScoutLook(win, srcDC := 0) {
+    res := {sign: false, flat: 0, out: 0, bins: [], lum: []}
+    w := Round(win.h * 1.10)
+    if (w > win.w || win.h < 100)
+        return res
+    wi := Round(win.h * 0.50), xi0 := (w - wi) // 2, wo := Round(win.h * 0.15)
+    ys := [win.y + Round(win.h * 0.897), win.y + Round(win.h * 0.928), win.y + Round(win.h * 0.966)]
+    o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
+    flat := 0, n := 0, oflat := 0, osn := 0
+    if (o.ok) {
+        Loop, 3 {
+            ri := A_Index
+            row := o.off[ri]
+            vert := (ri = 3) ? -2 * w * 4 : 2 * w * 4
+            Loop, 8 {
+                gi := A_Index, ls := 0, fl := 0
+                Loop, 8 {
+                    xi := xi0 + Floor(((gi - 1) * 8 + A_Index - 0.5) * wi / 64)
+                    at := row + xi * 4
+                    c := NumGet(o.bits + 0, at, "UInt")
+                    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                    lum := r * 77 + g * 150 + b * 29
+                    ls += lum
+                    if ((A_Index & 1) && lum <= 25600) {
+                        c2 := NumGet(o.bits + 0, at + vert + 8, "UInt")
+                        if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
+                            fl += 1
+                    }
+                }
+                res.bins.Push(fl), res.lum.Push(ls >> 8)
+                flat += fl
+            }
+            ; beyond the bar's ends: 8 samples on either side
+            Loop, 16 {
+                xi := (A_Index <= 8) ? Floor((A_Index - 0.5) * wo / 8) : w - wo + Floor((A_Index - 8.5) * wo / 8)
+                xi := Min(xi, w - 4)
+                at := row + xi * 4
+                c := NumGet(o.bits + 0, at, "UInt")
+                b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                osn += 1
+                if (r * 77 + g * 150 + b * 29 <= 25600) {
+                    c2 := NumGet(o.bits + 0, at + vert + 8, "UInt")
+                    if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
+                        oflat += 1
+                }
+            }
+        }
+        n := 3 * 64
+    }
+    ScreenRowsFree(o)
+    if (n && osn) {
+        res.flat := flat * 2 / n
+        res.out := oflat / osn
+        res.sign := (res.flat >= 0.72 && res.flat - res.out >= 0.45)
+    }
+    return res
+}
+
+; The bar's own words in what was read.  It is the SCOUT bar when
+; three of them are there, one of them a button (Cancel, Go to pin,
+; Aim here) and one of them a word no other GSPro bar has (SCOUT,
+; "Arrows move", Aim here).  lines: [{text, x, y, w, h}].
+ScoutParse(lines) {
+    static words := ["scout", "arrowsmove", "clicktoplace", "scrollzoom", "cancel", "clubs", "reset", "gotopin", "aimhere"]
+    res := {found: false, boxes: [], n: 0, hits: "", at: A_TickCount}
+    seen := {}
+    btn := false, own := false
+    for i, ln in lines {
+        t := OcrNorm(ln.text)
+        hit := false
+        for k, w in words {
+            if (!InStr(t, w))
+                continue
+            hit := true
+            if (!seen.HasKey(w)) {
+                seen[w] := true
+                res.n += 1
+                res.hits .= (res.hits = "" ? "" : " ") . w
+            }
+            if (w = "cancel" || w = "gotopin" || w = "aimhere")
+                btn := true
+            if (w = "scout" || w = "arrowsmove" || w = "aimhere")
+                own := true
+        }
+        if (hit)
+            res.boxes.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: ln.text})
+    }
+    res.found := (res.n >= 3 && btn && own)
+    return res
+}
+
+; Read the bar's place.  The buttons' capitals are 1% of the picture's
+; height (21 px on Bruce's 2128-line screenshots): read enlarged below
+; 2000 lines, so they are 20 px or more.  reader (tests): a Func
+; called (x, y, w, h, scale) returning {lines: [...]} in real pixels.
+ScoutRead(win, reader := "") {
+    r := ScoutRegion(win)
+    sc := (win.h >= 2000) ? 1 : (win.h >= 1300) ? 2 : 3
+    res := ScoutReadPart(r, sc, reader)
+    ; Not read although dark flat paint stands where the bar would be
+    ; (a small picture): once more, one step larger - as the relief
+    ; list is read.  Not on a 4K picture, whose print is large enough.
+    if (!res.found && sc > 1 && sc < 4 && (IsObject(reader) || ScoutLook(win).flat >= 0.5)) {
+        resB := ScoutReadPart(r, sc + 1, reader)
+        if (resB.found)
+            res := resB
+    }
+    return res
+}
+
+ScoutReadPart(r, sc, reader := "") {
+    if (IsObject(reader))
+        o := reader.Call(r.x, r.y, r.w, r.h, sc)
+    else
+        o := (sc > 1) ? OcrRegionScaled(r.x, r.y, r.w, r.h, sc) : OcrRegion(r.x, r.y, r.w, r.h)
+    res := ScoutParse(o.lines)
+    res.lines := o.lines
+    res.scale := sc
+    return res
+}
+
+; The same with the words' marks taken from a copy made before the
+; read (see ReliefProbe); gone = the bar went while it was read.
+; Caller holds the OCR lock.
+ScoutProbe(win) {
+    r := ScoutRegion(win)
+    pre := ScreenBlock(r.x, r.y, r.w, r.h)
+    res := ScoutRead(win)
+    if (res.found) {
+        res.readAt := A_TickCount
+        if (IsObject(pre) && pre.ok) {
+            for i, o in res.boxes
+                o.mask := TextMask(pre, o.x, o.y, o.w, o.h)
+            res.gone := (TextStillThere(res.boxes) = 0)
+        } else {
+            TextStamp(res.boxes)
+            res.gone := false
+        }
+    }
+    if (IsObject(pre))
+        ScreenRowsFree(pre)
+    return res
+}
+
+ScoutSet(up, why := "") {
+    global ScoutUp, ScoutLast, ScoutMiss, FnIsDown
+    if ((up ? true : false) = (ScoutUp ? true : false))
+        return
+    ScoutUp := up ? true : false
+    ScoutMiss := 0
+    if (up) {
+        OcrTrace("scout watch: GSPro's SCOUT bar on screen (read: " . ScoutLast.hits . ")")
+        return
+    }
+    OcrTrace("scout watch: bar gone" . (why != "" ? " (" . why . ")" : ""))
+    ScoutLast := ""
+    if (!FnIsDown && !CheatAutoWanted())
+        CheatHide()
+}
+
+; Shot Cam's key (J) was just sent: GSPro may be opening SCOUT.  The
+; bar's place is read in a moment, and again while it is not there yet
+; (GSPro may fly the view to the target first).
+; (With the bar up, J is AIM HERE and closes it: quick looks see it go.)
+ScoutAskNow() {
+    global ReliefNoFn, ScoutUp, ScoutAsk, ScoutHold
+    if (!ReliefNoFn)
+        return
+    ScreenWatchHurry()
+    if (ScoutUp)
+        return
+    ScoutAsk := A_TickCount + 2700     ; up to four reads, 0.6 s apart, until the bar is read
+    ScoutHold := A_TickCount + 300
+}
+
+; The screen watch's step for the SCOUT bar (after the relief list
+; and the scramble cards, which come first - neither has this bar).
+ScoutWatchStep(win) {
+    global ReliefNoFn, ReliefWatchUp, ScoutUp, ScoutLast, ScoutMiss, ScoutSeen, ScoutWait, ScoutNext, ScoutAsk, ScoutHold, ScoutTicks
+    global OcrBusy, CheatVisible, CheatExcluded, ScoutFails
+    if (!ReliefNoFn || ReliefWatchUp || IsObject(ScrambleBoxCardsNow())) {
+        ScoutSet(false, "another screen is up")
+        ScoutAsk := 0
+        return
+    }
+    ; Old Windows (no capture exclusion): the sheet itself over the
+    ; bar's place would be in the look - keep what was seen.
+    r := ScoutRegion(win)
+    if (CheatCovers(r.x, r.y, r.w, r.h))
+        return
+    check := false, ask := false, look := ""
+    if (ScoutUp && IsObject(ScoutLast) && ScoutLast.found) {
+        still := TextStillThere(ScoutLast.boxes)
+        if (still = 0) {
+            ScoutMiss += 1
+            if (ScoutMiss >= 2)
+                ScoutSet(false, "its words are gone")
+            else
+                ScreenWatchHurry()      ; the second look in 150 ms
+            return
+        }
+        if (still = 1) {
+            ScoutMiss := 0
+            ScoutLast.at := A_TickCount
+            ; the same check read as on the relief list
+            if ((A_TickCount - ScoutLast.readAt < 8000 && !ScoutLast.doubt) || (CheatVisible && !CheatExcluded))
+                return
+            check := true
+        }
+        ; (words that cannot be checked: a read decides)
+    } else {
+        if (ScoutUp)
+            ScoutSet(false, "nothing to check it by")
+        ask := (A_TickCount < ScoutAsk)
+        if (!ask) {
+            ; by itself: every third look, the bar's place is looked at
+            ScoutTicks += 1
+            if (Mod(ScoutTicks, 3))
+                return
+            look := ScoutLook(win)
+            if (!look.sign) {
+                ScoutSeen := "", ScoutWait := 0, ScoutNext := 0
+                return
+            }
+            ; something dark and flat that was read and was not the
+            ; bar: left alone while it stays as it is (3, 6 ... 60 s)
+            if (IsObject(ScoutSeen) && A_TickCount < ScoutNext && LookChanged(look, ScoutSeen, false) < 2)
+                return
+        }
+    }
+    if (OcrBusy || A_TickCount < ScoutHold)
+        return
+    ScoutHold := A_TickCount + 600
+    prev := ScoutLast
+    OcrLockTake()
+    res := ""
+    try {
+        res := ScoutProbe(win)
+    } catch appErr {
+        LogAppError("ScoutWatch", appErr)
+    }
+    OcrBusy := false
+    if (IsObject(res) && res.found && !res.gone) {
+        ScoutLast := res
+        ScoutSeen := "", ScoutWait := 0, ScoutNext := 0, ScoutAsk := 0
+        ScoutSet(true)
+        return
+    }
+    if (check && IsObject(prev) && !prev.doubt && !(IsObject(res) && res.found)) {
+        ; its words are in place, the check read saw no bar: once more
+        prev.doubt := true
+        OcrTrace("scout watch: a check read did not see the bar while its words are in place - reading once more")
+        return
+    }
+    ScoutSet(false, check ? "two check reads saw no bar" : ((IsObject(res) && res.found) ? "it closed while it was read" : "a read saw no bar"))
+    ScoutLast := ""
+    if (IsObject(look)) {
+        ; not the bar: the same look waits 3, 6 ... 60 s; a look that
+        ; keeps changing (a dark scene with the camera moving) is read
+        ; at most every 12 s (WatchHold)
+        same := IsObject(ScoutSeen) && LookChanged(look, ScoutSeen, false) < 2
+        ScoutWait := (same && ScoutWait) ? Min(60000, ScoutWait * 2) : 3000
+        ScoutNext := A_TickCount + ScoutWait
+        ScoutHold := A_TickCount + Max(600, IsObject(ScoutSeen) && !same ? WatchHold(ScoutFails) : 0)
+        ScoutSeen := look
+    }
+}
+
+; A box press while the SCOUT bar is up: true = handled here.  Only
+; the buttons with a SCOUT job (fn: the FN-held set), only while the
+; bar's words are in place right now; every other button, and every
+; button off the bar, does its own job.
+ScoutPress(btnId, fn := false) {
+    global ReliefNoFn, ScoutUp, ScoutLast, FnButtonId, ScoutLastJob
+    if (!ReliefNoFn || !ScoutUp || btnId = FnButtonId)
+        return false
+    jobs := fn ? ScoutFnJobs() : ScoutJobs()
+    if (!jobs.HasKey(btnId))
+        return false
+    if (!IsObject(ScoutLast) || !ReliefWatchWin().found || TextStillThere(ScoutLast.boxes) != 1) {
+        ScoutSet(false, "its words were not in place at a press")
+        return false
+    }
+    j := jobs[btnId]
+    if (j.key = "@wheelup" || j.key = "@wheeldown")
+        ok := ReliefWheel(j.key = "@wheelup" ? 1 : -1)
+    else
+        ok := SendSecondaryKey(j.key)
+    ScoutLastJob := btnId . ":" . j.key
+    OcrTrace("key " . btnId . (fn ? " with FN" : "") . " on GSPro's SCOUT bar -> " . j.name . " (" . j.key . ")" . (ok ? "" : " NOT sent - GSPro did not come to the front"))
+    ScreenWatchHurry()
+    return true
+}
+
+; The sheet's labels while the SCOUT bar is up: the bar's jobs, and
+; what Reset Aim and Shot Cam do there as printed (when their taps
+; are the printed keys).  FN held: what the aim arrows do with FN.
+CheatScoutLabels(model, fnHeld) {
+    jobs := fnHeld ? ScoutFnJobs() : ScoutJobs()
+    out := []
+    for i, m in model {
+        t := "", isFn := false
+        if (m.fn && fnHeld) {
+            t := "FN - HOLD", isFn := true
+        } else if (!m.fn && jobs.HasKey(m.id)) {
+            t := jobs[m.id].name
+        } else if (!fnHeld && m.id = "resetaim" && BoxTapKey("resetaim") = "a") {
+            t := "RESET"
+        } else if (!fnHeld && m.id = "shotcam" && BoxTapKey("shotcam") = "j") {
+            t := "AIM HERE"
+        }
+        out.Push({id: m.id, text: t, dim: false, fn: isFn})
+    }
+    return out
+}
+
 ; A box press on the relief list without FN: true = handled here.
 ; Only buttons whose FN job is a relief action, only while the watch
 ; has the list and its panel is on screen right now (a fresh look);
@@ -3447,7 +3970,7 @@ ReliefNoFnPress(btnId) {
     win := ReliefWatchWin()
     still := (win.found && IsObject(ReliefLast) && ReliefLast.found) ? TextStillThere(ReliefLast.opts) : -1
     if (!win.found || still = 0) {
-        ReliefWatchSet(false)
+        ReliefWatchSet(false, "its words were gone at a press")
         return false
     }
     if (still = -1) {
@@ -3460,7 +3983,7 @@ ReliefNoFnPress(btnId) {
         OcrStaleCheck()
         if (OcrBusy) {
             if (!ReliefLook(win).any) {
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "nothing dark in the corner at a press")
                 return false
             }
         } else {
@@ -3472,9 +3995,10 @@ ReliefNoFnPress(btnId) {
                 LogAppError("ReliefNoFnPress", appErr)
             }
             OcrBusy := false
-            if (!IsObject(rel) || !rel.found) {
+            if (!IsObject(rel) || !rel.found || rel.gone) {
                 OcrTrace("key " . btnId . ": no relief list on screen any more - the button does its own job")
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "a read at a press saw no list")
+                ReliefLast := ""
                 return false
             }
         }
@@ -3487,11 +4011,14 @@ ReliefNoFnPress(btnId) {
 ; What the sheet should show now, as a key (redraw when it changes).
 CheatStateKey() {
     global ReliefNoFn
+    global ScoutUp, FnIsDown
     st := CheatReliefState()
     if (!st.on && ReliefNoFn) {
         c := ScrambleBoxCardsNow()
         if (IsObject(c))
             return "s|" . c.id . "|" . ScrambleBoxTakeCard(c)
+        if (ScoutUp)
+            return "c|" . (FnIsDown ? 1 : 0)
     }
     return st.key
 }
@@ -3510,7 +4037,8 @@ CheatAutoWanted() {
     global ReliefWatchUp, ReliefAutoSheet, ReliefNoFn, RemapActive, CheatAdjusting
     if (!ReliefAutoSheet || !RemapActive || CheatAdjusting)
         return false
-    return ReliefWatchUp || (ReliefNoFn && IsObject(ScrambleBoxCardsNow()))
+    global ScoutUp
+    return ReliefWatchUp || (ReliefNoFn && (IsObject(ScrambleBoxCardsNow()) || ScoutUp))
 }
 
 CheatAutoShow() {
@@ -4469,11 +4997,34 @@ ReliefProbe() {
         ReliefLast := {found: false, opts: [], at: A_TickCount}
         return ReliefLast
     }
-    ReliefLast := ReliefRead(wr)
-    if (ReliefLast.found) {
-        TextStamp(ReliefLast.opts)     ; the words as they stand, for "still there?"
-        OcrTrace("  GSPro 4 relief panel: " . ReliefNote(ReliefLast))
+    ; v5.4.0: the corner is copied BEFORE the read and the words'
+    ; marks are taken from that copy.  A read takes 0.2 to 1 s.  GSPro
+    ; does not take the list away in the instant of an Enter, Rehit or
+    ; Mulligan.  v5.3.1 took the
+    ; marks AFTER the read: a read that caught the list as it closed
+    ; remembered the tee picture instead of the words, the tee picture
+    ; then matched itself at every look, and the sheet stayed up with
+    ; the buttons on their relief jobs (Bruce, 2026-11-30).
+    r := ReliefRegion(wr)
+    pre := ScreenBlock(r.x, r.y, r.w, r.h)
+    rel := ReliefRead(wr)
+    if (rel.found) {
+        rel.readAt := A_TickCount
+        if (IsObject(pre) && pre.ok) {
+            for i, o in rel.opts
+                o.mask := TextMask(pre, o.x, o.y, o.w, o.h)
+            ; ... and looked for once more now: words that went while
+            ; they were being read are a list that is closing (gone).
+            rel.gone := (TextStillThere(rel.opts) = 0)
+        } else {
+            TextStamp(rel.opts)
+            rel.gone := false
+        }
+        OcrTrace("  GSPro 4 relief panel: " . ReliefNote(rel) . (rel.gone ? " - closing (its words went while it was read)" : ""))
     }
+    if (IsObject(pre))
+        ScreenRowsFree(pre)
+    ReliefLast := rel
     return ReliefLast
 }
 
@@ -4576,6 +5127,14 @@ ReliefAtEdge(rel, r) {
 ; A choice's title: capitals only once the number badge ("1 ")
 ; and the stroke badge ("+1", "NO STROKE") read on the same line
 ; are removed.  "" when the line is not a title.
+; The known name a title's last word(s) belong to ("" = none).
+ReliefTailName(t) {
+    static tails := {"DROP": "LATERAL DROP", "LINE": "FLAG LINE", "ZONE": "DROP ZONE", "LIES": "PLAY IT AS IT LIES", "IT LIES": "PLAY IT AS IT LIES", "AS IT LIES": "PLAY IT AS IT LIES"}
+    u := Trim(t)
+    StringUpper, u, u
+    return tails.HasKey(u) ? tails[u] : ""
+}
+
 ReliefTitleText(text) {
     ; A title is the run of capital words at the start of its line.
     ; Anything after it is dropped: GSPro's callout for the picked
@@ -4640,6 +5199,35 @@ ReliefParse(lines) {
             ; card 4 - Bruce's log, 2026-11-24).  ax = the title's column.
             lead := RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? true : false
             cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0)})
+        }
+    }
+    ; v5.4.0: a title read in part.  On Bruce's penalty-area screenshots
+    ; of 2026-11-30 shrunk to 1280 wide the reader gave "DROP" for LATERAL
+    ; DROP (three of four pictures): the title then starts right of its
+    ; detail line, was dropped, and every choice under it moved up one
+    ; number - Rehit would have pressed Flag Line's.  The last word(s)
+    ; of a known name, alone on its row, with a detail line under it
+    ; that starts to its LEFT: the whole name, from that line's edge.
+    for i, c in cands {
+        full := ReliefTailName(c.text)
+        if (full = "")
+            continue
+        alone := true
+        for j, q in cands {
+            if (j != i && Abs(q.y - c.y) < c.h * 0.5)
+                alone := false
+        }
+        if (!alone)
+            continue
+        for j, ln in lines {
+            if (ln.y <= c.y + c.h * 0.6 || ln.y > c.y + c.h * 2.8)
+                continue
+            if (ln.x >= c.x - c.h * 1.5 || ln.x < c.x - c.h * 9)
+                continue
+            if (RegExMatch(OcrNorm(ln.text), "ydtopin|topin|lastspot|replaytheshot|doesntcount")) {
+                c.w := c.x + c.w - ln.x, c.x := ln.x, c.ax := ln.x, c.lead := false, c.text := full
+                break
+            }
         }
     }
     ; A title counts only with its detail line right under it.
@@ -4750,6 +5338,15 @@ ReliefParse(lines) {
             rel.opts := ReliefByRow(rel.opts)
         }
     }
+    ; (v5.4.0) A two-word name whose second word was read apart, right
+    ; of the title's place, is a choice by its first word: it gets its
+    ; whole name, so the button made for it finds it.
+    for i, o in rel.opts {
+        if (o.text = "LATERAL")
+            o.text := "LATERAL DROP"
+        else if (o.text = "FLAG")
+            o.text := "FLAG LINE"
+    }
     rel.found := (rel.opts.MaxIndex() >= 1)
     return rel
 }
@@ -4848,8 +5445,26 @@ ReliefMedian(vals) {
 ReliefSelected(rel, pixFn := "") {
     if (!IsObject(rel) || !rel.found)
         return 0
-    if (!IsObject(pixFn))
-        pixFn := Func("ReliefScreenPixel")
+    if (IsObject(pixFn))
+        return ReliefSelectedBy(rel, pixFn)
+    ; v5.4.0: one copy of the screen for all the sample points.  Until
+    ; now every press on the list read its 20 points off the screen one
+    ; by one - and while the sheet is up (a window left out of screen
+    ; copies) Windows takes about a screen frame for each such read:
+    ; a third of a second before the keys went out, and more on a busy
+    ; graphics card.
+    blk := ReliefCardsBlock(rel)
+    if (IsObject(blk) && blk.ok) {
+        sel := ReliefSelectedBy(rel, Func("ScreenBlockPixel").Bind(blk))
+        ScreenRowsFree(blk)
+        return sel
+    }
+    if (IsObject(blk))
+        ScreenRowsFree(blk)
+    return ReliefSelectedBy(rel, Func("ReliefScreenPixel"))
+}
+
+ReliefSelectedBy(rel, pixFn) {
     best := 0
     bestV := -999
     secondV := -999
@@ -5060,10 +5675,59 @@ ReliefClickRecenter() {
         ShowGsproTip("Recenter - button not found on screen", 1800)
         return false
     }
-    DpiClickLine(ln)
+    pt := ReliefRecenterPoint(ln)
+    DpiClickAt(pt[1], pt[2])
     Sleep, 80
     ParkMouse()
     return true
+}
+
+; Where Recenter is clicked: the middle of its BUTTON.  On two of
+; Bruce's screenshots of 2026-11-30 the reader's box for the word
+; stood one line too low (its top where the word ends; its middle up
+; to 34 px under the word's at 2131 lines, 4 px from the button's edge
+; at 797).  The button is flat paint: one column of the screen just
+; left of the word is followed up and down from the box's middle for
+; as long as the paint stays the same, and the click goes half way
+; between.  Anything that is not a button's height around this word
+; (2.5 to 7 times the word's own, taken from its width: RECENTER is
+; 7.5 times as wide as tall) - the box's middle, as before.
+; pixFn (tests): a Func called (x, y) returning a 0x00BBGGRR colour.
+ReliefRecenterPoint(ln, pixFn := "") {
+    cx := ln.x + ln.w // 2, cy := ln.y + ln.h // 2
+    h0 := ln.w / 7.5
+    x := Round(ln.x - h0 * 1.2)
+    span := Round(h0 * 7)
+    if (span < 8)
+        return [cx, cy]
+    blk := ""
+    if (!IsObject(pixFn)) {
+        blk := ScreenBlock(x, cy - span, 1, span * 2 + 1)
+        if (!blk.ok) {
+            ScreenRowsFree(blk)
+            return [cx, cy]
+        }
+    }
+    c0 := IsObject(pixFn) ? pixFn.Call(x, cy) : ScreenBlockPixel(blk, x, cy)
+    top := cy, bot := cy
+    for i, dir in [-1, 1] {
+        Loop, % span {
+            y := cy + dir * A_Index
+            c := IsObject(pixFn) ? pixFn.Call(x, y) : ScreenBlockPixel(blk, x, y)
+            if (c = -1 || c = "" || Abs((c & 0xFF) - (c0 & 0xFF)) > 12 || Abs(((c >> 8) & 0xFF) - ((c0 >> 8) & 0xFF)) > 12 || Abs(((c >> 16) & 0xFF) - ((c0 >> 16) & 0xFF)) > 12)
+                break
+            if (dir < 0)
+                top := y
+            else
+                bot := y
+        }
+    }
+    if (IsObject(blk))
+        ScreenRowsFree(blk)
+    hgt := bot - top + 1
+    if (c0 != -1 && c0 != "" && hgt >= h0 * 2.5 && hgt <= h0 * 7)
+        return [cx, (top + bot) // 2]
+    return [cx, cy]
 }
 
 ReliefNote(rel) {
@@ -5723,8 +6387,16 @@ OcrTrace(msg) {
     global ConfigDir
     try {
         f := ConfigDir . "\ocr_trace.txt"
-        if (SafeFileSize(f) > 60000)
+        if (SafeFileSize(f) > 60000) {
+            ; v5.4.0: the full file becomes ocr_trace_old.txt, so the
+            ; lines before a fresh start are never lost
+            SafeFileDelete(ConfigDir . "\ocr_trace_old.txt")
+            try {
+                FileMove, %f%, %ConfigDir%\ocr_trace_old.txt, 1
+            } catch mvErr {
+            }
             SafeFileDelete(f)
+        }
         b := A_Hour . ":" . A_Min . ":" . A_Sec . "." . A_MSec . "  " . msg . "`n"
         FileAppend, %b%, %f%
     } catch tErr {
@@ -7762,6 +8434,17 @@ MulliganCheck:
     MulliganFollowUp()
 Return
 
+; A Ctrl+M whose M was still held when its press went out: the next
+; one counts once that M has come up (a held key repeats).
+MulliganUpCheck:
+    ; (never longer than 3 s: a key Windows keeps reporting as down
+    ; must not switch the button off)
+    if (!GetKeyState("m", "P") || A_TickCount - MulliganWaitUp > 3000) {
+        MulliganWaitUp := 0
+        SetTimer, MulliganUpCheck, Off
+    }
+Return
+
 ; Cheap check run by the hook on every Ctrl+M: is GSPro in front?
 ; GSPro in front - or (v5.2.2) open with another program's window in
 ; front: GSPro can take the box's Ctrl+M (it highlights Mulligan)
@@ -7772,9 +8455,142 @@ GsproIsFront() {
     return GsproIsGame(WinExist("A"))
 }
 
-MulliganToGspro() {
-    if (SendSecondaryKey("^m"))
-        MulliganPressed()
+; Every Ctrl+M while the Remapper runs.  The key itself was kept back
+; (see MULLIGAN BUTTON): GSPro gets a whole, normal press instead.
+MulliganKey() {
+    global RemapActive, MulliganWaitUp
+    static busy := false, seen := 0, dropped := 0
+    ; One press for one press of the button.  Not while one is going
+    ; out; not a held key's repeats (MulliganWaitUp); and not a burst:
+    ; a Ctrl+M that follows another within 0.3 s belongs to the same
+    ; press of the button (a box that sends its keys over and over
+    ; while it is held; a bounce).  A second mulligan is a new press
+    ; 0.3 s or more after the last key of the first.
+    quiet := A_TickCount - seen
+    seen := A_TickCount
+    if (busy || MulliganWaitUp || quiet < 300) {
+        dropped += 1
+        return
+    }
+    busy := true
+    ; The whole press must be this program's: a Ctrl of the box's that
+    ; comes up half way through would leave GSPro a bare M.  So the
+    ; press goes out when the box has let go of its keys - at once for
+    ; a box that lets go in the same instant, at the end of a tap
+    ; otherwise (a tap is about a tenth of a second).  A button that
+    ; is still held after a quarter second gets its press then, under
+    ; the box's own Ctrl (that Ctrl has been down all that time).
+    t0 := A_TickCount
+    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P") || GetKeyState("Ctrl")) && A_TickCount - t0 < 250)
+        Sleep, 5
+    held := A_TickCount - t0
+    ; Keys that were let go in the same instant may come again and
+    ; again while the button is held (each with a Ctrl of its own that
+    ; would cut this press's Ctrl short): the press goes out when 60 ms
+    ; have passed without another one - 1.5 s at most.
+    if (held < 15) {
+        while (A_TickCount - seen < 60 && A_TickCount - t0 < 1500)
+            Sleep, 5
+    }
+    mHeld := GetKeyState("m", "P"), cHeld := (GetKeyState("Ctrl", "P") || GetKeyState("Ctrl"))
+    if (mHeld) {
+        MulliganWaitUp := A_TickCount
+        SetTimer, MulliganUpCheck, 40
+    }
+    if (!RemapActive || !MulliganWatchWanted()) {
+        MulliganPlain()
+    } else {
+        at := MulliganPress()
+        how := ((mHeld || cHeld) ? "still held after 250 ms" : "let go after " . held . " ms") . (dropped ? "; " . dropped . " more Ctrl+M with it were dropped" : "")
+        if (at) {
+            OcrTrace("Mulligan button: Ctrl+M taken (its own keys " . how . ") and given to GSPro as a normal press, M held 60 ms under Ctrl")
+            MulliganPressed(at)
+        } else {
+            OcrTrace("Mulligan button: Ctrl+M taken (its own keys " . how . "), but GSPro did not come to the front - nothing sent")
+        }
+    }
+    dropped := 0
+    busy := false
+}
+
+; A whole Ctrl+M for GSPro, as a hand makes it and as SendSecondaryKey
+; sends it (measured in the Windows tests: Ctrl down 62 ms before M, M
+; held 62 ms): GSPro to the front, Ctrl down, 60 ms, M down, 60 ms, both
+; up.  Its own, because the M may only go down under a Ctrl that is
+; still down: a box that sends its key once more in those 60 ms brings
+; its own Ctrl up and with it this one (the burst test: GSPro's
+; stand-in got a bare M) - then Ctrl goes down again and its 60 ms
+; start over, for 1.5 s at most.  A Ctrl that is held at the keyboard
+; is left alone: the M goes down under it and it is not let go here.
+; Returns the tick at which the M went down; 0 when GSPro is not
+; there or did not come to the front.
+MulliganPress() {
+    global GSProWinNeedle, GSProWinExclude
+    game := GsproWinRect(GSProWinNeedle, GSProWinExclude)
+    if (!game.found)
+        return 0
+    h := game.hwnd
+    if (!WinActive("ahk_id " . h)) {
+        WinActivate, ahk_id %h%
+        t0 := A_TickCount
+        while (!WinActive("ahk_id " . h) && A_TickCount - t0 < 600)
+            Sleep, 20
+    }
+    if (!WinActive("ahk_id " . h))
+        return 0
+    oldDelay := A_KeyDelay
+    oldDuration := A_KeyDuration
+    SetKeyDelay, -1, -1
+    own := !GetKeyState("Ctrl")
+    if (own) {
+        t2 := A_TickCount
+        Loop {
+            SendEvent, {Ctrl down}
+            t1 := A_TickCount
+            while (A_TickCount - t1 < 60 && GetKeyState("Ctrl"))
+                Sleep, 5
+            if (GetKeyState("Ctrl") || A_TickCount - t2 > 1500)
+                break
+        }
+    }
+    at := A_TickCount
+    SendEvent, {m down}
+    Sleep, 60
+    SendEvent, {m up}
+    if (own)
+        SendEvent, {Ctrl up}
+    SetKeyDelay, %oldDelay%, %oldDuration%
+    return at
+}
+
+; Mapping OFF, no GSPro, or the Remapper's own window: Ctrl+M goes on
+; to whatever is in front, as the same normal press.
+MulliganPlain() {
+    oldDelay := A_KeyDelay
+    oldDuration := A_KeyDuration
+    SetKeyDelay, 15, 60
+    SendEvent, ^m
+    SetKeyDelay, %oldDelay%, %oldDuration%
+}
+
+; For support: an M without Ctrl that Ctrl joins within 40 ms came
+; from something that sent the two the wrong way round.  GSPro has
+; had a bare M and no Ctrl+M.  Written down (at most every 2 s);
+; the key is not touched and nothing is sent.
+MulliganLoneM() {
+    global RemapActive
+    static last := 0
+    if (!RemapActive || GetKeyState("Ctrl") || A_TickCount - last < 2000)
+        return
+    t0 := A_TickCount
+    while (A_TickCount - t0 < 40) {
+        if (GetKeyState("Ctrl", "P")) {
+            last := A_TickCount
+            OcrTrace("Mulligan button: M arrived " . (A_TickCount - t0) . " ms BEFORE Ctrl - GSPro has had a bare M, not Ctrl+M (the two keys came the wrong way round)")
+            return
+        }
+        Sleep, 5
+    }
 }
 
 MulliganWatchWanted() {
@@ -7787,9 +8603,11 @@ MulliganWatchWanted() {
     return ClientRectByTitle(GSProWinNeedle, GSProWinExclude).found
 }
 
-MulliganPressed() {
+; GSPro has the Mulligan button's Ctrl+M (at: when its M went down);
+; the relief list's follow-up is looked for a moment later.
+MulliganPressed(at := 0) {
     global MulliganPressTick
-    MulliganPressTick := A_TickCount
+    MulliganPressTick := at ? at : A_TickCount
     SetTimer, MulliganCheck, -150
 }
 
@@ -7808,8 +8626,50 @@ MulliganFollowKeys(rel, sel := 0) {
     return (sel = n) ? ["{Enter}"] : [n . "", "{Enter}"]
 }
 
+; v5.4.0 (Bruce's bay, 2026-11-30: "Nothing happens when I hit the
+; mulligan button" on the hazard list, while the sheet showed MULLIGAN
+; + ENTER and the other relief buttons worked): when the screen watch
+; has the list up, the Mulligan button goes by the watch's read - the
+; one the sheet and the other relief buttons go by.  No second read,
+; no waiting for a scan in flight.  The highlight is looked at 0.35 s
+; after the press, so a GSPro that highlights Mulligan on Ctrl+M has
+; done so (then Enter alone takes it); a GSPro that does not gets
+; Mulligan's number first.  False: the watch has no such list - the
+; read below decides, as before.
+MulliganFromWatch() {
+    global ReliefWatchUp, ReliefLast, MulliganPressTick, MulliganHow
+    if (!MulliganWatchHas())
+        return false
+    ; the box's Ctrl must be up before a number key goes out
+    t0 := A_TickCount
+    while ((GetKeyState("Ctrl") && (A_TickCount - t0) < 500) || (A_TickCount - MulliganPressTick) < 350)
+        Sleep, 15
+    if (!MulliganWatchHas())
+        return false
+    rel := ReliefLast
+    sel := ReliefSelected(rel)
+    keys := MulliganFollowKeys(rel, sel)
+    if (!keys.MaxIndex())
+        return false
+    MulliganHow := "watch"
+    OcrTrace("Mulligan button on the relief list the screen watch has up (" . ReliefNote(rel) . "; highlighted " . sel . "): Ctrl+M, then " . ReliefKeysText(keys))
+    MulliganSend(keys)
+    return true
+}
+
+; The screen watch has GSPro 4's relief list up, Mulligan is a choice
+; on it and its words are in place right now.
+MulliganWatchHas() {
+    global ReliefWatchUp, ReliefLast
+    if (!ReliefWatchUp || !IsObject(ReliefLast) || !ReliefLast.found || ReliefLast.used || ReliefLast.gone)
+        return false
+    return ReliefFind(ReliefLast, "mulligan") && TextStillThere(ReliefLast.opts) = 1
+}
+
 MulliganFollowUp() {
-    global OcrBusy, MulliganPressTick
+    global OcrBusy, MulliganPressTick, MulliganHow
+    if (MulliganFromWatch())
+        return
     ; Up to 1.5 s after the press for a scan in flight to finish;
     ; this timer returns between checks so that scan keeps running.
     OcrStaleCheck()
@@ -7853,6 +8713,7 @@ MulliganFollowUp() {
         OcrTrace("Mulligan button: Ctrl+M only (" . ((IsObject(rel) && (rel.found || rel.header)) ? "no Mulligan on the relief list" : "no GSPro 4 relief list") . ")")
         return
     }
+    MulliganHow := "read"
     OcrTrace("Mulligan button on the GSPro 4 relief list (" . ReliefNote(rel) . "; highlighted " . sel . "): Ctrl+M, then " . ReliefKeysText(keys))
     MulliganSend(keys)
 }
@@ -7861,14 +8722,18 @@ MulliganFollowUp() {
 ; GSPro (SendSecondaryKey brings it to the front first).
 MulliganSend(keys) {
     global ReliefLast, ReliefExpectSel, ReliefLastAct, ReliefLastActTick
-    if (ReliefLastAct = "ReliefMulligan" && (A_TickCount - ReliefLastActTick) < 900)
+    if (ReliefLastAct = "ReliefMulligan" && (A_TickCount - ReliefLastActTick) < 900) {
+        OcrTrace("Mulligan button: pressed again within a second - nothing more sent")
         return
+    }
     ReliefLastAct := "ReliefMulligan"
     for i, k in keys {
         if (i > 1)
             Sleep, 180   ; GSPro takes the pick before Enter
-        if (!SendSecondaryKey(k))
+        if (!SendSecondaryKey(k)) {
+            OcrTrace("Mulligan button: " . k . " NOT sent - GSPro did not come to the front")
             break
+        }
     }
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
@@ -8212,17 +9077,43 @@ Return
 ;  and Enter.  No list, or no Mulligan on it (mulligans off): nothing
 ;  more is sent, so Enter never takes a drop or rehit by mistake.
 ;  Mapping OFF, or GSPro not the active window: not watched at all.
+;
+;  v5.4.0 (Bruce on the bay, 2026-11-30).  "When the code is running
+;  its like i have to hold or hit the mulligan alot of times even
+;  when not in a hazard"; Ctrl+M on a keyboard "did work right away";
+;  with the Remapper closed GSPro took the button "more often", not
+;  always.  His box sends Ctrl and M in the same instant.  His ruling
+;  that day, which replaces "untouched" above: the Remapper takes the
+;  box's Ctrl+M and gives GSPro "a normal press that a normal person
+;  would, so the game can see it - but it also can't take forever".
+;    $^m (no ~): the box's own M is kept back; MulliganKey sends
+;  GSPro a whole Ctrl+M (MulliganPress) - Ctrl down, 60 ms, M held
+;  60 ms, both up - the press SendSecondaryKey has given every FN key
+;  since v5.0, with a look at Ctrl before the M goes down.  It
+;  goes out when the box has let go of its keys, so that the whole
+;  press is this program's: at the end of a tap, after a quarter
+;  second for a button that is held ("when I hold Mulligan, it seems
+;  to work" - Bruce, on v5.3.1), and 60 ms after the last one for a
+;  box that lets go in the same instant (it may send the key again
+;  and again while held).  Ctrl first, then M, as a hand does it.
+;  One press for one press: a held key's repeats and a burst of
+;  Ctrl+M within 0.3 s are dropped.
+;    NO #If on this hotkey (v5.3.0 had two): a hotkey under #If makes
+;  Windows wait for the program's answer at every Ctrl+M, and the
+;  program cannot answer while it copies the screen.  Whether that
+;  cost the box its key was not shown - a test's key waits for that
+;  answer, a box's does not - but nothing on this key waits now.
+;    Mapping OFF, no GSPro, or the Remapper's own window in front:
+;  the key goes on to whatever is in front, as the same normal press.
+;    Another program in front (v5.3.0, a video on another screen):
+;  GSPro is brought forward and gets the press; that program does not.
+;    For support: the trace says how long the box held its keys, and
+;  an M that arrives BEFORE its Ctrl (MulliganLoneM, ~*m: the key is
+;  not touched, only written down) - a press no program can mend.
 ; ============================================================
-; v5.3.0 (Bruce, 2026-11-27): another window in front (a video or a
-; stats page on another screen) - the box's Ctrl+M goes to GSPro: GSPro
-; is brought forward and gets the Ctrl+M as a held keypress, then the
-; same relief follow-up.  (Windows cannot tell the box from a keyboard:
-; with mapping ON, Ctrl+M typed in another program does this too.)
-#If (RemapActive && MulliganWatchWanted() && !GsproIsFront())
-^m::MulliganToGspro()
-#If (RemapActive && MulliganWatchWanted())
-~^m::MulliganPressed()
 #If
+$^m::MulliganKey()
+~*m::MulliganLoneM()
 
 ; ============================================================
 ;  BOX KEY HOTKEYS  (active only when RemapActive)
@@ -8535,11 +9426,16 @@ BuilderRepaint:
 Return
 
 ScreenWatchTick:
+    swBusy0 := OcrBusySince, swT0 := 0, swT1 := 0
+    DllCall("QueryPerformanceCounter", "Int64*", swT0)
     try {
         ScreenWatchStep()
     } catch appErr {
         LogAppError("ScreenWatch", appErr)
     }
+    DllCall("QueryPerformanceCounter", "Int64*", swT1)
+    if (OcrBusySince = swBusy0)     ; (a look that made a read is long by design)
+        ScreenWatchNoteTime(swT0, swT1)
     ; Right after a choice was taken the screen is about to close:
     ; look every 150 ms for a moment (two looks without it and the
     ; sheet is gone), then back to the easy pace.

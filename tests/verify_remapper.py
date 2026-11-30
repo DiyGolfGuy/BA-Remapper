@@ -561,8 +561,9 @@ UiSmoke:
         ScrambleAutoPick := false, ScrambleArmedTick := 0, ScrambleLastUses := "", ScrambleResetReads()
         ScrambleBoxPick := 0
         ; ---- v5.2.1 Mulligan button ----
-        ; The box's Ctrl+M reaches GSPro untouched (the sink logs it
-        ; between F8 and F9); with no relief list nothing follows it.
+        ; The box's Ctrl+M reaches GSPro (v5.4.0: as a normal press of
+        ; this program's own; the sink logs it between F8 and F9); with
+        ; no relief list nothing follows it.
         SendSecondaryKey("{F8}")
         mulBefore := MulliganPressTick
         SendLevel, 1
@@ -571,6 +572,87 @@ UiSmoke:
         Sleep, 1200
         Assert(MulliganPressTick > mulBefore, "The box's Ctrl+M is watched while GSPro is in front")
         SendSecondaryKey("{F9}")
+        ; ---- v5.4.0: the Mulligan button's press ----
+        ; Bruce's bay, 2026-11-30: with the Remapper running the box's
+        ; Mulligan button had to be held or hit many times, also in
+        ; play; Ctrl+M on a keyboard worked at once; with the Remapper
+        ; closed GSPro took the button more often, not always.  His box
+        ; sends Ctrl and M in the same instant.  His ruling: the
+        ; Remapper takes that key and gives GSPro a normal press.
+        ; (1) Another process sends what such a box sends - Ctrl down,
+        ; M down, M up, Ctrl up in ONE SendInput call, nothing between
+        ; them, and not AutoHotkey's Send, so this program takes it for
+        ; a real key - four times.  GSPro's stand-in must see four M
+        ; presses, each held 40 ms or more, each with Ctrl down.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 4`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 500`n}`nExitApp`n", %A_ScriptDir%\tap2.ahk
+        WinActivate, GSPro BA Remapper regression target
+        WinWaitActive, GSPro BA Remapper regression target, , 2
+        SendSecondaryKey("{F6}")
+        mulBefore := MulliganPressTick
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap2.ahk", , , tapPid
+        Sleep, 3600
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        FileAppend, % "NOTE: four Ctrl+M presses with no time between their keys (as Bruce's box sends them): GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl; Ctrl down [" . tp.lead . "] ms before M); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four instant Ctrl+M presses (all four key events at once, as the box sends them) reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
+        ; (2) Four 60 ms taps while this program is busy in pieces of
+        ; 150 ms (as it is while it copies the screen; it answers
+        ; Windows between the pieces): four normal presses again -
+        ; late by a piece at most, none lost, none doubled.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nSendLevel, 1`nSetKeyDelay, -1, -1`nLoop, 4`n{`nSendEvent, {Ctrl down}{m down}`nSleep, 60`nSendEvent, {m up}{Ctrl up}`nSleep, 440`n}`nExitApp`n", %A_ScriptDir%\tap.ahk
+        WinActivate, GSPro BA Remapper regression target
+        WinWaitActive, GSPro BA Remapper regression target, , 2
+        SendSecondaryKey("{F6}")
+        mulBefore := MulliganPressTick
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap.ahk", , , tapPid
+        Sleep, 250
+        Loop, 26 {
+            DllCall("Sleep", "UInt", 150)       ; busy: nothing is answered
+            Sleep, -1                           ; ... then Windows gets its answers
+        }
+        Sleep, 700
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl; Ctrl down [" . tp.lead . "] ms before M); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four 60 ms Ctrl+M taps while the program is busy reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
+        ; (3) A box that sends its Ctrl+M over and over while the button
+        ; is held: eight instant ones 40 ms apart are ONE press for GSPro.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 8`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 40`n}`nExitApp`n", %A_ScriptDir%\tap3.ahk
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap3.ahk", , , tapPid
+        Sleep, 2200
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro, sent when the burst is over: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
+        ; (4) The same slower than the 60 ms this program waits for the
+        ; burst to end: six instant ones 75 ms apart.  The second one
+        ; lets go of Ctrl while this program's own Ctrl is down ahead of
+        ; its M; the M must still not go down without Ctrl.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 6`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 75`n}`nExitApp`n", %A_ScriptDir%\tap4.ahk
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap4.ahk", , , tapPid
+        Sleep, 2600
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A slower burst (six instant Ctrl+M 75 ms apart) is one normal press too, its M never without Ctrl: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
+        ; Recenter's click: the middle of its button.  The reader's box
+        ; as it came back on Bruce's screenshot (one line under the word,
+        ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
+        ; click goes to 2031.  No button's edges around the word (one
+        ; paint everywhere; paint that changes every few lines): the
+        ; box's own middle, as before.
+        rp1 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(1984, 2078))
+        rp2 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(0, 99999))
+        rp3 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(2055, 2070))
+        Assert(rp1[1] = 1579 && rp1[2] = 2031 && rp2[2] = 2063 && rp3[2] = 2063, "Recenter is clicked in the middle of its button when the reader's box stands a line too low; without a button's edges, in the box's middle (" . rp1[1] . "," . rp1[2] . " / " . rp2[2] . " / " . rp3[2] . ")")
         Assert(MulliganFollowKeys("").MaxIndex() = "" && MulliganFollowKeys({found: false, opts: []}).MaxIndex() = "" && ReliefKeysText(MulliganFollowKeys({found: true, opts: [{text: "REHIT"}, {text: "MULLIGAN"}]})) = "2 {Enter}" && MulliganFollowKeys({found: true, opts: [{text: "LATERAL DROP"}, {text: "FLAG LINE"}, {text: "REHIT"}]}).MaxIndex() = "", "Mulligan's number and Enter only when Mulligan is a choice")
         ; v5.2.2: a title is the leading capital words of its line, so
         ; GSPro's callout or a map label on the same row (one OCR line)
@@ -591,6 +673,43 @@ UiSmoke:
             , {text: "MULLIGAN", x: 900, y: 382, w: 128, h: 40}, {text: "From your last spot · 200 yd to pin", x: 870, y: 432, w: 158, h: 30}]
         orel := ReliefParse(ob)
         Assert(ReliefNote(orel) = "1 choices: 1 REHIT" && !MulliganFollowKeys(orel).MaxIndex(), "OB with a callout title on Rehit's row: the panel column wins, no Mulligan (" . ReliefNote(orel) . ")")
+        ; Bruce's trace (2026-11-30): a five-choice list, PLAY IT AS IT
+        ; LIES second.  Every job goes by the choice's name, wherever
+        ; its number is; Next Option goes round all five.
+        five := [{text: "RELIEF OPTIONS", x: 55, y: 300, w: 230, h: 24}
+            , {text: "1 LATERAL DROP +1", x: 80, y: 380, w: 650, h: 40}, {text: "Rough · 160 yd to pin", x: 157, y: 430, w: 270, h: 30}
+            , {text: "PLAY IT AS IT LIES", x: 157, y: 530, w: 400, h: 40}, {text: "Penalty area · 150 yd to pin", x: 157, y: 580, w: 330, h: 30}
+            , {text: "FLAG LINE +1", x: 157, y: 680, w: 573, h: 40}, {text: "Rough · 163 yd to pin", x: 157, y: 730, w: 270, h: 30}
+            , {text: "REHIT +1", x: 157, y: 830, w: 573, h: 40}, {text: "From your last spot · 163 yd to pin", x: 157, y: 880, w: 420, h: 30}
+            , {text: "MULLIGAN NO STROKE", x: 157, y: 980, w: 573, h: 40}, {text: "Replay the shot, it doesn't count", x: 157, y: 1030, w: 380, h: 30}]
+        frel := ReliefParse(five)
+        Assert(ReliefNote(frel) = "5 choices: 1 LATERAL DROP, 2 PLAY IT AS IT LIES, 3 FLAG LINE, 4 REHIT, 5 MULLIGAN" && ReliefKeysText(ReliefPlan("Rehit", frel, 1).keys) = "4 {Enter}" && ReliefKeysText(ReliefPlan("ReliefFlagLine", frel, 1).keys) = "3 {Enter}"
+            && ReliefKeysText(ReliefPlan("ReliefMulligan", frel, 1).keys) = "5 {Enter}" && ReliefKeysText(MulliganFollowKeys(frel, 2)) = "5 {Enter}" && ReliefKeysText(MulliganFollowKeys(frel, 5)) = "{Enter}"
+            && ReliefKeysText(ReliefPlan("NextOption", frel, 4).keys) = "5" && ReliefKeysText(ReliefPlan("NextOption", frel, 5).keys) = "1" && ReliefKeysText(ReliefPlan("MoveForward", frel, 3).keys) = "f" && ReliefKeysText(ReliefPlan("MoveForward", frel, 2).keys) = ""
+            && YellowReliefLabel("NextOption", frel, 1) = "NEXT: 2 PLAY IT AS IT LIES" && YellowReliefLabel("DropRehit", frel, 2) = "ENTER: PLAY IT AS IT LIES"
+            , "Five choices with PLAY IT AS IT LIES (Bruce's trace): Rehit = 4 Enter, Flag Line = 3 Enter, Mulligan = 5 Enter, Next Option goes round, B / F only on Flag Line (" . ReliefNote(frel) . ")")
+        ; A title read in part.  The Windows reader on Bruce's penalty
+        ; area screenshot shrunk to 1280 x 796 (2026-11-30, as it came
+        ; back): "DROP" for LATERAL DROP, right of its detail line.
+        ; v5.4.0 before this: 3 choices, Flag Line first, Rehit = 2.
+        part := [{text: "RELIEF OPTIONS", x: 18, y: 111, w: 86, h: 9}, {text: "DROP", x: 98, y: 141, w: 26, h: 13}, {text: "+1", x: 253, y: 151, w: 11, h: 7}, {text: "Rough · 75 yd to pin", x: 56, y: 160, w: 94, h: 10}
+            , {text: "FLAG LINE", x: 55, y: 197, w: 46, h: 13}, {text: "+1", x: 253, y: 207, w: 10, h: 7}, {text: "Rough · 95 yd to pin", x: 56, y: 216, w: 94, h: 10}
+            , {text: "REHIT", x: 55, y: 253, w: 27, h: 13}, {text: "From your last spot ·", x: 56, y: 272, w: 94, h: 10}, {text: "MULLIGAN", x: 55, y: 308, w: 49, h: 13}
+            , {text: "74 yd to pin", x: 156, y: 272, w: 53, h: 11}, {text: "NO STROK", x: 216, y: 318, w: 42, h: 8}, {text: "Replay the shot, it doesn't count", x: 56, y: 328, w: 145, h: 11}]
+        prel := ReliefParse(part)
+        Assert(ReliefNote(prel) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 REHIT, 4 MULLIGAN" && prel.opts[1].x = 56 && ReliefKeysText(ReliefPlan("Rehit", prel, 2).keys) = "3 {Enter}" && ReliefKeysText(ReliefPlan("ReliefLateral", prel, 2).keys) = "1 {Enter}" && ReliefKeysText(MulliganFollowKeys(prel, 2)) = "4 {Enter}"
+            , "LATERAL DROP read as DROP (1280 x 796, the reader's own lines): still choice 1 by its whole name, Rehit stays 3, Mulligan 4 (" . ReliefNote(prel) . ")")
+        ; ... the same title read in two pieces (the second, right of
+        ; the title's place, is no choice by itself): one choice with
+        ; its whole name, not mended twice; a lone DROP beside the list
+        ; (a callout with its own detail line) is not a choice.
+        part[2] := {text: "LATERAL", x: 55, y: 141, w: 40, h: 13}
+        part.InsertAt(3, {text: "DROP", x: 98, y: 141, w: 26, h: 13})
+        prel2 := ReliefParse(part)
+        part.Push({text: "DROP", x: 330, y: 225, w: 26, h: 13}, {text: "Rough · 75 yd to pin · 1.0 yd uphill", x: 300, y: 244, w: 180, h: 10})
+        prel3 := ReliefParse(part)
+        Assert(ReliefNote(prel2) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 REHIT, 4 MULLIGAN" && ReliefNote(prel3) = ReliefNote(prel2) && ReliefTailName("LINE") = "FLAG LINE" && ReliefTailName("ZONE") = "DROP ZONE" && ReliefTailName("REHIT") = "" && ReliefTailName("LATERAL DROP") = ""
+            , "A title read in two pieces is one choice with its whole name; a callout's DROP beside the list is no choice (" . ReliefNote(prel2) . " / " . ReliefNote(prel3) . ")")
         ; Bruce's log (2026-11-24): on water the highlighted Mulligan card
         ; was not read.  Its white-on-blue number starts the line ~1.6
         ; title heights left of the title column; the grey numbers of
@@ -654,6 +773,7 @@ UiSmoke:
         WinWait, ahk_exe notepad.exe, , 10
         WinActivate, ahk_exe notepad.exe
         WinWaitActive, ahk_exe notepad.exe, , 3
+        Sleep, 400      ; a new press: 0.3 s or more after the last Ctrl+M
         mulBefore := MulliganPressTick
         SendLevel, 1
         SendEvent, ^m
@@ -855,6 +975,46 @@ CheatPixels(hwnd, name := "") {
     DllCall("DeleteDC", "Ptr", mdc)
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
     return out
+}
+
+; A button's flat paint from row y0 to row y1, another paint outside.
+RecenterTestPix(y0, y1, x, y) {
+    return (y >= y0 && y <= y1) ? 0x3B291E : 0x2A170F
+}
+
+; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
+; and the F2 after it: {n, min, list (ms each M was held), bare (M
+; presses without Ctrl down), lead (ms Ctrl was down before each M)}.
+TapParse(file) {
+    FileRead, tapEvents, %file%
+    res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
+    tapOn := false, mDown := 0, ctrl := false, ctrlAt := 0
+    Loop, Parse, tapEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260), up := (ev[2] = 257 || ev[2] = 261)
+        if (ev[3] = 117 && dn) {
+            res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
+            tapOn := true, mDown := 0
+        } else if (ev[3] = 113) {
+            tapOn := false
+        } else if (ev[3] = 17) {
+            if (dn && !ctrl)
+                ctrlAt := ev[1]
+            ctrl := dn ? true : (up ? false : ctrl)
+        } else if (tapOn && ev[3] = 77 && dn && !mDown) {
+            mDown := ev[1]
+            if (!ctrl)
+                res.bare += 1
+            else
+                res.lead .= (ev[1] - ctrlAt) . " "
+        } else if (tapOn && ev[3] = 77 && up && mDown) {
+            res.n += 1, res.list .= (ev[1] - mDown) . " ", res.min := Min(res.min, ev[1] - mDown), mDown := 0
+        }
+    }
+    return res
 }
 
 Assert(ok, message) {
@@ -1565,7 +1725,21 @@ ReliefShotSmoke:
             , ["relief-water-mulligan.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 1572, 2036]
             , ["relief-water-mulligan-picked.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1572, 2036]
             , ["relief-water-mulligan-callout.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1572, 2036]
-            , ["relief-water-mulligan-callout-row.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1572, 2036]]
+            , ["relief-water-mulligan-callout-row.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1572, 2036]
+            ; Bruce's screenshots of 2026-11-30 (GSPro after its update,
+            ; mulligans on; two courses).  A tenth field: read at four
+            ; picture sizes.  Recenter 0, 0: the screen has no such button
+            ; (the lie's preview: ALL OPTIONS / CONFIRM DROP).
+            , ["relief-dropzone.jpg", "DROP ZONE|REHIT|MULLIGAN", 1, "2 {Enter}", "2", "", "", 1566, 2033, 1]
+            , ["relief-dropzone-rehit.jpg", "DROP ZONE|REHIT|MULLIGAN", 2, "2 {Enter}", "3", "", "", 1566, 2035, 1]
+            , ["relief-dropzone-mulligan.jpg", "DROP ZONE|REHIT|MULLIGAN", 3, "2 {Enter}", "1", "", "", 1568, 2031, 1]
+            , ["relief-penalty-lateral.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 1560, 2028, 1]
+            , ["relief-penalty-flagline.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 2, "3 {Enter}", "3", "f", "b", 1562, 2031, 1]
+            , ["relief-penalty-rehit.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 3, "3 {Enter}", "4", "", "", 1563, 2030, 1]
+            , ["relief-penalty-mulligan.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1565, 2033, 1]
+            , ["relief-preview-lateral.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 0, 0, 1]
+            , ["relief-preview-flagline.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 2, "3 {Enter}", "3", "f", "b", 0, 0, 1]
+            , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -1575,6 +1749,11 @@ ReliefShotSmoke:
         more["relief-water-mulligan-picked.jpg"] := more["relief-water-mulligan.jpg"]
         more["relief-water-mulligan-callout.jpg"] := more["relief-water-mulligan.jpg"]
         more["relief-water-mulligan-callout-row.jpg"] := more["relief-water-mulligan.jpg"]
+        for i, f in ["relief-dropzone.jpg", "relief-dropzone-rehit.jpg", "relief-dropzone-mulligan.jpg"]
+            more[f] := "1 {Enter}|2 {Enter}|3 {Enter}|||3 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
+        for i, f in ["relief-penalty-lateral.jpg", "relief-penalty-flagline.jpg", "relief-penalty-rehit.jpg", "relief-penalty-mulligan.jpg", "relief-preview-lateral.jpg", "relief-preview-flagline.jpg"]
+            more[f] := more["relief-water-mulligan.jpg"]
+        more["relief-ob-mulligan.jpg"] := "1 {Enter}|2 {Enter}||||2 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
         ; v5.2.1 cheat sheet labels [Drop Ball, Next Option, Move Forward, Move Back, OB Rehit] and the Mulligan button's follow-up
         labels := {}
         labels["relief-water-lateral.jpg"] := "ENTER: LATERAL|NEXT: 2 FLAG LINE|||REHIT + ENTER|mulligan:"
@@ -1584,22 +1763,41 @@ ReliefShotSmoke:
         labels["relief-water-mulligan-picked.jpg"] := "ENTER: MULLIGAN|NEXT: 1 LATERAL|||REHIT + ENTER|mulligan:{Enter}"
         labels["relief-water-mulligan-callout.jpg"] := labels["relief-water-mulligan-picked.jpg"]
         labels["relief-water-mulligan-callout-row.jpg"] := labels["relief-water-mulligan-picked.jpg"]
+        labels["relief-dropzone.jpg"] := "ENTER: DROP ZONE|NEXT: 2 REHIT|||REHIT + ENTER|mulligan:3 {Enter}"
+        labels["relief-dropzone-rehit.jpg"] := "ENTER: REHIT|NEXT: 3 MULLIGAN|||REHIT + ENTER|mulligan:3 {Enter}"
+        labels["relief-dropzone-mulligan.jpg"] := "ENTER: MULLIGAN|NEXT: 1 DROP ZONE|||REHIT + ENTER|mulligan:{Enter}"
+        labels["relief-penalty-lateral.jpg"] := "ENTER: LATERAL|NEXT: 2 FLAG LINE|||REHIT + ENTER|mulligan:4 {Enter}"
+        labels["relief-penalty-flagline.jpg"] := "ENTER: FLAG LINE|NEXT: 3 REHIT|CLOSER (F)|FURTHER BACK (B)|REHIT + ENTER|mulligan:4 {Enter}"
+        labels["relief-penalty-rehit.jpg"] := "ENTER: REHIT|NEXT: 4 MULLIGAN|||REHIT + ENTER|mulligan:4 {Enter}"
+        labels["relief-penalty-mulligan.jpg"] := "ENTER: MULLIGAN|NEXT: 1 LATERAL|||REHIT + ENTER|mulligan:{Enter}"
+        labels["relief-preview-lateral.jpg"] := labels["relief-penalty-lateral.jpg"]
+        labels["relief-preview-flagline.jpg"] := labels["relief-penalty-flagline.jpg"]
+        labels["relief-ob-mulligan.jpg"] := "ENTER: REHIT|NEXT: 2 MULLIGAN|||REHIT + ENTER|mulligan:2 {Enter}"
         for i, s in shots {
             src := LoadPicture(dir . "\" . s[1])
             VarSetCapacity(bm, 32, 0)
             DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
             W := NumGet(bm, 4, "Int"), H := NumGet(bm, 8, "Int")
             ; as captured, and shrunk to a 1920-wide window (a 1080p
-            ; projector: the 2x read path)
-            for k, tw in [W, 1920] {
+            ; projector: the 2x read path); the 2026-11-30 screenshots
+            ; also at 2560 wide (1600 lines) and 1280 wide (800 lines:
+            ; the 3x read path).  At those two the names are compared
+            ; the way the sheet prints them (a letter read wrong on a
+            ; small picture does not change a known name).
+            wantShort := ""
+            for j, nm in StrSplit(s[2], "|")
+                wantShort .= (j > 1 ? "|" : "") . ReliefShortName(nm)
+            for k, tw in (s.MaxIndex() >= 10 ? [W, 2560, 1920, 1280] : [W, 1920]) {
                 th := Round(H * tw / W)
                 hbm := (tw = W) ? src : ShotScaled(src, W, H, tw, th)
                 win := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
                 rel := ReliefRead(win, Func("ShotRead").Bind(hbm))
                 sel := ReliefSelected(rel, Func("ShotPixel").Bind(hbm))
-                names := ""
+                names := "", gotShort := ""
                 for j, o in rel.opts
-                    names .= (j > 1 ? "|" : "") . o.text
+                    names .= (j > 1 ? "|" : "") . o.text, gotShort .= (j > 1 ? "|" : "") . ReliefShortName(o.text)
+                if (tw != W && tw != 1920 && gotShort = wantShort)
+                    names := s[2]
                 plans := []
                 for j, a in ["Rehit", "NextOption", "MoveForward", "MoveBack", "DropRehit"]
                     plans.Push(ReliefKeysText(ReliefPlan(a, rel, sel).keys))
@@ -1616,9 +1814,10 @@ ReliefShotSmoke:
                 ScrambleNote(lab = labels[s[1]] ? "PASS" : "FAIL", "  sheet labels [" . lab . "]")
                 rc := ReliefFindRecenter(win, Func("ShotRead").Bind(hbm))
                 f := tw / W
-                rcOk := IsObject(rc) && Abs(rc.x + rc.w / 2 - s[8] * f) <= 60 * f + 4 && Abs(rc.y + rc.h / 2 - s[9] * f) <= 25 * f + 4
+                rp := IsObject(rc) ? ReliefRecenterPoint(rc, Func("ShotPixel").Bind(hbm)) : [0, 0]
+                rcOk := s[8] ? (IsObject(rc) && Abs(rp[1] - s[8] * f) <= 60 * f + 4 && Abs(rp[2] - s[9] * f) <= 25 * f + 4) : !IsObject(rc)
                 ok := ok && rcOk
-                ScrambleNote(ok ? "PASS" : "FAIL", "  new actions [" . extra . "]; Recenter " . (IsObject(rc) ? "at " . Round(rc.x + rc.w / 2) . "," . Round(rc.y + rc.h / 2) . " (want " . Round(s[8] * f) . "," . Round(s[9] * f) . ")" : "not found"))
+                ScrambleNote(ok ? "PASS" : "FAIL", "  new actions [" . extra . "]; Recenter " . (IsObject(rc) ? "clicked at " . rp[1] . "," . rp[2] . " (the line's box " . rc.x . "," . rc.y . " " . rc.w . "x" . rc.h . ")" : "not found") . (s[8] ? " (want " . Round(s[8] * f) . "," . Round(s[9] * f) . ")" : " (want none: no such button on this screen)"))
                 ScrambleNote(ok ? "PASS" : "FAIL", s[1] . " at " . tw . "x" . th . ": " . (rel.found ? ReliefNote(rel) : "no panel") . "; highlighted " . sel . " (want " . s[3] . "); OB Rehit [" . plans[1] . "] Next Option [" . plans[2] . "] Move Forward [" . plans[3] . "] Move Back [" . plans[4] . "] Drop Ball/Rehit [" . plans[5] . "]")
                 if (!ok) {
                     fails += 1
@@ -1668,13 +1867,15 @@ ReliefShotSmoke:
         ; The cheap looks on Bruce's screenshots, as captured and at 1920
         ; wide: the relief panel only on relief screens, the scramble
         ; cards only on scramble screens.
-        for i, f in ["relief-water-lateral.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan-picked.jpg", "gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p-select.jpg"] {
+        for i, f in ["relief-water-lateral.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan-picked.jpg", "gspro-2p.jpg", "gspro-3p.jpg", "gspro-4p-select.jpg"
+            , "relief-dropzone.jpg", "relief-dropzone-rehit.jpg", "relief-dropzone-mulligan.jpg", "relief-penalty-lateral.jpg", "relief-penalty-flagline.jpg", "relief-penalty-rehit.jpg", "relief-penalty-mulligan.jpg", "relief-preview-lateral.jpg", "relief-preview-flagline.jpg", "relief-ob-mulligan.jpg"] {
             src := LoadPicture(dir . "\" . f)
             VarSetCapacity(bm, 32, 0)
             DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
             W := NumGet(bm, 4, "Int"), H := NumGet(bm, 8, "Int")
             isRelief := InStr(f, "relief") ? 1 : 0
-            for k, tw in [W, 1920] {
+            ; (the 2026-11-30 screenshots also at 2560 and 1280 wide)
+            for k, tw in (i > 7 ? [W, 2560, 1920, 1280] : [W, 1920]) {
                 th := Round(H * tw / W)
                 hbm := (tw = W) ? src : ShotScaled(src, W, H, tw, th)
                 dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
@@ -1684,8 +1885,15 @@ ReliefShotSmoke:
                 sl := ScrambleBoxLook(lwin, dc) ? 1 : 0
                 DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
                 DllCall("DeleteDC", "Ptr", dc)
-                ok := ((rl.up ? 1 : 0) = isRelief) && (sl = 1 - isRelief)
-                ScrambleNote(ok ? "PASS" : "FAIL", "screen watch look, " . f . " at " . tw . "x" . th . ": relief panel " . (rl.up ? "seen" : "not seen") . " (panel " . Round(rl.panel * 100) . "%, cards " . Round((rl.card + rl.blue) * 100) . "%), scramble cards " . (sl ? "seen" : "not seen"))
+                ; The 2026-11-30 screenshots: the watch reads the corner on
+                ; "any" (dark flat paint, whatever its colour); the panel's
+                ; own colours ("up") depend on whether one sample row meets
+                ; the panel's title band, which a few pixels decide - it
+                ; is logged.  (After a read that saw no list, "up" lets the
+                ; next read come at once instead of after 3 s.)
+                seen := (i > 7) ? (rl.any ? 1 : 0) : (rl.up ? 1 : 0)
+                ok := (seen = isRelief) && (sl = 1 - isRelief)
+                ScrambleNote(ok ? "PASS" : "FAIL", "screen watch look, " . f . " at " . tw . "x" . th . ": relief panel " . (seen ? "seen" : "not seen") . " (panel " . Round(rl.panel * 100) . "%, cards " . Round((rl.card + rl.blue) * 100) . "%, dark flat " . Round(rl.flat * 100) . "%, by its colours " . (rl.up ? 1 : 0) . "), scramble cards " . (sl ? "seen" : "not seen"))
                 if (!ok)
                     fails += 1
                 if (hbm != src)
@@ -2108,6 +2316,142 @@ ReliefShotSmoke:
         }
         DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
         ScrambleLearned := ncLearned
+        ; ---- v5.4.0: GSPro's SCOUT bar ----
+        ; The bar's words as the reader gives them (from Bruce's bay
+        ; photos, 2026-11-30): the bar; the bar with SCOUT misread; and
+        ; the bars that are not it - the relief list's bottom bar, a
+        ; dialog with Cancel / Reset / Clubs.
+        sp := ScoutParse([{text: "SCOUT Arrows move the target . Click to place it . Scroll zoom . Q / E or right-drag rotate . G grid . D balls: all", x: 400, y: 1400, w: 600, h: 18}
+            , {text: "CANCEL Esc", x: 392, y: 1436, w: 100, h: 20}, {text: "CLUBS M", x: 585, y: 1436, w: 85, h: 20}, {text: "RESET A", x: 682, y: 1436, w: 85, h: 20}
+            , {text: "GO TO PIN W", x: 778, y: 1436, w: 110, h: 20}, {text: "AIM HERE J", x: 898, y: 1436, w: 108, h: 20}])
+        sp2 := ScoutParse([{text: "SC0UT Arrows move the target", x: 400, y: 1400, w: 300, h: 18}, {text: "CANCEL Esc - + CLUBS M RESET A GO TO PIN W AIM HERE J", x: 392, y: 1436, w: 615, h: 20}])
+        sp3 := ScoutParse([{text: "- + RECENTER FURTHER BACK CLOSER PREVIEW LIE", x: 392, y: 1436, w: 615, h: 20}])
+        sp4 := ScoutParse([{text: "CLUBS", x: 392, y: 1400, w: 80, h: 20}, {text: "RESET", x: 500, y: 1436, w: 80, h: 20}, {text: "CANCEL", x: 600, y: 1436, w: 80, h: 20}])
+        sp5 := ScoutParse([{text: "SCOUT", x: 392, y: 1400, w: 80, h: 20}, {text: "Shot Options", x: 500, y: 1436, w: 80, h: 20}])
+        ok := sp.found && sp.n >= 8 && sp.boxes.Length() = 6 && sp2.found && !sp3.found && !sp4.found && !sp5.found
+        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT bar words: the bar is known (" . sp.n . " of its words, " . sp.boxes.Length() . " lines), also with SCOUT misread (" . sp2.found . ": " . sp2.hits . "); the relief list's bottom bar (" . sp3.found . "), a Cancel / Reset / Clubs dialog (" . sp4.found . ") and the word SCOUT alone (" . sp5.found . ") are not it")
+        if (!ok)
+            fails += 1
+        sj := ScoutJobs(), sf := ScoutFnJobs()
+        ok := sj.putt.key = "w" && sj.flyover.key = "g" && sj.teeleft.key = "m" && sj.teeright.key = "{Esc}" && sf.left.key = "q" && sf.right.key = "e" && sf.up.key = "@wheelup" && sf.down.key = "@wheeldown"
+            && !sj.HasKey("up") && !sj.HasKey("left") && !sj.HasKey("shotcam") && !sj.HasKey("resetaim") && !sj.HasKey("heatmap") && !sj.HasKey("mulligan") && !sj.HasKey("clubup")
+        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT jobs: Putt W, Flyover G, Tee Left M, Tee Right Esc; FN + aim arrows Q / E / wheel; the aim arrows, Shot Cam, Reset Aim, Heat Map, Mulligan and the club buttons keep their own jobs")
+        if (!ok)
+            fails += 1
+        ; No SCOUT bar on any of Bruce's real screenshots (rounds, cards,
+        ; relief lists with their own bottom bar): the read says no.
+        scNo := 0, scNoLog := ""
+        for i, f in ["gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg"
+            , "relief-penalty-flagline.jpg", "relief-penalty-mulligan.jpg", "relief-preview-flagline.jpg", "relief-preview-lateral.jpg", "relief-dropzone.jpg", "relief-ob-mulligan.jpg"] {
+            src := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            fw := NumGet(bm, 4, "Int"), fh := NumGet(bm, 8, "Int")
+            fwin := {x: 0, y: 0, w: fw, h: fh}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(src))
+            sl := ShotLook("scout", fwin, src)
+            if (sr.found)
+                scNo += 1
+            scNoLog .= f . " " . (sr.found ? "FOUND [" . sr.hits . "]" : "no") . " (dark flat " . Round(sl.flat * 100) . "% in the middle, " . Round(sl.out * 100) . "% beside it, sign " . sl.sign . "); "
+            DllCall("DeleteObject", "Ptr", src)
+        }
+        ScrambleNote(scNo ? "FAIL" : "PASS", "SCOUT bar, Bruce's real screenshots without it: " . scNoLog)
+        if (scNo)
+            fails += 1
+        ; Bruce's real SCOUT screenshots (2026-11-30: the plain bar,
+        ; with CLUBS' arcs, and at the green with its grid), as captured
+        ; and shrunk to six picture sizes down to 1024 wide: the bar is
+        ; read, its place gives the sign, its words are found again on
+        ; the same picture and not on a round's view.  (What the relief
+        ; and scramble looks make of these screens is logged.)
+        rvSrc := LoadPicture(dir . "\gspro-2p.jpg")
+        VarSetCapacity(bm, 32, 0)
+        DllCall("GetObject", "Ptr", rvSrc, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+        rvW := NumGet(bm, 4, "Int"), rvH := NumGet(bm, 8, "Int")
+        for i, f in ["scout-fairway.jpg", "scout-clubs.jpg", "scout-green-grid.jpg"] {
+            src := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            fw := NumGet(bm, 4, "Int"), fh := NumGet(bm, 8, "Int")
+            rsBad := 0, rsLog := ""
+            for k, tw in [fw, 2560, 1920, 1600, 1366, 1280, 1024] {
+                th := Round(fh * tw / fw)
+                hbm := (tw = fw) ? src : ShotScaled(src, fw, fh, tw, th)
+                rv := ShotScaled(rvSrc, rvW, rvH, tw, th)
+                fwin := {found: true, x: 0, y: 0, w: tw, h: th}
+                sr := ScoutRead(fwin, Func("ShotRead").Bind(hbm))
+                sl := ShotLook("scout", fwin, hbm)
+                rl := ShotLook("relief", fwin, hbm)
+                wA := sr.found ? ShotWords(sr.boxes, hbm, hbm) : -9, wB := sr.found ? ShotWords(sr.boxes, hbm, rv) : -9
+                okS := sr.found && sl.sign && wA = 1 && wB = 0
+                if (!okS)
+                    rsBad += 1
+                scText := ""
+                if (!sr.found) {
+                    for li, ln in sr.lines
+                        scText .= ln.text . " / "
+                }
+                rsLog .= tw . "x" . th . ": " . (sr.found ? "read at " . sr.scale . "x (" . sr.n . " words)" : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 260) . "}") . ", dark flat " . Round(sl.flat * 100) . "% (beside " . Round(sl.out * 100) . "%) sign " . sl.sign . ", words still there " . wA . " / gone " . wB . ", relief look " . (rl.up ? "up" : "quiet") . "; "
+                DllCall("DeleteObject", "Ptr", rv)
+                if (hbm != src)
+                    DllCall("DeleteObject", "Ptr", hbm)
+            }
+            DllCall("DeleteObject", "Ptr", src)
+            ScrambleNote(rsBad ? "FAIL" : "PASS", "SCOUT bar, Bruce's real screenshot " . f . ": " . rsLog)
+            if (rsBad)
+                fails += 1
+        }
+        DllCall("DeleteObject", "Ptr", rvSrc)
+        ; The bar drawn to the real bar's measurements, at five picture
+        ; sizes (other picture shapes than Bruce's 16:10): read, its
+        ; place gives the sign, its words are found again on the same
+        ; picture and not on the view without the bar.
+        scBad := 0, scLog := ""
+        for i, sz in [[1920, 1200], [1920, 1080], [1280, 800], [2560, 1440], [3840, 2160]] {
+            sbm := ScoutPicture(sz[1], sz[2], true), sbn := ScoutPicture(sz[1], sz[2], false)
+            fwin := {x: 0, y: 0, w: sz[1], h: sz[2]}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(sbm))
+            srn := ScoutRead(fwin, Func("ShotRead").Bind(sbn))
+            sl := ShotLook("scout", fwin, sbm), sln := ShotLook("scout", fwin, sbn)
+            wA := sr.found ? ShotWords(sr.boxes, sbm, sbm) : -9, wB := sr.found ? ShotWords(sr.boxes, sbm, sbn) : -9
+            okS := sr.found && !srn.found && sl.sign && !sln.sign && wA = 1 && wB = 0 && LookChanged(sl, sln, false) >= 2
+            if (!okS)
+                scBad += 1
+            scText := ""
+            for li, ln in sr.lines
+                scText .= ln.text . " / "
+            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% (beside " . Round(sl.out * 100) . "%) / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
+            DllCall("DeleteObject", "Ptr", sbm), DllCall("DeleteObject", "Ptr", sbn)
+        }
+        ScrambleNote(scBad ? "FAIL" : "PASS", "SCOUT bar drawn to the real bar's measurements (a drawing, not GSPro): " . scLog)
+        if (scBad)
+            fails += 1
+        ; Other picture shapes.  Bruce's screenshots are 16:10; whether
+        ; GSPro sizes this bar by the picture's height or by its width
+        ; on a 16:9, 21:9, 4:3 or 5:4 picture is not known.  Drawn both
+        ; ways: the READ (what a Shot Cam press goes by) must find the
+        ; bar either way.  The look's sign is logged only - it serves a
+        ; bar opened without the box.
+        shBad := 0, shLog := ""
+        for i, sz in [[1920, 1080, 1.111], [3840, 2160, 1.111], [2560, 1080, 1.481], [2560, 1080, 1], [1600, 1200, 0.833], [1280, 1024, 0.781], [1280, 720, 1.111], [1366, 768, 1.112]] {
+            sbm := ScoutPicture(sz[1], sz[2], true, sz[3])
+            fwin := {x: 0, y: 0, w: sz[1], h: sz[2]}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(sbm))
+            sl := ShotLook("scout", fwin, sbm)
+            wA := sr.found ? ShotWords(sr.boxes, sbm, sbm) : -9
+            if (!sr.found || wA != 1)
+                shBad += 1
+            scText := ""
+            if (!sr.found) {
+                for li, ln in sr.lines
+                    scText .= ln.text . " / "
+            }
+            shLog .= sz[1] . "x" . sz[2] . " bar x" . sz[3] . ": " . (sr.found ? "read at " . sr.scale . "x (" . sr.n . " words), words still there " . wA : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", look " . Round(sl.flat * 100) . "% / " . Round(sl.out * 100) . "% sign " . sl.sign . "; "
+            DllCall("DeleteObject", "Ptr", sbm)
+        }
+        ScrambleNote(shBad ? "FAIL" : "PASS", "SCOUT bar drawn on other picture shapes, sized by height (x1) or by width (a drawing, not GSPro): " . shLog)
+        if (shBad)
+            fails += 1
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
         LoadProfile("Basic Secondary")
@@ -2124,7 +2468,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg", "scout", "course"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2166,6 +2510,25 @@ ReliefShotSmoke:
             ; may also leave a list up, so the watch gives GSPro 0.9 s
             ; before it believes the words are gone.
             closeShot := (j = 23 || j = 25 || j = 26)
+            ; Shot 27 (v5.4.0): Bruce on the bay, 2026-11-30 - on v5.3.1
+            ; the sheet still stayed up over the tee after Mulligan or
+            ; Enter.  GSPro does not take the list away at once: it stays
+            ; about a second after the press and goes while the watch is
+            ; reading it again.  (Shots 23 to 26 take it away in the
+            ; instant of the press, which the real program never does.)
+            fadeShot := (j = 27)
+            ; Shot 28 (v5.4.0): GSPro's SCOUT bar (drawn from Bruce's bay
+            ; photos).  The round's view; Shot Cam on the box and the bar
+            ; comes up; Putt, Flyover, Tee Left and Tee Right do the bar's
+            ; jobs without FN, FN + the aim arrows turn and zoom; Tee
+            ; Right (Cancel) closes it; then the bar opened another way.
+            scoutShot := (j = 28)
+            ; Shot 29 (v5.4.0): Bruce's screenshots of 2026-11-30 - other
+            ; courses and holes, GSPro after its update (drop zone, the
+            ; lie's preview, OB with a mulligan).  The round's view, then
+            ; each list in turn: the sheet must be up within 3 s with
+            ; that list's own Enter label, and go when the list goes.
+            courseShot := (j = 29)
             closeAct := (j = 23) ? "ReliefMulligan" : (j = 25) ? "Rehit" : "DropRehit"
             staleShot := (j = 24)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
@@ -2180,11 +2543,26 @@ ReliefShotSmoke:
                 sh := A_ScreenHeight, sw := Round(sh * 3438 / 2137)
             if (j >= 5 && !tall)
                 sx := Min(170, A_ScreenWidth - sw), sy := Min(36, A_ScreenHeight - sh)
+            ; Shots 28 and 29 read the picture's bottom edge (SCOUT's bar,
+            ; the relief bar's RECENTER): the whole picture stands above
+            ; the taskbar.  (At 150% Windows scale the taskbar is 72 px
+            ; tall; with the picture at y 36 it lay over the bottom 48 px
+            ; and both bars were read as taskbar - check run 142120747046.)
+            if (scoutShot || courseShot) {
+                SysGet, shotWA, MonitorWorkArea
+                sx := 0, sy := 0
+                if (sh > shotWABottom)
+                    sh := shotWABottom, sw := Round(sh * 3438 / 2137)
+            }
             ; shrunk smoothly first (like GSPro drawing at this size), so
             ; the window shows clean text rather than a jagged resize
             reliefBmp := 0
             g4shot := ""
-            if (drawn) {
+            if (scoutShot) {
+                showBmp := ScoutPicture(sw, sh, false)
+            } else if (courseShot) {
+                showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+            } else if (drawn) {
                 sh := Round(sw * 9 / 16)
                 g4shot := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4)
                 showBmp := g4shot.hbm
@@ -2196,7 +2574,7 @@ ReliefShotSmoke:
                 DllCall("DeleteObject", "Ptr", src)
                 if (boardFirst)
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
-                if (closeShot) {
+                if (closeShot || fadeShot) {
                     ; the round's view first (GSPro 4's board, drawn), the list after it, the round's view again
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm, afterBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
                     ReliefWatchSeen := "", ReliefWatchRetry := 0, ReliefWatchHold := 0, ReliefWatchWait := 0
@@ -2276,7 +2654,339 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (closeShot) {
+            if (scoutShot) {
+                Sleep, 2500
+                quiet0 := (!ScoutUp && !CheatVisible) ? 1 : 0
+                ScoutLastJob := ""
+                HandleBoxKeyDown("u")           ; Putt in the round: its own job
+                HandleBoxKeyUp("u")
+                own0 := (ScoutLastJob = "") ? 1 : 0
+                ; Shot Cam: GSPro opens SCOUT
+                sb := ScoutPicture(sw, sh, true)
+                GuiControl, Shot:, Static1, HBITMAP:%sb%
+                HandleBoxKeyDown("j")
+                HandleBoxKeyUp("j")
+                t1 := A_TickCount
+                while (!(ScoutUp && CheatVisible) && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                seenMs := A_TickCount - t1
+                Sleep, 500
+                shown := CheatShownText
+                WinGetPos, shX, shY, shW, shH, ahk_id %CheatHwnd%
+                topRight := (shX != "" && shX + shW // 2 > sx + sw // 2 && shY + shH // 2 < sy + sh // 2) ? 1 : 0
+                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
+                jobsOk := 1, jobsLog := ""
+                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:m"]] {
+                    ScoutLastJob := ""
+                    HandleBoxKeyDown(pair[1])
+                    HandleBoxKeyUp(pair[1])
+                    jobsLog .= ScoutLastJob . " "
+                    if (ScoutLastJob != pair[2])
+                        jobsOk := 0
+                    Sleep, 250
+                }
+                ; an aim arrow without FN moves the target: not a SCOUT job
+                ScoutLastJob := ""
+                HandleBoxKeyDown("Left")
+                HandleBoxKeyUp("Left")
+                arrowOwn := (ScoutLastJob = "" && ScoutUp) ? 1 : 0
+                ; FN held (Reset Aim): the arrows turn and zoom
+                HandleBoxKeyDown("a")
+                Sleep, 1100
+                fnShown := CheatShownText
+                HandleBoxKeyDown("Left")
+                HandleBoxKeyUp("Left")
+                fnJob1 := ScoutLastJob
+                Sleep, 150
+                HandleBoxKeyDown("Up")
+                HandleBoxKeyUp("Up")
+                fnJob2 := ScoutLastJob
+                HandleBoxKeyUp("a")
+                okFn := (InStr(fnShown, "FN HELD") && InStr(fnShown, "left=TURN LEFT") && InStr(fnShown, "right=TURN RIGHT") && InStr(fnShown, "up=ZOOM IN") && InStr(fnShown, "down=ZOOM OUT") && fnJob1 = "left:q" && fnJob2 = "up:@wheelup") ? 1 : 0
+                Sleep, 700
+                backShown := CheatShownText
+                okBack := (ScoutUp && InStr(backShown, "NO FN NEEDED") && InStr(backShown, "putt=GO TO PIN")) ? 1 : 0
+                ; Tee Right = CANCEL: GSPro closes SCOUT
+                ScoutLastJob := ""
+                HandleBoxKeyDown("v")
+                HandleBoxKeyUp("v")
+                cancelOk := (ScoutLastJob = "teeright:{Esc}") ? 1 : 0
+                rb := ScoutPicture(sw, sh, false)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                t2 := A_TickCount
+                while ((ScoutUp || CheatVisible) && A_TickCount - t2 < 6000)
+                    Sleep, 50
+                goneMs := A_TickCount - t2
+                Sleep, 700
+                ScoutLastJob := ""
+                HandleBoxKeyDown("u")
+                HandleBoxKeyUp("u")
+                own1 := (ScoutLastJob = "" && !ScoutUp && !CheatVisible) ? 1 : 0
+                ok := quiet0 && own0 && okSheet && seenMs <= 2500 && jobsOk && arrowOwn && okFn && okBack && cancelOk && goneMs <= 1500 && own1
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: sheet and jobs [" . fnJob1 . " " . fnJob2 . "] (" . okFn . "), FN let go: back (" . okBack . "); Tee Right ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
+                if (!ok)
+                    fails += 1
+                ; SCOUT opened another way (the mouse): no Shot Cam press -
+                ; the bar is seen by itself; and when it goes, so does the sheet
+                Sleep, 1500
+                sb := ScoutPicture(sw, sh, true)
+                GuiControl, Shot:, Static1, HBITMAP:%sb%
+                t3 := A_TickCount
+                while (!(ScoutUp && CheatVisible) && A_TickCount - t3 < 9000)
+                    Sleep, 50
+                selfMs := A_TickCount - t3
+                selfOk := (ScoutUp && CheatVisible) ? 1 : 0
+                rb := ScoutPicture(sw, sh, false)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                t4 := A_TickCount
+                while ((ScoutUp || CheatVisible) && A_TickCount - t4 < 6000)
+                    Sleep, 50
+                gone2 := A_TickCount - t4
+                ok := selfOk && selfMs <= 5000 && gone2 <= 1500
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar opened without the box: seen by itself after " . selfMs . " ms (" . selfOk . "), gone with the bar after " . gone2 . " ms")
+                if (!ok)
+                    fails += 1
+                ; Bruce's real SCOUT screenshots (2026-11-30) in the window,
+                ; the round's view in between: after Shot Cam the first is
+                ; seen and the sheet names the jobs; the other two (CLUBS'
+                ; arcs, the green with its grid) are seen by themselves,
+                ; no press; each time the bar goes, so does the sheet.
+                Sleep, 1500
+                realBad := 0, realLog := ""
+                for k, f in ["scout-fairway.jpg", "scout-clubs.jpg", "scout-green-grid.jpg"] {
+                    src := LoadPicture(dir . "\" . f)
+                    VarSetCapacity(bm, 32, 0)
+                    DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                    sb := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                    DllCall("DeleteObject", "Ptr", src)
+                    GuiControl, Shot:, Static1, HBITMAP:%sb%
+                    if (k = 1) {
+                        HandleBoxKeyDown("j")
+                        HandleBoxKeyUp("j")
+                    }
+                    t5 := A_TickCount
+                    while (!(ScoutUp && CheatVisible) && A_TickCount - t5 < 9000)
+                        Sleep, 50
+                    upMs := A_TickCount - t5
+                    Sleep, 500
+                    shown := CheatShownText
+                    upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
+                    hits := IsObject(ScoutLast) ? ScoutLast.hits : ""
+                    Sleep, 1500
+                    stayOk := (ScoutUp && CheatVisible) ? 1 : 0
+                    rb := ScoutPicture(sw, sh, false)
+                    GuiControl, Shot:, Static1, HBITMAP:%rb%
+                    t6 := A_TickCount
+                    while ((ScoutUp || CheatVisible) && A_TickCount - t6 < 6000)
+                        Sleep, 50
+                    goneMs := A_TickCount - t6
+                    if (!upOk || !stayOk || upMs > (k = 1 ? 2500 : 5000) || goneMs > 1500)
+                        realBad += 1
+                    realLog .= f . (k = 1 ? " after Shot Cam" : " by itself") . ": seen in " . upMs . " ms (" . upOk . "; read: " . hits . "), stayed " . stayOk . ", gone in " . goneMs . " ms; "
+                    Sleep, 1500
+                }
+                ScrambleNote(realBad ? "FAIL" : "PASS", "on screen " . sw . "x" . sh . ", Bruce's real SCOUT screenshots: " . realLog)
+                if (realBad)
+                    fails += 1
+            } else if (courseShot) {
+                Sleep, 2500
+                quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
+                crsBad := 0, crsLog := ""
+                ; (a third and fourth field: where RECENTER's word stands on
+                ; that screenshot, as shares of the picture - the click
+                ; point is then taken from the real screen, read and all,
+                ; and must be well inside the button: within 2% of the
+                ; picture's width and 1.2% of its height of the word's
+                ; middle; the button is 7.8% wide and 4.4% tall)
+                for ci, cs in [["relief-penalty-lateral.jpg", "right=ENTER: LATERAL", 0.45802, 0.95480], ["relief-penalty-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-penalty-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-penalty-rehit.jpg", "right=ENTER: REHIT", 0.45688, 0.95260], ["relief-preview-lateral.jpg", "right=ENTER: LATERAL"]
+                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"]] {
+                    src := LoadPicture(dir . "\" . cs[1])
+                    VarSetCapacity(bm, 32, 0)
+                    DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                    lb := ShotScaled(src, NumGet(bm, 4, "Int"), NumGet(bm, 8, "Int"), sw, sh)
+                    DllCall("DeleteObject", "Ptr", src)
+                    GuiControl, Shot:, Static1, HBITMAP:%lb%
+                    t1 := A_TickCount
+                    while (!(ReliefWatchUp && CheatVisible && InStr(CheatShownText, cs[2])) && A_TickCount - t1 < 8000)
+                        Sleep, 50
+                    upMs := A_TickCount - t1
+                    upOk := (ReliefWatchUp && CheatVisible && InStr(CheatShownText, cs[2])) ? 1 : 0
+                    upText := upOk ? "" : " [" . CheatShownText . "] read: " . (IsObject(ReliefLast) ? ReliefNote(ReliefLast) : "none")
+                    Sleep, 600
+                    rcNote := "", rcOk9 := 1
+                    if (cs.MaxIndex() >= 4) {
+                        t9 := A_TickCount
+                        while (OcrBusy && A_TickCount - t9 < 3000)
+                            Sleep, 30
+                        w9 := ReliefWatchWin()
+                        OcrLockTake()
+                        ln9 := ReliefFindRecenter(w9)
+                        OcrBusy := false
+                        pt9 := IsObject(ln9) ? ReliefRecenterPoint(ln9) : [0, 0]
+                        wantX := Round(sx + cs[3] * sw), wantY := Round(sy + cs[4] * sh)
+                        rcOk9 := (IsObject(ln9) && Abs(pt9[1] - wantX) <= sw * 0.02 && Abs(pt9[2] - wantY) <= sh * 0.012) ? 1 : 0
+                        rcNote := ", Recenter's click from the screen at " . pt9[1] . "," . pt9[2] . " (word at " . wantX . "," . wantY . (IsObject(ln9) ? "; the reader's box " . ln9.x . "," . ln9.y . " " . ln9.w . "x" . ln9.h : "; NOT READ") . "): " . rcOk9
+                    }
+                    rv := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                    GuiControl, Shot:, Static1, HBITMAP:%rv%
+                    t2 := A_TickCount
+                    while ((ReliefWatchUp || CheatVisible) && A_TickCount - t2 < 8000)
+                        Sleep, 50
+                    goneMs := A_TickCount - t2
+                    if (!upOk || upMs > 3000 || goneMs > 2500 || !rcOk9)
+                        crsBad += 1
+                    crsLog .= cs[1] . ": sheet up in " . upMs . " ms (" . upOk . ")" . upText . rcNote . ", gone in " . goneMs . " ms; "
+                    Sleep, 1200
+                }
+                ok := quiet && !crsBad
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ", Bruce's relief lists of 2026-11-30 (other courses and holes), the round's view in between (quiet first: " . quiet . "): " . crsLog)
+                if (!ok)
+                    fails += 1
+            } else if (fadeShot) {
+                ; The drawn round view has print (the player board's rows)
+                ; where the list's words stood, as the bay's tee view has
+                ; trees against the sky there.  Six rounds: the list goes
+                ; 30 to 250 ms into the watch's next read of it, or a fixed
+                ; second after the press; the box's Mulligan button, Aim
+                ; Right (Enter) and Tee Left (Rehit).  Each time the sheet
+                ; must go and Aim Left must be back on its own job.
+                ; The Mulligan button is pressed for real here (a Ctrl+M
+                ; keystroke through the keyboard hook, the list and the
+                ; sheet up): it must go by the screen watch's read ("watch").
+                Sleep, 2500
+                fadeBad := 0, fadeLog := "", phOpts := ""
+                for fi, fd in [["m", 30], ["m", 120], ["e", 30], ["e", 250], ["r", 60], ["m", -1000]] {
+                    MulliganHow := ""
+                    rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
+                    GuiControl, Shot:, Static1, HBITMAP:%rb%
+                    t1 := A_TickCount
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 9000)
+                        Sleep, 50
+                    up1 := (ReliefWatchUp && CheatVisible) ? 1 : 0
+                    Sleep, 500
+                    if (IsObject(ReliefLast) && ReliefLast.found) {
+                        phOpts := []
+                        for pi, po in ReliefLast.opts
+                            phOpts.Push({x: po.x, y: po.y, w: po.w, h: po.h, text: po.text, ax: po.ax})
+                    }
+                    act := (fd[1] = "m") ? "ReliefMulligan" : (fd[1] = "e") ? "DropRehit" : "Rehit"
+                    ReliefLastAct := "", ReliefLastActTick := 0
+                    if (fd[1] = "m") {
+                        SendLevel, 1                    ; the box's Mulligan button: a real Ctrl+M
+                        SendEvent, ^m
+                        SendLevel, 0
+                    } else if (fd[1] = "e") {
+                        HandleBoxKeyDown("Right")       ; no FN: Aim Right = Enter
+                        HandleBoxKeyUp("Right")
+                    } else {
+                        HandleBoxKeyDown("c")           ; no FN: Tee Left = Rehit + Enter
+                        HandleBoxKeyUp("c")
+                    }
+                    t2 := A_TickCount
+                    while (!(ReliefLastAct = act && ReliefLastActTick) && A_TickCount - t2 < 5000)
+                        Sleep, 20
+                    pressed := (ReliefLastAct = act && (fd[1] != "m" || MulliganHow = "watch")) ? 1 : 0
+                    pressMs := A_TickCount - t2     ; keystroke to the last key sent (v5.3.1, by its own read with the sheet up: 1265 to 1312 ms on this test PC)
+                    if (fd[1] = "m" && pressMs > 1000)
+                        pressed := 0
+                    ; GSPro still shows the list ...
+                    FadeBmp := ShotScaled(afterBmp, sw, sh, sw, sh)
+                    FadeMark := ReliefWatchConfirm, FadeSince := 0, FadeAt := 0
+                    if (fd[2] < 0) {
+                        Sleep, % -fd[2]
+                        GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+                        FadeAt := A_TickCount
+                    } else {
+                        ; ... and takes it away while the watch reads it again
+                        FadeDelay := fd[2], FadeArmed := true
+                        SetTimer, FadeSwapTick, 10
+                        t3 := A_TickCount
+                        while (!FadeAt && A_TickCount - t3 < 6000)
+                            Sleep, 20
+                        SetTimer, FadeSwapTick, Off
+                        FadeArmed := false
+                        if (!FadeAt) {
+                            GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+                            FadeAt := A_TickCount
+                            fadeLog .= "[no read came] "
+                        }
+                    }
+                    t4 := FadeAt
+                    while ((ReliefWatchUp || CheatVisible) && A_TickCount - t4 < 12000)
+                        Sleep, 50
+                    goneMs := A_TickCount - t4
+                    Sleep, 1200
+                    quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
+                    ; a box press now: no list - Aim Left keeps its own job
+                    ReliefLastAct := ""
+                    handled := ReliefNoFnPress("Left") ? 1 : 0
+                    own := (!handled && ReliefLastAct = "") ? 1 : 0
+                    okR := up1 && pressed && goneMs <= 2500 && quiet && own
+                    if (!okR)
+                        fadeBad += 1
+                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan (Ctrl+M keystroke, by the " . MulliganHow . ", keys out after " . pressMs . " ms)" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
+                    if (ReliefWatchUp || CheatVisible) {
+                        ; left standing by a failure: cleared for the next round
+                        ReliefWatchSet(false)
+                        CheatHide()
+                    }
+                    Sleep, 600
+                }
+                ScrambleNote(fadeBad ? "FAIL" : "PASS", "on screen, the list stays up after the press and goes while it is read again (as GSPro does - Bruce's bay, 2026-11-30): " . fadeLog)
+                if (fadeBad)
+                    fails += 1
+                ; The Mulligan button with the screen watch switched off
+                ; (both of its settings off): no sheet, no list known - the
+                ; button's own read finds the list, as in v5.2.1.
+                ReliefAutoSheet := false, ReliefNoFn := false
+                rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                Sleep, 1500
+                offUp := (ReliefWatchUp || CheatVisible) ? 1 : 0
+                ReliefLastAct := "", ReliefLastActTick := 0, MulliganHow := ""
+                SendLevel, 1
+                SendEvent, ^m
+                SendLevel, 0
+                t2 := A_TickCount
+                while (!(ReliefLastAct = "ReliefMulligan" && ReliefLastActTick) && A_TickCount - t2 < 5000)
+                    Sleep, 20
+                ok := !offUp && ReliefLastAct = "ReliefMulligan" && MulliganHow = "read"
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, the Mulligan button (Ctrl+M keystroke) with the screen watch switched off: no sheet (" . offUp . "), the button's own read found the list and took Mulligan [" . ReliefLastAct . ", by the " . MulliganHow . "] after " . (A_TickCount - t2) . " ms")
+                if (!ok)
+                    fails += 1
+                ab := ShotScaled(afterBmp, sw, sh, sw, sh)
+                GuiControl, Shot:, Static1, HBITMAP:%ab%
+                Sleep, 1200
+                ReliefAutoSheet := true, ReliefNoFn := true, ReliefLast := "", ReliefLastAct := ""
+                Sleep, 1500
+                ; The trap itself, set by hand: the watch holds a list whose
+                ; "words" are the round view's own print (what v5.3.1 was
+                ; left with), so its marks match at every look.  The check
+                ; read must take the sheet away all the same.
+                phStill := -9, netMs := -1, own := 0
+                if (IsObject(phOpts)) {
+                    ph := {found: true, header: true, opts: phOpts, at: A_TickCount, readAt: A_TickCount - 9000}
+                    TextStamp(ph.opts)
+                    phStill := TextStillThere(ph.opts)
+                    ReliefLast := ph, ReliefWatchUp := true, ReliefWatchMiss := 0, ReliefWatchConfirm := 0, ReliefLastActTick := 0, ReliefLastAct := ""
+                    t5 := A_TickCount
+                    Sleep, 250
+                    while ((ReliefWatchUp || CheatVisible) && A_TickCount - t5 < 15000)
+                        Sleep, 50
+                    netMs := A_TickCount - t5
+                    handled := ReliefNoFnPress("Left") ? 1 : 0
+                    own := (!handled && ReliefLastAct = "") ? 1 : 0
+                    if (ReliefWatchUp || CheatVisible) {
+                        ReliefWatchSet(false)
+                        CheatHide()
+                    }
+                }
+                ok := (phStill = 1) && netMs >= 0 && netMs <= 6000 && own
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, the watch holding a list that is not there, its marks matching the round view (set by hand; marks say still there: " . phStill . "): the check read took the sheet away after " . netMs . " ms and Aim Left kept its own job (" . own . ")")
+                if (!ok)
+                    fails += 1
+                DllCall("DeleteObject", "Ptr", reliefBmp), DllCall("DeleteObject", "Ptr", afterBmp)
+            } else if (closeShot) {
                 ; the board in the corner is read once and is not the list;
                 ; minutes of play later its wait stands at two minutes
                 Sleep, 4000
@@ -2531,6 +3241,8 @@ ReliefShotSmoke:
                         ReliefWatchWin()
                     DllCall("QueryPerformanceCounter", "Int64*", tc1)
                     awayWin := (tc1 - tc0) * 1000 / tcf / 50
+                    if (IsObject(ReliefLast))
+                        ReliefLast.readAt := A_TickCount     ; (the 8 s check read is not part of this figure)
                     DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
                     DllCall("QueryPerformanceCounter", "Int64*", tc0)
                     Loop, 20 {
@@ -2654,6 +3366,8 @@ ReliefShotSmoke:
                 ; 60 times, on this 1080p screen.
                 tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
                 DllCall("QueryPerformanceFrequency", "Int64*", tcf)
+                if (IsObject(ReliefLast))
+                    ReliefLast.readAt := A_TickCount     ; (the 8 s check read is not part of this figure)
                 DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
                 DllCall("QueryPerformanceCounter", "Int64*", tc0)
                 Loop, 60 {
@@ -2694,6 +3408,28 @@ ReliefShotSmoke:
                 ScrambleNote(ok ? "PASS" : "FAIL", "watch cost: " . Round(perLook, 2) . " ms wall / " . Round(cpuLook, 2) . " ms CPU per look (window check + relief look + scramble look); CPU use about " . Round(cpuLook / 4, 2) . "% of one core at most [" . parts . "]")
                 if (!ok)
                     fails += 1
+                ; v5.4.0: the highlighted choice, read at every press on the
+                ; list.  With the sheet up (a window left out of screen
+                ; copies) each read of the screen waits about a frame: 20
+                ; points one by one (before), or one copy for all of them.
+                if (IsObject(ReliefLast) && ReliefLast.found && CheatVisible) {
+                    tp0 := 0, tp1 := 0, tpf := 0
+                    DllCall("QueryPerformanceFrequency", "Int64*", tpf)
+                    DllCall("QueryPerformanceCounter", "Int64*", tp0)
+                    Loop, 3
+                        selOld := ReliefSelectedBy(ReliefLast, Func("ReliefScreenPixel"))
+                    DllCall("QueryPerformanceCounter", "Int64*", tp1)
+                    oldMs := (tp1 - tp0) * 1000 / tpf / 3
+                    DllCall("QueryPerformanceCounter", "Int64*", tp0)
+                    Loop, 3
+                        selNew := ReliefSelected(ReliefLast)
+                    DllCall("QueryPerformanceCounter", "Int64*", tp1)
+                    newMs := (tp1 - tp0) * 1000 / tpf / 3
+                    ok := (selOld = selNew) && selNew >= 1 && newMs < 80
+                    ScrambleNote(ok ? "PASS" : "FAIL", "watch cost, the highlighted choice with the sheet up: " . Round(newMs, 1) . " ms from one screen copy (point by point, as up to v5.3.1: " . Round(oldMs, 1) . " ms); both say choice " . selNew . " (" . selOld . ")")
+                    if (!ok)
+                        fails += 1
+                }
                 ReliefLastAct := ""
                 HandleBoxKeyDown("Right")   ; no FN: Drop Ball = Enter on Flag Line
                 HandleBoxKeyUp("Right")
@@ -2747,6 +3483,93 @@ ReliefShotSmoke:
         ExitApp, 1
     }
 Return
+
+; GSPro's SCOUT view, drawn after Bruce's bay photos (2026-11-30): the
+; bar 0.888 to 0.983 heights down, 0.766 heights wide, centred (as
+; measured on Bruce's screenshots of 2026-11-30) - SCOUT
+; and its hint line, then CANCEL Esc, - +, CLUBS M, RESET A, GO TO PIN
+; W and the blue AIM HERE J; the target's label over the fairway, the
+; mini map bottom left, the board and the data tiles on top.
+; bar = false: the same view without the bar (SCOUT closed).
+; A drawing, not GSPro: it shows the read and the looks cope with a
+; bar of this size and place.
+ScoutPicture(tw, th, bar := true, k := 1) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    dc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    H := th
+    ; fairway in daylight, mown in bands (light: no dark paint there)
+    G4Fill(dc, 0, 0, tw, th, 0x5A9648)
+    Loop, 10
+        G4Fill(dc, 0, Round(H * (A_Index - 1) * 0.1), tw, Round(H * 0.05), 0x4F8A40)
+    ; the player board
+    bx := Round(H * 0.013), by := Round(H * 0.020)
+    G4Fill(dc, bx, by, Round(H * 0.29), Round(H * 0.030), 0xC83232)
+    G4Text(dc, "AL", bx + Round(H * 0.006), by, Round(H * 0.2), Round(H * 0.030), Round(H * 0.022), 0xFFFFFF, 0)
+    G4Fill(dc, bx, by + Round(H * 0.030), Round(H * 0.29), Round(H * 0.030), 0x0B111F)
+    G4Text(dc, "319.8yd    6ft 6    Rough", bx + Round(H * 0.006), by + Round(H * 0.030), Round(H * 0.26), Round(H * 0.030), Round(H * 0.013), 0xFFFFFF, 0, 400)
+    ; data tiles
+    Loop, 6 {
+        ty := Round(H * 0.020) + (A_Index - 1) * Round(H * 0.060)
+        G4Fill(dc, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), 0x0B111F)
+        G4Text(dc, 80 + A_Index * 7 . "." . A_Index, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), Round(H * 0.028))
+    }
+    ; the mini map, bottom left
+    G4Fill(dc, Round(H * 0.02), Round(H * 0.545), Round(H * 0.20), Round(H * 0.045), 0x141C2D)
+    G4Text(dc, "Rough", Round(H * 0.02), Round(H * 0.545), Round(H * 0.20), Round(H * 0.045), Round(H * 0.022))
+    G4Fill(dc, Round(H * 0.02), Round(H * 0.59), Round(H * 0.20), Round(H * 0.36), 0x35662E)
+    ; the target's label
+    lx := (tw - Round(H * 0.14)) // 2
+    G4Fill(dc, lx, Round(H * 0.20), Round(H * 0.14), Round(H * 0.115), 0x141C2D)
+    G4Text(dc, "177 YD", lx, Round(H * 0.205), Round(H * 0.14), Round(H * 0.05), Round(H * 0.036))
+    G4Text(dc, "FAIRWAY  149 yd to pin", lx, Round(H * 0.285), Round(H * 0.14), Round(H * 0.025), Round(H * 0.0105), 0xFFFFFF, 1, 600)
+    if (bar) {
+        ; k: the bar sized by the picture's width instead of its height
+        ; (1 = a 16:10 picture's bar, as on Bruce's screenshots); it
+        ; keeps its distance to the bottom edge.
+        HB := Round(th * k)
+        bw := Round(HB * 0.766), bh := Round(HB * 0.095), x0 := (tw - bw) // 2, y0 := th - Round(HB * 0.112)
+        G4Fill(dc, x0, y0, bw, bh, 0x141C2D)
+        G4Text(dc, "SCOUT", x0 + Round(HB * 0.014), y0 + Round(HB * 0.008), Round(HB * 0.07), Round(HB * 0.028), Round(HB * 0.021), 0xFFFFFF, 0, 800)
+        G4Text(dc, "Arrows move the target  .  Click to place it  .  Scroll zoom  .  Q / E or right-drag rotate  .  G grid  .  D balls: all", x0 + Round(HB * 0.078), y0 + Round(HB * 0.010), bw - Round(HB * 0.085), Round(HB * 0.024), Round(HB * 0.0125), 0xE5E7EB, 0, 500)
+        ry := y0 + Round(HB * 0.046), rh := Round(HB * 0.041)
+        for i, b in [["CANCEL", "Esc", 0.012, 0.108, 0], ["-", "", 0.128, 0.035, 0], ["+", "", 0.170, 0.035, 0], ["CLUBS", "M", 0.214, 0.092, 0], ["RESET", "A", 0.316, 0.092, 0], ["GO TO PIN", "W", 0.418, 0.118, 0], ["AIM HERE", "J", 0.546, 0.116, 1]] {
+            bx2 := x0 + Round(HB * b[3] * 1.136), bw2 := Round(HB * b[4] * 1.136)
+            G4Fill(dc, bx2, ry, bw2, rh, 0x4B5563)
+            G4Fill(dc, bx2 + 2, ry + 2, bw2 - 4, rh - 4, b[5] ? 0x2563EB : 0x1E293B)
+            if (b[2] = "") {
+                G4Text(dc, b[1], bx2, ry, bw2, rh, Round(HB * 0.018))
+            } else {
+                kw := Round(HB * (StrLen(b[2]) > 1 ? 0.030 : 0.020))
+                G4Text(dc, b[1], bx2 + Round(HB * 0.008), ry, bw2 - kw - Round(HB * 0.018), rh, Round(HB * 0.0135), 0xFFFFFF, 1, 700)
+                G4Fill(dc, bx2 + bw2 - kw - Round(HB * 0.008), ry + Round(HB * 0.012), kw, rh - Round(HB * 0.024), 0x374151)
+                G4Text(dc, b[2], bx2 + bw2 - kw - Round(HB * 0.008), ry + Round(HB * 0.012), kw, rh - Round(HB * 0.024), Round(HB * 0.0105), 0xFFFFFF, 1, 600)
+            }
+        }
+    }
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return out
+}
+
+; Shot 27: the list goes FadeDelay ms after the screen watch began
+; its next read of it (ReliefWatchConfirm moves when that read starts).
+FadeSwapTick() {
+    global FadeArmed, FadeMark, FadeSince, FadeDelay, FadeAt, FadeBmp, ReliefWatchConfirm, OcrBusy
+    if (!FadeArmed || FadeAt)
+        return
+    if (!FadeSince) {
+        if (ReliefWatchConfirm != FadeMark && OcrBusy)
+            FadeSince := A_TickCount
+        return
+    }
+    if (A_TickCount - FadeSince >= FadeDelay) {
+        GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+        FadeAt := A_TickCount
+    }
+}
 
 ; ---- Colours changed (v5.3.0) ----
 ; A copy of a picture with every pixel's colour put through a 3 x 3
@@ -2838,7 +3661,7 @@ ShotNoCards(hbm, w, h) {
 ShotLook(kind, win, hbm) {
     dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
     old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbm, "Ptr")
-    res := (kind = "cards") ? ScrambleBandLook(win, dc) : ReliefLook(win, dc)
+    res := (kind = "cards") ? ScrambleBandLook(win, dc) : (kind = "scout") ? ScoutLook(win, dc) : ReliefLook(win, dc)
     DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
     DllCall("DeleteDC", "Ptr", dc)
     return res
@@ -3167,7 +3990,9 @@ def runtime_checks(source, ahk):
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
-        print("PASS: the box's Ctrl+M reached the game untouched; no number or Enter followed it without the relief list")
+        m_taps = [duration for key, duration in durations if key == 0x4D]
+        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game must be a normal press (40 ms or more): {m_taps}"
+        print(f"PASS: the box's Ctrl+M reached the game as a normal press every time (M held {m_taps} ms); no number or Enter followed it without the relief list")
         assert 0x75 in downs and 0x76 in downs, f"F6 / F7 markers around the scramble take: {downs}"
         take = downs[downs.index(0x75) + 1:downs.index(0x76)]
         assert take == [0x31], f"Scramble screen: AIM right sent the card's number 1 and nothing else, got {take}"
