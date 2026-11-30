@@ -8862,8 +8862,11 @@ Return
 ;  program has had the box's Ctrl+M too (v5.3.0 kept it back with a
 ;  condition - the very thing that cost the key its timing).
 ; ============================================================
+#If (RemapActive && MulliganWatchWanted() && !GsproIsFront())
+^m::MulliganToGspro()
+#If (RemapActive && MulliganWatchWanted())
+~^m::MulliganPressed()
 #If
-~^m::MulliganKey()
 
 ; ============================================================
 ;  BOX KEY HOTKEYS  (active only when RemapActive)
