@@ -740,6 +740,17 @@ ReliefWatchSeen := ""        ; the look a read found no list in {look, changed}
 ReliefWatchHold := 0         ; no read before this tick, changed picture or not
 ReliefWatchConfirm := 0      ; the list is up without a read to check it by: next read not before this tick
 ScrambleBoxPause := 0        ; a card was just taken or the cards were not there at a press: no read before this tick
+ScoutUp := false             ; GSPro's SCOUT bar is on screen (see GSPRO'S SCOUT BAR)
+ScoutLast := ""              ; its read: {found, boxes: [{x, y, w, h, text, mask}], hits, at, readAt}
+ScoutMiss := 0               ; looks in a row without its words
+ScoutSeen := ""              ; the bar's place as it looked at a read that found no SCOUT bar
+ScoutWait := 0               ; ... and how long that same look is left alone (ms)
+ScoutNext := 0               ; ... until this tick
+ScoutAsk := 0                ; Shot Cam was pressed: the bar's place is read until this tick, whatever it looks like
+ScoutHold := 0               ; no read of the bar's place before this tick
+ScoutTicks := 0              ; looks counted (the bar's place is looked at on every third one while it is not up)
+ScoutLastJob := ""           ; the last SCOUT job a box press ran ("putt:w"), for support and tests
+ScoutFails := {n: 0, at: 0}  ; reads of a changing dark look that found no bar, in a row (see WatchHold)
 ReliefWatchFails := {n: 0, at: 0}   ; reads in a row that found nothing (WatchHold)
 ScrambleBoxSeen := ""        ; the same for the cards
 ScrambleBoxHold := 0
@@ -1443,11 +1454,12 @@ CheatDrawNow(adjust := false) {
         CheatHide(adjust)
         return
     }
-    global ReliefNoFn
+    global ReliefNoFn, ScoutUp
     st := CheatReliefState()
     scr := (!adjust && ReliefNoFn && !st.on) ? ScrambleBoxCardsNow() : ""
+    sct := (!adjust && ReliefNoFn && !st.on && !IsObject(scr) && ScoutUp) ? true : false
     model := CheatModel(st)
-    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : CheatSheetLabels(model, st)
+    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : (sct ? CheatScoutLabels(model, FnIsDown) : CheatSheetLabels(model, st))
     any := false
     for i, l in labels {
         if (!l.fn && l.text != "")
@@ -1457,7 +1469,7 @@ CheatDrawNow(adjust := false) {
         CheatHide()
         return
     }
-    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : st.key
+    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : (sct ? "c|" . (FnIsDown ? 1 : 0) : st.key)
     chip := "", chipColor := 0
     if (adjust) {
         title := "DRAG TO PLACE  -  " . ActiveProfile
@@ -1465,6 +1477,14 @@ CheatDrawNow(adjust := false) {
         k := ScrambleBoxPickNow(scr)
         title := "SCRAMBLE:  " . (k ? "CARD " . k . " PICKED" : "PICK A CARD")
         chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
+    } else if (sct) {
+        if (FnIsDown) {
+            title := "SCOUT:  FN + AIM ARROWS"
+            chip := "FN HELD", chipColor := 0xFFFFD400
+        } else {
+            title := "SCOUT:  HOLD FN TO TURN / ZOOM"
+            chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
+        }
     } else if (st.on) {
         title := "RELIEF LIST" . ((st.sel && st.rel.opts.HasKey(st.sel)) ? ":  " . st.sel . " " . ReliefShortName(st.rel.opts[st.sel].text) . " PICKED" : "")
         if (ReliefNoFnActive())
@@ -1497,7 +1517,7 @@ CheatDrawNow(adjust := false) {
     ; Scramble screen: the sheet goes to the top right, clear of the
     ; cards (Bruce, 2026-11-27).  Everywhere else it is where Size and
     ; Place put it; the size is the chosen one on every screen.
-    if (IsObject(scr)) {
+    if (IsObject(scr) || sct) {
         g.x := win.x + win.w - g.pw - g.pad
         g.y := win.y + g.pad
     }
@@ -2517,6 +2537,10 @@ HandleBoxKeyDown(keyName) {
         FnUsedAsModifier := true
         if (AnyOcrSecondary())
             OcrTrace("key " . keyName . " (" . btnId . ") down with FN held")
+        ; v5.4.0: on GSPro's SCOUT bar FN + an aim arrow turns or zooms
+        ; the view; every other FN job is the profile's, as always
+        if (ScoutPress(btnId, true))
+            return
         FireSecondary(btnId)
         return
     }
@@ -2530,7 +2554,7 @@ HandleBoxKeyDown(keyName) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
-    if (ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId)) {
+    if (ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId)) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
@@ -2540,6 +2564,9 @@ HandleBoxKeyDown(keyName) {
     if (pk != "") {
         GsproToFront()
         Send, %pk%
+        ; v5.4.0: J opens GSPro's SCOUT - its bar is looked for now
+        if (pk = "j")
+            ScoutAskNow()
     }
 }
 
@@ -3174,6 +3201,7 @@ ScreenWatchStep() {
     global RemapActive, ReliefAutoSheet, ReliefNoFn, ReliefWatchHits, ScrambleBoxCards, CheatVisible, FnIsDown
     if (!RemapActive || (!ReliefAutoSheet && !ReliefNoFn)) {
         ReliefWatchSet(false)
+        ScoutSet(false)
         ScrambleBoxCards := ""
         CheatWatchCheck()
         return
@@ -3186,6 +3214,7 @@ ScreenWatchStep() {
         WatchSeenHwnd := 0
         ReliefWatchHits := 0
         ReliefWatchSet(false)
+        ScoutSet(false)
         ScrambleBoxCards := ""
         CheatWatchCheck()
         return
@@ -3198,6 +3227,7 @@ ScreenWatchStep() {
     WatchSeenHwnd := win.hwnd, WatchSeenTick := A_TickCount
     ReliefWatchLook(win)
     ScrambleBoxWatchStep(win)
+    ScoutWatchStep(win)
     global ScrambleLearnedId, ScrambleBoxDeepId, ScrambleBoxDeepHow, OcrBusy, ScrambleBusy
     lc := ScrambleBoxCardsNow()
     ; Auto-Pick on, a picture under 2000 px high: a read can leave out
@@ -3460,6 +3490,349 @@ ReliefNoFnAction(a) {
     return (a = "DropRehit" || a = "NextOption" || a = "Rehit" || a = "MoveForward" || a = "MoveBack" || ReliefOnlyAction(a))
 }
 
+; ============================================================
+;  GSPRO'S SCOUT BAR  (v5.4.0, Bruce 2026-11-30)
+;
+;  Shot Cam (J) now opens SCOUT in GSPro: a target on the hole that
+;  the arrows move, and a bar at the bottom of the picture -
+;      SCOUT  Arrows move the target . Click to place it . Scroll
+;      zoom . Q / E or right-drag rotate . G grid . D balls
+;      CANCEL Esc   -  +   CLUBS M   RESET A   GO TO PIN W   AIM HERE J
+;  The box as printed already does the main things there: the aim
+;  arrows move the target, Reset Aim (A) is RESET, Shot Cam (J) is
+;  AIM HERE, Club Up / Down change the club, Heat Map stays Heat Map.
+;  Bruce's ruling: those stay as they are; Putt, Flyover, Tee Left
+;  and Tee Right get the bar's other jobs while the bar is on screen,
+;  no FN needed -
+;      Putt        GO TO PIN (W)
+;      Flyover     GRID (G, GSPro's Green Grid)
+;      Tee Left    CLUBS (M)
+;      Tee Right   CANCEL (Esc)
+;  and with FN held the aim arrows turn and zoom the view -
+;      FN + Aim Left / Right   TURN (Q / E)
+;      FN + Aim Up / Down      ZOOM in / out (one notch of the wheel)
+;  The cheat sheet comes up by itself with these on it (top right, as
+;  on the scramble cards).  Both follow the two screen-watch settings.
+;
+;  How the bar is known: the screen watch reads the bottom middle of
+;  the picture - one small read - after a Shot Cam press, and when
+;  something dark and flat shows up there by itself.  The bar's words
+;  are then looked for where they were at every look, as on the
+;  relief list (marks taken from a copy made before the read; a check
+;  read every 8 s).  Nothing goes by colours.  Sizes are shares of the
+;  picture's height, taken from Bruce's bay photos (2026-11-30): the
+;  bar stands 0.87 to 0.955 heights down, 0.67 heights wide, centred.
+; ============================================================
+
+; What Putt, Flyover, Tee Left and Tee Right do while the bar is up.
+ScoutJobs() {
+    static j := {putt: {key: "w", name: "GO TO PIN"}, flyover: {key: "g", name: "GRID"}, teeleft: {key: "m", name: "CLUBS"}, teeright: {key: "{Esc}", name: "CANCEL"}}
+    return j
+}
+
+; ... and the aim arrows with FN held.
+ScoutFnJobs() {
+    static j := {left: {key: "q", name: "TURN LEFT"}, right: {key: "e", name: "TURN RIGHT"}, up: {key: "@wheelup", name: "ZOOM IN"}, down: {key: "@wheeldown", name: "ZOOM OUT"}}
+    return j
+}
+
+; The part of the picture the bar is read in: the bottom fifth, 1.3
+; heights wide in the middle.
+ScoutRegion(win) {
+    w := Min(win.w, Round(win.h * 1.3))
+    y := win.y + Round(win.h * 0.80)
+    return {x: win.x + (win.w - w) // 2, y: y, w: w, h: win.y + win.h - y}
+}
+
+; One look at the bar's place: two rows (0.885 and 0.935 heights
+; down), the middle half height of the picture wide, 8 parts of 8
+; samples each.  sign: dark flat paint on 40% of the samples asked
+; (grass has grain).  bins / lum: for LookChanged.  srcDC (tests): a
+; DC holding a screenshot.
+ScoutLook(win, srcDC := 0) {
+    res := {sign: false, flat: 0, bins: [], lum: []}
+    w := Min(Round(win.h * 0.50), win.w)
+    if (w < 64 || win.h < 100)
+        return res
+    ys := [win.y + Round(win.h * 0.885), win.y + Round(win.h * 0.935)]
+    o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
+    flat := 0, n := 0
+    if (o.ok) {
+        Loop, 2 {
+            ri := A_Index
+            row := o.off[ri]
+            vert := (ri = 2) ? -2 * w * 4 : 2 * w * 4
+            Loop, 8 {
+                gi := A_Index, ls := 0, fl := 0
+                Loop, 8 {
+                    xi := Floor(((gi - 1) * 8 + A_Index - 0.5) * w / 64)
+                    at := row + xi * 4
+                    c := NumGet(o.bits + 0, at, "UInt")
+                    b := c & 0xFF, g := (c >> 8) & 0xFF, r := (c >> 16) & 0xFF
+                    lum := r * 77 + g * 150 + b * 29
+                    ls += lum
+                    if ((A_Index & 1) && lum <= 25600) {
+                        c2 := NumGet(o.bits + 0, at + vert + ((xi + 2 < w) ? 8 : -8), "UInt")
+                        if (Abs((c2 & 0xFF) - b) <= 8 && Abs(((c2 >> 8) & 0xFF) - g) <= 8 && Abs(((c2 >> 16) & 0xFF) - r) <= 8)
+                            fl += 1
+                    }
+                }
+                res.bins.Push(fl), res.lum.Push(ls >> 8)
+                flat += fl
+            }
+        }
+        n := 2 * 64
+    }
+    ScreenRowsFree(o)
+    if (n) {
+        res.flat := flat * 2 / n
+        res.sign := (res.flat >= 0.40)
+    }
+    return res
+}
+
+; The bar's own words in what was read.  It is the SCOUT bar when
+; three of them are there, one of them a button (Cancel, Go to pin,
+; Aim here) and one of them a word no other GSPro bar has (SCOUT,
+; "Arrows move", Aim here).  lines: [{text, x, y, w, h}].
+ScoutParse(lines) {
+    static words := ["scout", "arrowsmove", "clicktoplace", "scrollzoom", "cancel", "clubs", "reset", "gotopin", "aimhere"]
+    res := {found: false, boxes: [], n: 0, hits: "", at: A_TickCount}
+    seen := {}
+    btn := false, own := false
+    for i, ln in lines {
+        t := OcrNorm(ln.text)
+        hit := false
+        for k, w in words {
+            if (!InStr(t, w))
+                continue
+            hit := true
+            if (!seen.HasKey(w)) {
+                seen[w] := true
+                res.n += 1
+                res.hits .= (res.hits = "" ? "" : " ") . w
+            }
+            if (w = "cancel" || w = "gotopin" || w = "aimhere")
+                btn := true
+            if (w = "scout" || w = "arrowsmove" || w = "aimhere")
+                own := true
+        }
+        if (hit)
+            res.boxes.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: ln.text})
+    }
+    res.found := (res.n >= 3 && btn && own)
+    return res
+}
+
+; Read the bar's place.  The bar's small print is about 1.3% of the
+; picture's height: read at 28 px or more.  reader (tests): a Func
+; called (x, y, w, h, scale) returning {lines: [...]} in real pixels.
+ScoutRead(win, reader := "") {
+    r := ScoutRegion(win)
+    sc := (win.h >= 2000) ? 1 : (win.h >= 1000) ? 2 : 3
+    if (IsObject(reader))
+        o := reader.Call(r.x, r.y, r.w, r.h, sc)
+    else
+        o := (sc > 1) ? OcrRegionScaled(r.x, r.y, r.w, r.h, sc) : OcrRegion(r.x, r.y, r.w, r.h)
+    res := ScoutParse(o.lines)
+    res.lines := o.lines
+    return res
+}
+
+; The same with the words' marks taken from a copy made before the
+; read (see ReliefProbe); gone = the bar went while it was read.
+; Caller holds the OCR lock.
+ScoutProbe(win) {
+    r := ScoutRegion(win)
+    pre := ScreenBlock(r.x, r.y, r.w, r.h)
+    res := ScoutRead(win)
+    if (res.found) {
+        res.readAt := A_TickCount
+        if (IsObject(pre) && pre.ok) {
+            for i, o in res.boxes
+                o.mask := TextMask(pre, o.x, o.y, o.w, o.h)
+            res.gone := (TextStillThere(res.boxes) = 0)
+        } else {
+            TextStamp(res.boxes)
+            res.gone := false
+        }
+    }
+    if (IsObject(pre))
+        ScreenRowsFree(pre)
+    return res
+}
+
+ScoutSet(up, why := "") {
+    global ScoutUp, ScoutLast, ScoutMiss, FnIsDown
+    if ((up ? true : false) = (ScoutUp ? true : false))
+        return
+    ScoutUp := up ? true : false
+    ScoutMiss := 0
+    if (up) {
+        OcrTrace("scout watch: GSPro's SCOUT bar on screen (read: " . ScoutLast.hits . ")")
+        return
+    }
+    OcrTrace("scout watch: bar gone" . (why != "" ? " (" . why . ")" : ""))
+    ScoutLast := ""
+    if (!FnIsDown && !CheatAutoWanted())
+        CheatHide()
+}
+
+; Shot Cam's key (J) was just sent: GSPro may be opening SCOUT.  The
+; bar's place is read in a moment, and once more if it is not there.
+; (With the bar up, J is AIM HERE and closes it: quick looks see it go.)
+ScoutAskNow() {
+    global ReliefNoFn, ScoutUp, ScoutAsk, ScoutHold
+    if (!ReliefNoFn)
+        return
+    ScreenWatchHurry()
+    if (ScoutUp)
+        return
+    ScoutAsk := A_TickCount + 1600
+    ScoutHold := A_TickCount + 300
+}
+
+; The screen watch's step for the SCOUT bar (after the relief list
+; and the scramble cards, which come first - neither has this bar).
+ScoutWatchStep(win) {
+    global ReliefNoFn, ReliefWatchUp, ScoutUp, ScoutLast, ScoutMiss, ScoutSeen, ScoutWait, ScoutNext, ScoutAsk, ScoutHold, ScoutTicks
+    global OcrBusy, CheatVisible, CheatExcluded, ScoutFails
+    if (!ReliefNoFn || ReliefWatchUp || IsObject(ScrambleBoxCardsNow())) {
+        ScoutSet(false, "another screen is up")
+        ScoutAsk := 0
+        return
+    }
+    ; Old Windows (no capture exclusion): the sheet itself over the
+    ; bar's place would be in the look - keep what was seen.
+    r := ScoutRegion(win)
+    if (CheatCovers(r.x, r.y, r.w, r.h))
+        return
+    check := false, ask := false, look := ""
+    if (ScoutUp && IsObject(ScoutLast) && ScoutLast.found) {
+        still := TextStillThere(ScoutLast.boxes)
+        if (still = 0) {
+            ScoutMiss += 1
+            if (ScoutMiss >= 2)
+                ScoutSet(false, "its words are gone")
+            else
+                ScreenWatchHurry()      ; the second look in 150 ms
+            return
+        }
+        if (still = 1) {
+            ScoutMiss := 0
+            ScoutLast.at := A_TickCount
+            ; the same check read as on the relief list
+            if ((A_TickCount - ScoutLast.readAt < 8000 && !ScoutLast.doubt) || (CheatVisible && !CheatExcluded))
+                return
+            check := true
+        }
+        ; (words that cannot be checked: a read decides)
+    } else {
+        if (ScoutUp)
+            ScoutSet(false, "nothing to check it by")
+        ask := (A_TickCount < ScoutAsk)
+        if (!ask) {
+            ; by itself: every third look, the bar's place is looked at
+            ScoutTicks += 1
+            if (Mod(ScoutTicks, 3))
+                return
+            look := ScoutLook(win)
+            if (!look.sign) {
+                ScoutSeen := "", ScoutWait := 0, ScoutNext := 0
+                return
+            }
+            ; something dark and flat that was read and was not the
+            ; bar: left alone while it stays as it is (3, 6 ... 60 s)
+            if (IsObject(ScoutSeen) && A_TickCount < ScoutNext && LookChanged(look, ScoutSeen, false) < 2)
+                return
+        }
+    }
+    if (OcrBusy || A_TickCount < ScoutHold)
+        return
+    ScoutHold := A_TickCount + 600
+    prev := ScoutLast
+    OcrLockTake()
+    res := ""
+    try {
+        res := ScoutProbe(win)
+    } catch appErr {
+        LogAppError("ScoutWatch", appErr)
+    }
+    OcrBusy := false
+    if (IsObject(res) && res.found && !res.gone) {
+        ScoutLast := res
+        ScoutSeen := "", ScoutWait := 0, ScoutNext := 0, ScoutAsk := 0
+        ScoutSet(true)
+        return
+    }
+    if (check && IsObject(prev) && !prev.doubt && !(IsObject(res) && res.found)) {
+        ; its words are in place, the check read saw no bar: once more
+        prev.doubt := true
+        OcrTrace("scout watch: a check read did not see the bar while its words are in place - reading once more")
+        return
+    }
+    ScoutSet(false, check ? "two check reads saw no bar" : ((IsObject(res) && res.found) ? "it closed while it was read" : "a read saw no bar"))
+    ScoutLast := ""
+    if (IsObject(look)) {
+        ; not the bar: the same look waits 3, 6 ... 60 s; a look that
+        ; keeps changing (a dark scene with the camera moving) is read
+        ; at most every 12 s (WatchHold)
+        same := IsObject(ScoutSeen) && LookChanged(look, ScoutSeen, false) < 2
+        ScoutWait := (same && ScoutWait) ? Min(60000, ScoutWait * 2) : 3000
+        ScoutNext := A_TickCount + ScoutWait
+        ScoutHold := A_TickCount + Max(600, IsObject(ScoutSeen) && !same ? WatchHold(ScoutFails) : 0)
+        ScoutSeen := look
+    }
+}
+
+; A box press while the SCOUT bar is up: true = handled here.  Only
+; the buttons with a SCOUT job (fn: the FN-held set), only while the
+; bar's words are in place right now; every other button, and every
+; button off the bar, does its own job.
+ScoutPress(btnId, fn := false) {
+    global ReliefNoFn, ScoutUp, ScoutLast, FnButtonId, ScoutLastJob
+    if (!ReliefNoFn || !ScoutUp || btnId = FnButtonId)
+        return false
+    jobs := fn ? ScoutFnJobs() : ScoutJobs()
+    if (!jobs.HasKey(btnId))
+        return false
+    if (!IsObject(ScoutLast) || !ReliefWatchWin().found || TextStillThere(ScoutLast.boxes) != 1) {
+        ScoutSet(false, "its words were not in place at a press")
+        return false
+    }
+    j := jobs[btnId]
+    if (j.key = "@wheelup" || j.key = "@wheeldown")
+        ok := ReliefWheel(j.key = "@wheelup" ? 1 : -1)
+    else
+        ok := SendSecondaryKey(j.key)
+    ScoutLastJob := btnId . ":" . j.key
+    OcrTrace("key " . btnId . (fn ? " with FN" : "") . " on GSPro's SCOUT bar -> " . j.name . " (" . j.key . ")" . (ok ? "" : " NOT sent - GSPro did not come to the front"))
+    ScreenWatchHurry()
+    return true
+}
+
+; The sheet's labels while the SCOUT bar is up: the bar's jobs, and
+; what Reset Aim and Shot Cam do there as printed (when their taps
+; are the printed keys).  FN held: what the aim arrows do with FN.
+CheatScoutLabels(model, fnHeld) {
+    jobs := fnHeld ? ScoutFnJobs() : ScoutJobs()
+    out := []
+    for i, m in model {
+        t := "", isFn := false
+        if (m.fn && fnHeld) {
+            t := "FN - HOLD", isFn := true
+        } else if (!m.fn && jobs.HasKey(m.id)) {
+            t := jobs[m.id].name
+        } else if (!fnHeld && m.id = "resetaim" && BoxTapKey("resetaim") = "a") {
+            t := "RESET"
+        } else if (!fnHeld && m.id = "shotcam" && BoxTapKey("shotcam") = "j") {
+            t := "AIM HERE"
+        }
+        out.Push({id: m.id, text: t, dim: false, fn: isFn})
+    }
+    return out
+}
+
 ; A box press on the relief list without FN: true = handled here.
 ; Only buttons whose FN job is a relief action, only while the watch
 ; has the list and its panel is on screen right now (a fresh look);
@@ -3517,11 +3890,14 @@ ReliefNoFnPress(btnId) {
 ; What the sheet should show now, as a key (redraw when it changes).
 CheatStateKey() {
     global ReliefNoFn
+    global ScoutUp, FnIsDown
     st := CheatReliefState()
     if (!st.on && ReliefNoFn) {
         c := ScrambleBoxCardsNow()
         if (IsObject(c))
             return "s|" . c.id . "|" . ScrambleBoxTakeCard(c)
+        if (ScoutUp)
+            return "c|" . (FnIsDown ? 1 : 0)
     }
     return st.key
 }
@@ -3540,7 +3916,8 @@ CheatAutoWanted() {
     global ReliefWatchUp, ReliefAutoSheet, ReliefNoFn, RemapActive, CheatAdjusting
     if (!ReliefAutoSheet || !RemapActive || CheatAdjusting)
         return false
-    return ReliefWatchUp || (ReliefNoFn && IsObject(ScrambleBoxCardsNow()))
+    global ScoutUp
+    return ReliefWatchUp || (ReliefNoFn && (IsObject(ScrambleBoxCardsNow()) || ScoutUp))
 }
 
 CheatAutoShow() {

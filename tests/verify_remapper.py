@@ -2108,6 +2108,67 @@ ReliefShotSmoke:
         }
         DllCall("DeleteObject", "Ptr", ncBare), DllCall("DeleteObject", "Ptr", ncBase)
         ScrambleLearned := ncLearned
+        ; ---- v5.4.0: GSPro's SCOUT bar ----
+        ; The bar's words as the reader gives them (from Bruce's bay
+        ; photos, 2026-11-30): the bar; the bar with SCOUT misread; and
+        ; the bars that are not it - the relief list's bottom bar, a
+        ; dialog with Cancel / Reset / Clubs.
+        sp := ScoutParse([{text: "SCOUT Arrows move the target . Click to place it . Scroll zoom . Q / E or right-drag rotate . G grid . D balls: all", x: 400, y: 1400, w: 600, h: 18}
+            , {text: "CANCEL Esc", x: 392, y: 1436, w: 100, h: 20}, {text: "CLUBS M", x: 585, y: 1436, w: 85, h: 20}, {text: "RESET A", x: 682, y: 1436, w: 85, h: 20}
+            , {text: "GO TO PIN W", x: 778, y: 1436, w: 110, h: 20}, {text: "AIM HERE J", x: 898, y: 1436, w: 108, h: 20}])
+        sp2 := ScoutParse([{text: "SC0UT Arrows move the target", x: 400, y: 1400, w: 300, h: 18}, {text: "CANCEL Esc - + CLUBS M RESET A GO TO PIN W AIM HERE J", x: 392, y: 1436, w: 615, h: 20}])
+        sp3 := ScoutParse([{text: "- + RECENTER FURTHER BACK CLOSER PREVIEW LIE", x: 392, y: 1436, w: 615, h: 20}])
+        sp4 := ScoutParse([{text: "CLUBS", x: 392, y: 1400, w: 80, h: 20}, {text: "RESET", x: 500, y: 1436, w: 80, h: 20}, {text: "CANCEL", x: 600, y: 1436, w: 80, h: 20}])
+        sp5 := ScoutParse([{text: "SCOUT", x: 392, y: 1400, w: 80, h: 20}, {text: "Shot Options", x: 500, y: 1436, w: 80, h: 20}])
+        ok := sp.found && sp.n >= 8 && sp.boxes.Length() = 6 && sp2.found && !sp3.found && !sp4.found && !sp5.found
+        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT bar words: the bar is known (" . sp.n . " of its words, " . sp.boxes.Length() . " lines), also with SCOUT misread (" . sp2.found . ": " . sp2.hits . "); the relief list's bottom bar (" . sp3.found . "), a Cancel / Reset / Clubs dialog (" . sp4.found . ") and the word SCOUT alone (" . sp5.found . ") are not it")
+        if (!ok)
+            fails += 1
+        sj := ScoutJobs(), sf := ScoutFnJobs()
+        ok := sj.putt.key = "w" && sj.flyover.key = "g" && sj.teeleft.key = "m" && sj.teeright.key = "{Esc}" && sf.left.key = "q" && sf.right.key = "e" && sf.up.key = "@wheelup" && sf.down.key = "@wheeldown"
+            && !sj.HasKey("up") && !sj.HasKey("left") && !sj.HasKey("shotcam") && !sj.HasKey("resetaim") && !sj.HasKey("heatmap") && !sj.HasKey("mulligan") && !sj.HasKey("clubup")
+        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT jobs: Putt W, Flyover G, Tee Left M, Tee Right Esc; FN + aim arrows Q / E / wheel; the aim arrows, Shot Cam, Reset Aim, Heat Map, Mulligan and the club buttons keep their own jobs")
+        if (!ok)
+            fails += 1
+        ; No SCOUT bar on any of Bruce's real screenshots (rounds, cards,
+        ; relief lists with their own bottom bar): the read says no.
+        scNo := 0, scNoLog := ""
+        for i, f in ["gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg"] {
+            src := LoadPicture(dir . "\" . f)
+            VarSetCapacity(bm, 32, 0)
+            DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+            fw := NumGet(bm, 4, "Int"), fh := NumGet(bm, 8, "Int")
+            fwin := {x: 0, y: 0, w: fw, h: fh}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(src))
+            sl := ShotLook("scout", fwin, src)
+            if (sr.found)
+                scNo += 1
+            scNoLog .= f . " " . (sr.found ? "FOUND [" . sr.hits . "]" : "no") . " (dark flat " . Round(sl.flat * 100) . "%); "
+            DllCall("DeleteObject", "Ptr", src)
+        }
+        ScrambleNote(scNo ? "FAIL" : "PASS", "SCOUT bar, Bruce's real screenshots without it: " . scNoLog)
+        if (scNo)
+            fails += 1
+        ; The bar drawn from the bay photos, at four picture sizes: read,
+        ; its place gives the sign, its words are found again on the
+        ; same picture and not on the view without the bar.
+        scBad := 0, scLog := ""
+        for i, sz in [[1920, 1200], [1920, 1080], [1280, 800], [2560, 1440], [3840, 2160]] {
+            sbm := ScoutPicture(sz[1], sz[2], true), sbn := ScoutPicture(sz[1], sz[2], false)
+            fwin := {x: 0, y: 0, w: sz[1], h: sz[2]}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(sbm))
+            srn := ScoutRead(fwin, Func("ShotRead").Bind(sbn))
+            sl := ShotLook("scout", fwin, sbm), sln := ShotLook("scout", fwin, sbn)
+            wA := sr.found ? ShotWords(sr.boxes, sbm, sbm) : -9, wB := sr.found ? ShotWords(sr.boxes, sbm, sbn) : -9
+            okS := sr.found && !srn.found && sl.sign && !sln.sign && wA = 1 && wB = 0 && LookChanged(sl, sln, false) >= 2
+            if (!okS)
+                scBad += 1
+            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
+            DllCall("DeleteObject", "Ptr", sbm), DllCall("DeleteObject", "Ptr", sbn)
+        }
+        ScrambleNote(scBad ? "FAIL" : "PASS", "SCOUT bar drawn from Bruce's bay photos (a drawing, not GSPro): " . scLog)
+        if (scBad)
+            fails += 1
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
         LoadProfile("Basic Secondary")
@@ -2124,7 +2185,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg", "scout"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2173,6 +2234,12 @@ ReliefShotSmoke:
             ; reading it again.  (Shots 23 to 26 take it away in the
             ; instant of the press, which the real program never does.)
             fadeShot := (j = 27)
+            ; Shot 28 (v5.4.0): GSPro's SCOUT bar (drawn from Bruce's bay
+            ; photos).  The round's view; Shot Cam on the box and the bar
+            ; comes up; Putt, Flyover, Tee Left and Tee Right do the bar's
+            ; jobs without FN, FN + the aim arrows turn and zoom; Tee
+            ; Right (Cancel) closes it; then the bar opened another way.
+            scoutShot := (j = 28)
             closeAct := (j = 23) ? "ReliefMulligan" : (j = 25) ? "Rehit" : "DropRehit"
             staleShot := (j = 24)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
@@ -2191,7 +2258,9 @@ ReliefShotSmoke:
             ; the window shows clean text rather than a jagged resize
             reliefBmp := 0
             g4shot := ""
-            if (drawn) {
+            if (scoutShot) {
+                showBmp := ScoutPicture(sw, sh, false)
+            } else if (drawn) {
                 sh := Round(sw * 9 / 16)
                 g4shot := G4Picture(sw, sh, ["AL", "SAM", "BOB", "DON"], [140, 146, 144, 194], j = 15 ? 3 : 4)
                 showBmp := g4shot.hbm
@@ -2283,7 +2352,99 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (fadeShot) {
+            if (scoutShot) {
+                Sleep, 2500
+                quiet0 := (!ScoutUp && !CheatVisible) ? 1 : 0
+                ScoutLastJob := ""
+                HandleBoxKeyDown("u")           ; Putt in the round: its own job
+                HandleBoxKeyUp("u")
+                own0 := (ScoutLastJob = "") ? 1 : 0
+                ; Shot Cam: GSPro opens SCOUT
+                sb := ScoutPicture(sw, sh, true)
+                GuiControl, Shot:, Static1, HBITMAP:%sb%
+                HandleBoxKeyDown("j")
+                HandleBoxKeyUp("j")
+                t1 := A_TickCount
+                while (!(ScoutUp && CheatVisible) && A_TickCount - t1 < 6000)
+                    Sleep, 50
+                seenMs := A_TickCount - t1
+                Sleep, 500
+                shown := CheatShownText
+                WinGetPos, shX, shY, shW, shH, ahk_id %CheatHwnd%
+                topRight := (shX != "" && shX + shW // 2 > sx + sw // 2 && shY + shH // 2 < sy + sh // 2) ? 1 : 0
+                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
+                jobsOk := 1, jobsLog := ""
+                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:m"]] {
+                    ScoutLastJob := ""
+                    HandleBoxKeyDown(pair[1])
+                    HandleBoxKeyUp(pair[1])
+                    jobsLog .= ScoutLastJob . " "
+                    if (ScoutLastJob != pair[2])
+                        jobsOk := 0
+                    Sleep, 250
+                }
+                ; an aim arrow without FN moves the target: not a SCOUT job
+                ScoutLastJob := ""
+                HandleBoxKeyDown("Left")
+                HandleBoxKeyUp("Left")
+                arrowOwn := (ScoutLastJob = "" && ScoutUp) ? 1 : 0
+                ; FN held (Reset Aim): the arrows turn and zoom
+                HandleBoxKeyDown("a")
+                Sleep, 1100
+                fnShown := CheatShownText
+                HandleBoxKeyDown("Left")
+                HandleBoxKeyUp("Left")
+                fnJob1 := ScoutLastJob
+                Sleep, 150
+                HandleBoxKeyDown("Up")
+                HandleBoxKeyUp("Up")
+                fnJob2 := ScoutLastJob
+                HandleBoxKeyUp("a")
+                okFn := (InStr(fnShown, "FN HELD") && InStr(fnShown, "left=TURN LEFT") && InStr(fnShown, "right=TURN RIGHT") && InStr(fnShown, "up=ZOOM IN") && InStr(fnShown, "down=ZOOM OUT") && fnJob1 = "left:q" && fnJob2 = "up:@wheelup") ? 1 : 0
+                Sleep, 700
+                backShown := CheatShownText
+                okBack := (ScoutUp && InStr(backShown, "NO FN NEEDED") && InStr(backShown, "putt=GO TO PIN")) ? 1 : 0
+                ; Tee Right = CANCEL: GSPro closes SCOUT
+                ScoutLastJob := ""
+                HandleBoxKeyDown("v")
+                HandleBoxKeyUp("v")
+                cancelOk := (ScoutLastJob = "teeright:{Esc}") ? 1 : 0
+                rb := ScoutPicture(sw, sh, false)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                t2 := A_TickCount
+                while ((ScoutUp || CheatVisible) && A_TickCount - t2 < 6000)
+                    Sleep, 50
+                goneMs := A_TickCount - t2
+                Sleep, 700
+                ScoutLastJob := ""
+                HandleBoxKeyDown("u")
+                HandleBoxKeyUp("u")
+                own1 := (ScoutLastJob = "" && !ScoutUp && !CheatVisible) ? 1 : 0
+                ok := quiet0 && own0 && okSheet && seenMs <= 2500 && jobsOk && arrowOwn && okFn && okBack && cancelOk && goneMs <= 1500 && own1
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: sheet and jobs [" . fnJob1 . " " . fnJob2 . "] (" . okFn . "), FN let go: back (" . okBack . "); Tee Right ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
+                if (!ok)
+                    fails += 1
+                ; SCOUT opened another way (the mouse): no Shot Cam press -
+                ; the bar is seen by itself; and when it goes, so does the sheet
+                Sleep, 1500
+                sb := ScoutPicture(sw, sh, true)
+                GuiControl, Shot:, Static1, HBITMAP:%sb%
+                t3 := A_TickCount
+                while (!(ScoutUp && CheatVisible) && A_TickCount - t3 < 9000)
+                    Sleep, 50
+                selfMs := A_TickCount - t3
+                selfOk := (ScoutUp && CheatVisible) ? 1 : 0
+                rb := ScoutPicture(sw, sh, false)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                t4 := A_TickCount
+                while ((ScoutUp || CheatVisible) && A_TickCount - t4 < 6000)
+                    Sleep, 50
+                gone2 := A_TickCount - t4
+                ok := selfOk && selfMs <= 5000 && gone2 <= 1500
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar opened without the box: seen by itself after " . selfMs . " ms (" . selfOk . "), gone with the bar after " . gone2 . " ms")
+                if (!ok)
+                    fails += 1
+            } else if (fadeShot) {
                 ; The drawn round view has print (the player board's rows)
                 ; where the list's words stood, as the bay's tee view has
                 ; trees against the sky there.  Six rounds: the list goes
@@ -2327,6 +2488,9 @@ ReliefShotSmoke:
                     while (!(ReliefLastAct = act && ReliefLastActTick) && A_TickCount - t2 < 5000)
                         Sleep, 20
                     pressed := (ReliefLastAct = act && (fd[1] != "m" || MulliganHow = "watch")) ? 1 : 0
+                    pressMs := A_TickCount - t2     ; keystroke to the last key sent (v5.3.1, by its own read with the sheet up: 1265 to 1312 ms on this test PC)
+                    if (fd[1] = "m" && pressMs > 1000)
+                        pressed := 0
                     ; GSPro still shows the list ...
                     FadeBmp := ShotScaled(afterBmp, sw, sh, sw, sh)
                     FadeMark := ReliefWatchConfirm, FadeSince := 0, FadeAt := 0
@@ -2362,7 +2526,7 @@ ReliefShotSmoke:
                     okR := up1 && pressed && goneMs <= 2500 && quiet && own
                     if (!okR)
                         fadeBad += 1
-                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan (Ctrl+M keystroke, by the " . MulliganHow . ")" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
+                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan (Ctrl+M keystroke, by the " . MulliganHow . ", keys out after " . pressMs . " ms)" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
                     if (ReliefWatchUp || CheatVisible) {
                         ; left standing by a failure: cleared for the next round
                         ReliefWatchSet(false)
@@ -2922,6 +3086,78 @@ ReliefShotSmoke:
     }
 Return
 
+; GSPro's SCOUT view, drawn from Bruce's bay photos (2026-11-30): the
+; bar 0.868 to 0.955 heights down, 0.674 heights wide, centred - SCOUT
+; and its hint line, then CANCEL Esc, - +, CLUBS M, RESET A, GO TO PIN
+; W and the blue AIM HERE J; the target's label over the fairway, the
+; mini map bottom left, the board and the data tiles on top.
+; bar = false: the same view without the bar (SCOUT closed).
+; A drawing, not GSPro: it shows the read and the looks cope with a
+; bar of this size and place.
+ScoutPicture(tw, th, bar := true) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    dc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
+    H := th
+    ; fairway in daylight with grain (not dark, not flat)
+    G4Fill(dc, 0, 0, tw, th, 0x5A9648)
+    sy := 0
+    while (sy < th) {
+        sx := Mod(sy // 6, 2) * 7
+        while (sx < tw) {
+            G4Fill(dc, sx, sy, 7, 6, Mod((sx // 7) + (sy // 6) * 3, 5) = 0 ? 0x3C6E32 : 0x4F8A40)
+            sx += 14
+        }
+        sy += 6
+    }
+    ; the player board
+    bx := Round(H * 0.013), by := Round(H * 0.020)
+    G4Fill(dc, bx, by, Round(H * 0.29), Round(H * 0.030), 0xC83232)
+    G4Text(dc, "AL", bx + Round(H * 0.006), by, Round(H * 0.2), Round(H * 0.030), Round(H * 0.022), 0xFFFFFF, 0)
+    G4Fill(dc, bx, by + Round(H * 0.030), Round(H * 0.29), Round(H * 0.030), 0x0B111F)
+    G4Text(dc, "319.8yd    6ft 6    Rough", bx + Round(H * 0.006), by + Round(H * 0.030), Round(H * 0.26), Round(H * 0.030), Round(H * 0.013), 0xFFFFFF, 0, 400)
+    ; data tiles
+    Loop, 6 {
+        ty := Round(H * 0.020) + (A_Index - 1) * Round(H * 0.060)
+        G4Fill(dc, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), 0x0B111F)
+        G4Text(dc, 80 + A_Index * 7 . "." . A_Index, tw - Round(H * 0.115), ty, Round(H * 0.105), Round(H * 0.055), Round(H * 0.028))
+    }
+    ; the mini map, bottom left
+    G4Fill(dc, Round(H * 0.02), Round(H * 0.545), Round(H * 0.20), Round(H * 0.045), 0x141C2D)
+    G4Text(dc, "Rough", Round(H * 0.02), Round(H * 0.545), Round(H * 0.20), Round(H * 0.045), Round(H * 0.022))
+    G4Fill(dc, Round(H * 0.02), Round(H * 0.59), Round(H * 0.20), Round(H * 0.36), 0x35662E)
+    ; the target's label
+    lx := (tw - Round(H * 0.14)) // 2
+    G4Fill(dc, lx, Round(H * 0.20), Round(H * 0.14), Round(H * 0.115), 0x141C2D)
+    G4Text(dc, "177 YD", lx, Round(H * 0.205), Round(H * 0.14), Round(H * 0.05), Round(H * 0.036))
+    G4Text(dc, "FAIRWAY  149 yd to pin", lx, Round(H * 0.285), Round(H * 0.14), Round(H * 0.025), Round(H * 0.0105), 0xFFFFFF, 1, 600)
+    if (bar) {
+        bw := Round(H * 0.674), bh := Round(H * 0.087), x0 := (tw - bw) // 2, y0 := Round(H * 0.868)
+        G4Fill(dc, x0, y0, bw, bh, 0x141C2D)
+        G4Text(dc, "SCOUT", x0 + Round(H * 0.014), y0 + Round(H * 0.008), Round(H * 0.07), Round(H * 0.028), Round(H * 0.021), 0xFFFFFF, 0, 800)
+        G4Text(dc, "Arrows move the target  .  Click to place it  .  Scroll zoom  .  Q / E or right-drag rotate  .  G grid  .  D balls: all", x0 + Round(H * 0.078), y0 + Round(H * 0.010), bw - Round(H * 0.085), Round(H * 0.024), Round(H * 0.0125), 0xE5E7EB, 0, 500)
+        ry := y0 + Round(H * 0.043), rh := Round(H * 0.036)
+        for i, b in [["CANCEL", "Esc", 0.012, 0.108, 0], ["-", "", 0.128, 0.035, 0], ["+", "", 0.170, 0.035, 0], ["CLUBS", "M", 0.214, 0.092, 0], ["RESET", "A", 0.316, 0.092, 0], ["GO TO PIN", "W", 0.418, 0.118, 0], ["AIM HERE", "J", 0.546, 0.116, 1]] {
+            bx2 := x0 + Round(H * b[3]), bw2 := Round(H * b[4])
+            G4Fill(dc, bx2, ry, bw2, rh, 0x4B5563)
+            G4Fill(dc, bx2 + 2, ry + 2, bw2 - 4, rh - 4, b[5] ? 0x2563EB : 0x1E293B)
+            if (b[2] = "") {
+                G4Text(dc, b[1], bx2, ry, bw2, rh, Round(H * 0.018))
+            } else {
+                kw := Round(H * (StrLen(b[2]) > 1 ? 0.030 : 0.020))
+                G4Text(dc, b[1], bx2 + Round(H * 0.008), ry, bw2 - kw - Round(H * 0.018), rh, Round(H * 0.0135), 0xFFFFFF, 1, 700)
+                G4Fill(dc, bx2 + bw2 - kw - Round(H * 0.008), ry + Round(H * 0.009), kw, rh - Round(H * 0.018), 0x374151)
+                G4Text(dc, b[2], bx2 + bw2 - kw - Round(H * 0.008), ry + Round(H * 0.009), kw, rh - Round(H * 0.018), Round(H * 0.0105), 0xFFFFFF, 1, 600)
+            }
+        }
+    }
+    DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
+    DllCall("DeleteDC", "Ptr", dc)
+    return out
+}
+
 ; Shot 27: the list goes FadeDelay ms after the screen watch began
 ; its next read of it (ReliefWatchConfirm moves when that read starts).
 FadeSwapTick() {
@@ -3029,7 +3265,7 @@ ShotNoCards(hbm, w, h) {
 ShotLook(kind, win, hbm) {
     dc := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
     old := DllCall("SelectObject", "Ptr", dc, "Ptr", hbm, "Ptr")
-    res := (kind = "cards") ? ScrambleBandLook(win, dc) : ReliefLook(win, dc)
+    res := (kind = "cards") ? ScrambleBandLook(win, dc) : (kind = "scout") ? ScoutLook(win, dc) : ReliefLook(win, dc)
     DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
     DllCall("DeleteDC", "Ptr", dc)
     return res
