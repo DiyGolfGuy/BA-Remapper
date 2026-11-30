@@ -2227,7 +2227,7 @@ ReliefShotSmoke:
             ; may also leave a list up, so the watch gives GSPro 0.9 s
             ; before it believes the words are gone.
             closeShot := (j = 23 || j = 25 || j = 26)
-            ; Shot 27 (v5.3.2): Bruce on the bay, 2026-11-30 - on v5.3.1
+            ; Shot 27 (v5.4.0): Bruce on the bay, 2026-11-30 - on v5.3.1
             ; the sheet still stayed up over the tee after Mulligan or
             ; Enter.  GSPro does not take the list away at once: it stays
             ; about a second after the press and goes while the watch is
@@ -3010,7 +3010,7 @@ ReliefShotSmoke:
                 ScrambleNote(ok ? "PASS" : "FAIL", "watch cost: " . Round(perLook, 2) . " ms wall / " . Round(cpuLook, 2) . " ms CPU per look (window check + relief look + scramble look); CPU use about " . Round(cpuLook / 4, 2) . "% of one core at most [" . parts . "]")
                 if (!ok)
                     fails += 1
-                ; v5.3.2: the highlighted choice, read at every press on the
+                ; v5.4.0: the highlighted choice, read at every press on the
                 ; list.  With the sheet up (a window left out of screen
                 ; copies) each read of the screen waits about a frame: 20
                 ; points one by one (before), or one copy for all of them.

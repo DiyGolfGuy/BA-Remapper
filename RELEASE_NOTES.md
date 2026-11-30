@@ -1,18 +1,38 @@
-# BA Remapper 5.3.1
+# BA Remapper 5.4.0
 
-Fixes found on the bay with 5.3.0.
+Fixes from the bay with 5.3.1, and GSPro's new SCOUT bar on the box.
 
-## What's fixed
+## Fixed
 
-- **The sheet goes away after a Mulligan or Rehit.** After Mulligan on a hazard the relief sheet stayed up over the tee (your photo), for up to two minutes. The same could happen after Rehit. Cause: once the list is used, Remapper reads the corner again to see whether it is still up, and that read was being held back by a wait left over from before the list came up. Now the sheet goes when the list's words go: Remapper keeps watching the words it read and takes the sheet away about a third of a second after GSPro closes the list on Mulligan or Rehit. After Enter it waits a little over a second, because Enter can also leave the list up (Lateral Drop and Flag Line show the lie first) and the sheet should not blink.
-- **The buttons go back to normal with it.** While the sheet was stuck, Aim Right, Aim Left, Tee Left and Aim Up / Down were still on their relief jobs, so they did not aim. That is fixed with the sheet, and a press when no list is on screen now always does the button's own job.
-- **Quicker to go away in general.** When a list or the cards close, the second look now comes after 0.15 s instead of 0.4 s, and cards that are up are checked twice as often.
-- **Scramble cards are not read late.** The same leftover wait could delay the next shot's cards after cards had been found and taken. Fixed the same way.
+- **The sheet goes away after Mulligan, Rehit or Enter.** On 5.3.1 the relief sheet could still stay up over the tee, with the aim buttons on their relief jobs. Cause: GSPro leaves the list on screen for about a second after the press. Remapper read the corner again in that second, could still read the list, and then remembered the spot a moment later, when the list was already gone. From then on it compared the tee picture with itself and took the list for still being up. Now the spot is copied before the read, and a list that goes while it is being read counts as closing. As a second safeguard, while a list is up Remapper checks it with a read every 8 seconds.
+- **Every press on the relief list is quicker.** Each press read 20 points off the screen one by one to find the highlighted choice. With the sheet up, Windows takes about a screen frame for each such read. It is now one screen copy.
+- **Mulligan button on the relief list.** With the list up, the button now goes by the list Remapper already has on the sheet instead of reading the screen again, and its Ctrl+M watch no longer depends on a condition being answered in time. On the test PC the button took 1.3 s from the press to its keys on 5.3.1.
 
-Everything else is as in 5.3.0.
+## New: GSPro's SCOUT bar
+
+Shot Cam (J) now opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. While that bar is up:
+
+| Button | Does |
+|---|---|
+| Aim arrows | move the target, as always |
+| Shot Cam | AIM HERE |
+| Reset Aim (tap) | RESET |
+| Putt | GO TO PIN |
+| Flyover | GRID |
+| Tee Left | CLUBS |
+| Tee Right | CANCEL |
+| FN + Aim Left / Right | turn the view |
+| FN + Aim Up / Down | zoom in / out |
+
+Mulligan, Heat Map and Club Up / Down keep their own jobs. The cheat sheet shows these at the top right while the bar is up. When SCOUT closes, every button is back to normal.
+
+## For support
+
+`ocr_trace.txt` (main window, Open Folder) now records the Mulligan button's press and each key it sends, and why the sheet went away. A full trace is kept as `ocr_trace_old.txt` instead of being deleted.
 
 ## How this was checked
 
-- Windows CI, on screen: a round's view with GSPro 4's player board, then the water list, the box's Mulligan button, and the round's view back; the same with Rehit and with Enter on the OB list; and scramble cards coming up while an old wait was still running, then again after a card was taken. On 5.3.0 these tests fail (after Mulligan the sheet was still up when the test stopped at 12 s). On 5.3.1 the sheet went 0.3 s after the tee view came back for Mulligan and Rehit and 1.2 s for Enter, and a press on the tee did the button's own job.
-- All 5.3.0 checks still pass, at 100% and 150% Windows scale.
-- Not tested by the AI: your bay and the box itself. Please try the same hazard and Mulligan again.
+- Windows CI, on screen: the relief list stays up after the box's Mulligan button, Enter and Rehit and is taken away while Remapper reads it again. On 5.3.1 this test fails (the sheet was still up after 12 s, Aim Left still on its relief job). On 5.4.0 the sheet went within half a second every time.
+- The Mulligan button is pressed in the test as a real Ctrl+M keystroke with the list and the sheet up.
+- The SCOUT bar in the tests is a drawing made from bay photos, not a GSPro screenshot.
+- Not tested by the AI: a bay, the box itself, and SCOUT in a real GSPro.

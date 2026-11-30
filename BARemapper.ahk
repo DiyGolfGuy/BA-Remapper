@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.3.1
+;@Ahk2Exe-SetVersion 5.4.0
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -19,8 +19,38 @@ CoordMode, Mouse, Screen
 DllCall("SetProcessDPIAware")
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.3.1
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.0
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.0  (Bruce on the bay, Nov 30 2026)
+;  - The relief sheet still stayed up over the tee after Mulligan or
+;    Enter.  GSPro leaves the list on screen for about a second after
+;    the press and fades it.  v5.3.1 read the corner again 0.9 s after
+;    the press; that read could still read the list, and the words'
+;    marks were then taken AFTER the read - from the tee picture.  The
+;    tee picture matched itself at every look: the sheet stayed and
+;    the buttons kept their relief jobs.  (The v5.3.1 tests took the
+;    list away in the instant of the press; the new one keeps it up
+;    and takes it away during the read - it fails on v5.3.1.)  Now
+;    the corner is copied BEFORE the read and the marks come from
+;    that copy; words that went while they were read are a list that
+;    is closing.  Belt and braces: while the list is up a check read
+;    every 8 s, and two in a row without the list take the sheet away.
+;  - "Nothing happens when I hit the mulligan button" on the hazard
+;    list (in play it worked).  Cause not known - no trace from the
+;    bay.  Found on the way: with the sheet up, every screen read
+;    waits about a frame, and each press read 20 points one by one -
+;    the Mulligan button took 1.3 s from the key to its keys on the
+;    test PC.  Now: the highlighted choice comes from ONE screen copy;
+;    with the list up in the screen watch the button goes by the
+;    watch's read (no second read); its Ctrl+M hotkey hangs on no
+;    condition; and the trace writes down the press and every key.
+;  - NEW: GSPro's SCOUT bar (Shot Cam opens it now).  Putt = Go to
+;    pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN +
+;    aim arrows turn and zoom; the aim arrows, Shot Cam, Reset Aim,
+;    Heat Map and the club buttons keep their own jobs.  The sheet
+;    comes up by itself, top right.  See GSPRO'S SCOUT BAR.
+;  - A full ocr_trace.txt becomes ocr_trace_old.txt (was deleted).
 ;
 ;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
 ;  - "When I use mulligan after a hazard this is not going away": the
@@ -408,7 +438,7 @@ DllCall("SetProcessDPIAware")
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.3.1"
+AppVersion := "5.4.0"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
@@ -3323,7 +3353,7 @@ ReliefWatchLook(win) {
             ReliefWatchMiss := 0
             if (!ReliefLast.used) {
                 ReliefLast.at := A_TickCount
-                ; v5.3.2, belt and braces: the marks say the words are
+                ; v5.4.0, belt and braces: the marks say the words are
                 ; there.  Every 8 s a read makes sure (two reads in a
                 ; row without the list take the sheet away), so nothing
                 ; the marks could ever get wrong keeps the sheet up or
@@ -3416,7 +3446,7 @@ ReliefWatchLook(win) {
         ReliefWatchSeen := ""
         ReliefWatchFails := {n: 0, at: 0}
     } else if (IsObject(rel) && rel.found) {
-        ; The list was read as it closed (v5.3.2): it is not taken as
+        ; The list was read as it closed (v5.4.0): it is not taken as
         ; a list that is up.  No wait is set - the corner is read again
         ; after two more looks, which settles it either way.
         ReliefWatchSet(false, "it closed while it was read")
@@ -4876,7 +4906,7 @@ ReliefProbe() {
         ReliefLast := {found: false, opts: [], at: A_TickCount}
         return ReliefLast
     }
-    ; v5.3.2: the corner is copied BEFORE the read and the words'
+    ; v5.4.0: the corner is copied BEFORE the read and the words'
     ; marks are taken from that copy.  A read takes 0.2 to 1 s.  GSPro
     ; does not take the list away at once after Enter, Rehit or
     ; Mulligan - it stays about a second and fades.  v5.3.1 took the
@@ -5280,7 +5310,7 @@ ReliefSelected(rel, pixFn := "") {
         return 0
     if (IsObject(pixFn))
         return ReliefSelectedBy(rel, pixFn)
-    ; v5.3.2: one copy of the screen for all the sample points.  Until
+    ; v5.4.0: one copy of the screen for all the sample points.  Until
     ; now every press on the list read its 20 points off the screen one
     ; by one - and while the sheet is up (a window left out of screen
     ; copies) Windows takes about a screen frame for each such read:
@@ -6172,7 +6202,7 @@ OcrTrace(msg) {
     try {
         f := ConfigDir . "\ocr_trace.txt"
         if (SafeFileSize(f) > 60000) {
-            ; v5.3.2: the full file becomes ocr_trace_old.txt, so the
+            ; v5.4.0: the full file becomes ocr_trace_old.txt, so the
             ; lines before a fresh start are never lost
             SafeFileDelete(ConfigDir . "\ocr_trace_old.txt")
             try {
@@ -8253,7 +8283,7 @@ MulliganWatchWanted() {
 
 MulliganPressed() {
     global MulliganPressTick
-    ; for support (v5.3.2): the press itself is written down, so the
+    ; for support (v5.4.0): the press itself is written down, so the
     ; trace shows whether the box's Ctrl+M arrived at all (a held
     ; button repeats: one line per press)
     if (A_TickCount - MulliganPressTick > 400)
@@ -8277,7 +8307,7 @@ MulliganFollowKeys(rel, sel := 0) {
     return (sel = n) ? ["{Enter}"] : [n . "", "{Enter}"]
 }
 
-; v5.3.2 (Bruce's bay, 2026-11-30: "Nothing happens when I hit the
+; v5.4.0 (Bruce's bay, 2026-11-30: "Nothing happens when I hit the
 ; mulligan button" on the hazard list, while the sheet showed MULLIGAN
 ; + ENTER and the other relief buttons worked): when the screen watch
 ; has the list up, the Mulligan button goes by the watch's read - the
@@ -8737,7 +8767,7 @@ Return
 #If (RemapActive && MulliganWatchWanted() && !GsproIsFront())
 ^m::MulliganToGspro()
 #If
-; v5.3.2: the pass-through watch hangs on no condition any more.  A
+; v5.4.0: the pass-through watch hangs on no condition any more.  A
 ; hotkey under #If fires only if the program answers the keyboard hook
 ; in time; this one always fires and looks for itself (MulliganKey).
 ; Ctrl+M still reaches the program in front untouched and at once, and
