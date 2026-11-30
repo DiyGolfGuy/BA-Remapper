@@ -24,10 +24,11 @@ DllCall("SetProcessDPIAware")
 ;
 ;  CHANGES IN v5.4.0  (Bruce on the bay, Nov 30 2026)
 ;  - The relief sheet still stayed up over the tee after Mulligan or
-;    Enter.  GSPro leaves the list on screen for about a second after
-;    the press and fades it.  v5.3.1 read the corner again 0.9 s after
-;    the press; that read could still read the list, and the words'
-;    marks were then taken AFTER the read - from the tee picture.  The
+;    Enter.  GSPro does not take the list away in the instant of the
+;    press (how long it takes was not measured).  v5.3.1 read the
+;    corner again 0.9 s after the press; that read could still read
+;    the closing list, and the words' marks were then taken AFTER the
+;    read - from the tee picture.  The
 ;    tee picture matched itself at every look: the sheet stayed and
 ;    the buttons kept their relief jobs.  (The v5.3.1 tests took the
 ;    list away in the instant of the press; the new one keeps it up
@@ -4931,8 +4932,8 @@ ReliefProbe() {
     }
     ; v5.4.0: the corner is copied BEFORE the read and the words'
     ; marks are taken from that copy.  A read takes 0.2 to 1 s.  GSPro
-    ; does not take the list away at once after Enter, Rehit or
-    ; Mulligan - it stays about a second and fades.  v5.3.1 took the
+    ; does not take the list away in the instant of an Enter, Rehit or
+    ; Mulligan.  v5.3.1 took the
     ; marks AFTER the read: a read that caught the list as it closed
     ; remembered the tee picture instead of the words, the tee picture
     ; then matched itself at every look, and the sheet stayed up with

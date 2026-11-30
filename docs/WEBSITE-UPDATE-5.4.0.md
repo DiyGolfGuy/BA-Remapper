@@ -19,7 +19,7 @@ To be filled in from the published files after the release (version 5.4.0, relea
 
 Found by Bruce on a bay with 5.3.1 on 2026-11-30:
 
-1. **The cheat sheet could still stay up after Mulligan or Enter on the relief list**, with Aim Right, Aim Left, Tee Left and Aim Up / Down still on their relief jobs. GSPro leaves the list on screen for about a second after the press; a read made in that second remembered the wrong picture. Fixed, with a second safeguard: while a list is up it is checked by a read every 8 seconds.
+1. **The cheat sheet could still stay up after Mulligan or Enter on the relief list**, with Aim Right, Aim Left, Tee Left and Aim Up / Down still on their relief jobs. GSPro does not take the list away the instant of the press; a read made as it closed remembered the wrong picture. Fixed, with a second safeguard: while a list is up it is checked by a read every 8 seconds.
 2. **Presses on the relief list are quicker.** Finding the highlighted choice took 20 separate screen reads at every press; it is one now.
 3. **Mulligan button on the relief list.** It now uses the list already shown on the sheet instead of reading the screen again. (Bruce reported that the button did nothing on the hazard list with 5.3.1. The exact cause was not confirmed from the bay before this build; see "Keep the claims accurate".)
 4. **New: GSPro's SCOUT bar from the box.** GSPro's Shot Cam key (J) now opens SCOUT, a target on the hole with a bar at the bottom of the screen. While it is up: Putt = Go to pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN + Aim Left / Right turn the view, FN + Aim Up / Down zoom. The aim arrows move the target, Shot Cam is Aim here and Reset Aim is Reset, as printed. The cheat sheet shows all of it at the top right.

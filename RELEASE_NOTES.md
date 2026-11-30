@@ -4,9 +4,9 @@ Fixes from the bay with 5.3.1, and GSPro's new SCOUT bar on the box.
 
 ## Fixed
 
-- **The sheet goes away after Mulligan, Rehit or Enter.** On 5.3.1 the relief sheet could still stay up over the tee, with the aim buttons on their relief jobs. Cause: GSPro leaves the list on screen for about a second after the press. Remapper read the corner again in that second, could still read the list, and then remembered the spot a moment later, when the list was already gone. From then on it compared the tee picture with itself and took the list for still being up. Now the spot is copied before the read, and a list that goes while it is being read counts as closing. As a second safeguard, while a list is up Remapper checks it with a read every 8 seconds.
+- **The sheet goes away after Mulligan, Rehit or Enter.** On 5.3.1 the relief sheet could still stay up over the tee, with the aim buttons on their relief jobs. Cause: GSPro does not take the list away the instant you press. Remapper read the corner again about a second after the press, could still read the closing list, and then remembered the spot a moment later, when the list was already gone. From then on it compared the tee picture with itself and took the list for still being up. Now the spot is copied before the read, and a list that goes while it is being read counts as closing. As a second safeguard, while a list is up Remapper checks it with a read every 8 seconds.
 - **Every press on the relief list is quicker.** Each press read 20 points off the screen one by one to find the highlighted choice. With the sheet up, Windows takes about a screen frame for each such read. It is now one screen copy.
-- **Mulligan button on the relief list.** With the list up, the button now goes by the list Remapper already has on the sheet instead of reading the screen again, and its Ctrl+M watch no longer depends on a condition being answered in time. On the test PC the button took 1.3 s from the press to its keys on 5.3.1.
+- **Mulligan button on the relief list.** With the list up, the button now goes by the list Remapper already has on the sheet instead of reading the screen again. On the test PC it took 1.3 s from the press to its keys on 5.3.1 and 0.8 s now.
 
 ## New: GSPro's SCOUT bar
 
