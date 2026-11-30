@@ -636,6 +636,21 @@ UiSmoke:
             , {text: "MULLIGAN", x: 900, y: 382, w: 128, h: 40}, {text: "From your last spot · 200 yd to pin", x: 870, y: 432, w: 158, h: 30}]
         orel := ReliefParse(ob)
         Assert(ReliefNote(orel) = "1 choices: 1 REHIT" && !MulliganFollowKeys(orel).MaxIndex(), "OB with a callout title on Rehit's row: the panel column wins, no Mulligan (" . ReliefNote(orel) . ")")
+        ; Bruce's trace (2026-11-30): a five-choice list, PLAY IT AS IT
+        ; LIES second.  Every job goes by the choice's name, wherever
+        ; its number is; Next Option goes round all five.
+        five := [{text: "RELIEF OPTIONS", x: 55, y: 300, w: 230, h: 24}
+            , {text: "1 LATERAL DROP +1", x: 80, y: 380, w: 650, h: 40}, {text: "Rough · 160 yd to pin", x: 157, y: 430, w: 270, h: 30}
+            , {text: "PLAY IT AS IT LIES", x: 157, y: 530, w: 400, h: 40}, {text: "Penalty area · 150 yd to pin", x: 157, y: 580, w: 330, h: 30}
+            , {text: "FLAG LINE +1", x: 157, y: 680, w: 573, h: 40}, {text: "Rough · 163 yd to pin", x: 157, y: 730, w: 270, h: 30}
+            , {text: "REHIT +1", x: 157, y: 830, w: 573, h: 40}, {text: "From your last spot · 163 yd to pin", x: 157, y: 880, w: 420, h: 30}
+            , {text: "MULLIGAN NO STROKE", x: 157, y: 980, w: 573, h: 40}, {text: "Replay the shot, it doesn't count", x: 157, y: 1030, w: 380, h: 30}]
+        frel := ReliefParse(five)
+        Assert(ReliefNote(frel) = "5 choices: 1 LATERAL DROP, 2 PLAY IT AS IT LIES, 3 FLAG LINE, 4 REHIT, 5 MULLIGAN" && ReliefKeysText(ReliefPlan("Rehit", frel, 1).keys) = "4 {Enter}" && ReliefKeysText(ReliefPlan("ReliefFlagLine", frel, 1).keys) = "3 {Enter}"
+            && ReliefKeysText(ReliefPlan("ReliefMulligan", frel, 1).keys) = "5 {Enter}" && ReliefKeysText(MulliganFollowKeys(frel, 2)) = "5 {Enter}" && ReliefKeysText(MulliganFollowKeys(frel, 5)) = "{Enter}"
+            && ReliefKeysText(ReliefPlan("NextOption", frel, 4).keys) = "5" && ReliefKeysText(ReliefPlan("NextOption", frel, 5).keys) = "1" && ReliefKeysText(ReliefPlan("MoveForward", frel, 3).keys) = "f" && ReliefKeysText(ReliefPlan("MoveForward", frel, 2).keys) = ""
+            && YellowReliefLabel("NextOption", frel, 1) = "NEXT: 2 PLAY IT AS IT LIES" && YellowReliefLabel("DropRehit", frel, 2) = "ENTER: PLAY IT AS IT LIES"
+            , "Five choices with PLAY IT AS IT LIES (Bruce's trace): Rehit = 4 Enter, Flag Line = 3 Enter, Mulligan = 5 Enter, Next Option goes round, B / F only on Flag Line (" . ReliefNote(frel) . ")")
         ; Bruce's log (2026-11-24): on water the highlighted Mulligan card
         ; was not read.  Its white-on-blue number starts the line ~1.6
         ; title heights left of the title column; the grey numbers of
@@ -1769,8 +1784,15 @@ ReliefShotSmoke:
                 sl := ScrambleBoxLook(lwin, dc) ? 1 : 0
                 DllCall("SelectObject", "Ptr", dc, "Ptr", o, "Ptr")
                 DllCall("DeleteDC", "Ptr", dc)
-                ok := ((rl.up ? 1 : 0) = isRelief) && (sl = 1 - isRelief)
-                ScrambleNote(ok ? "PASS" : "FAIL", "screen watch look, " . f . " at " . tw . "x" . th . ": relief panel " . (rl.up ? "seen" : "not seen") . " (panel " . Round(rl.panel * 100) . "%, cards " . Round((rl.card + rl.blue) * 100) . "%), scramble cards " . (sl ? "seen" : "not seen"))
+                ; The 2026-11-30 screenshots: the watch reads the corner on
+                ; "any" (dark flat paint, whatever its colour); the panel's
+                ; own colours ("up") depend on whether one sample row meets
+                ; the panel's title band, which a few pixels decide - it
+                ; is logged.  (After a read that saw no list, "up" lets the
+                ; next read come at once instead of after 3 s.)
+                seen := (i > 7) ? (rl.any ? 1 : 0) : (rl.up ? 1 : 0)
+                ok := (seen = isRelief) && (sl = 1 - isRelief)
+                ScrambleNote(ok ? "PASS" : "FAIL", "screen watch look, " . f . " at " . tw . "x" . th . ": relief panel " . (seen ? "seen" : "not seen") . " (panel " . Round(rl.panel * 100) . "%, cards " . Round((rl.card + rl.blue) * 100) . "%, dark flat " . Round(rl.flat * 100) . "%, by its colours " . (rl.up ? 1 : 0) . "), scramble cards " . (sl ? "seen" : "not seen"))
                 if (!ok)
                     fails += 1
                 if (hbm != src)
@@ -2302,6 +2324,32 @@ ReliefShotSmoke:
         }
         ScrambleNote(scBad ? "FAIL" : "PASS", "SCOUT bar drawn to the real bar's measurements (a drawing, not GSPro): " . scLog)
         if (scBad)
+            fails += 1
+        ; Other picture shapes.  Bruce's screenshots are 16:10; whether
+        ; GSPro sizes this bar by the picture's height or by its width
+        ; on a 16:9, 21:9, 4:3 or 5:4 picture is not known.  Drawn both
+        ; ways: the READ (what a Shot Cam press goes by) must find the
+        ; bar either way.  The look's sign is logged only - it serves a
+        ; bar opened without the box.
+        shBad := 0, shLog := ""
+        for i, sz in [[1920, 1080, 1.111], [3840, 2160, 1.111], [2560, 1080, 1.481], [2560, 1080, 1], [1600, 1200, 0.833], [1280, 1024, 0.781], [1280, 720, 1.111], [1366, 768, 1.112]] {
+            sbm := ScoutPicture(sz[1], sz[2], true, sz[3])
+            fwin := {x: 0, y: 0, w: sz[1], h: sz[2]}
+            sr := ScoutRead(fwin, Func("ShotRead").Bind(sbm))
+            sl := ShotLook("scout", fwin, sbm)
+            wA := sr.found ? ShotWords(sr.boxes, sbm, sbm) : -9
+            if (!sr.found || wA != 1)
+                shBad += 1
+            scText := ""
+            if (!sr.found) {
+                for li, ln in sr.lines
+                    scText .= ln.text . " / "
+            }
+            shLog .= sz[1] . "x" . sz[2] . " bar x" . sz[3] . ": " . (sr.found ? "read at " . sr.scale . "x (" . sr.n . " words), words still there " . wA : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", look " . Round(sl.flat * 100) . "% / " . Round(sl.out * 100) . "% sign " . sl.sign . "; "
+            DllCall("DeleteObject", "Ptr", sbm)
+        }
+        ScrambleNote(shBad ? "FAIL" : "PASS", "SCOUT bar drawn on other picture shapes, sized by height (x1) or by width (a drawing, not GSPro): " . shLog)
+        if (shBad)
             fails += 1
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
@@ -3313,7 +3361,7 @@ Return
 ; bar = false: the same view without the bar (SCOUT closed).
 ; A drawing, not GSPro: it shows the read and the looks cope with a
 ; bar of this size and place.
-ScoutPicture(tw, th, bar := true) {
+ScoutPicture(tw, th, bar := true, k := 1) {
     scr := DllCall("GetDC", "Ptr", 0, "Ptr")
     out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
     dc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
@@ -3346,22 +3394,26 @@ ScoutPicture(tw, th, bar := true) {
     G4Text(dc, "177 YD", lx, Round(H * 0.205), Round(H * 0.14), Round(H * 0.05), Round(H * 0.036))
     G4Text(dc, "FAIRWAY  149 yd to pin", lx, Round(H * 0.285), Round(H * 0.14), Round(H * 0.025), Round(H * 0.0105), 0xFFFFFF, 1, 600)
     if (bar) {
-        bw := Round(H * 0.766), bh := Round(H * 0.095), x0 := (tw - bw) // 2, y0 := Round(H * 0.888)
+        ; k: the bar sized by the picture's width instead of its height
+        ; (1 = a 16:10 picture's bar, as on Bruce's screenshots); it
+        ; keeps its distance to the bottom edge.
+        HB := Round(th * k)
+        bw := Round(HB * 0.766), bh := Round(HB * 0.095), x0 := (tw - bw) // 2, y0 := th - Round(HB * 0.112)
         G4Fill(dc, x0, y0, bw, bh, 0x141C2D)
-        G4Text(dc, "SCOUT", x0 + Round(H * 0.014), y0 + Round(H * 0.008), Round(H * 0.07), Round(H * 0.028), Round(H * 0.021), 0xFFFFFF, 0, 800)
-        G4Text(dc, "Arrows move the target  .  Click to place it  .  Scroll zoom  .  Q / E or right-drag rotate  .  G grid  .  D balls: all", x0 + Round(H * 0.078), y0 + Round(H * 0.010), bw - Round(H * 0.085), Round(H * 0.024), Round(H * 0.0125), 0xE5E7EB, 0, 500)
-        ry := y0 + Round(H * 0.046), rh := Round(H * 0.041)
+        G4Text(dc, "SCOUT", x0 + Round(HB * 0.014), y0 + Round(HB * 0.008), Round(HB * 0.07), Round(HB * 0.028), Round(HB * 0.021), 0xFFFFFF, 0, 800)
+        G4Text(dc, "Arrows move the target  .  Click to place it  .  Scroll zoom  .  Q / E or right-drag rotate  .  G grid  .  D balls: all", x0 + Round(HB * 0.078), y0 + Round(HB * 0.010), bw - Round(HB * 0.085), Round(HB * 0.024), Round(HB * 0.0125), 0xE5E7EB, 0, 500)
+        ry := y0 + Round(HB * 0.046), rh := Round(HB * 0.041)
         for i, b in [["CANCEL", "Esc", 0.012, 0.108, 0], ["-", "", 0.128, 0.035, 0], ["+", "", 0.170, 0.035, 0], ["CLUBS", "M", 0.214, 0.092, 0], ["RESET", "A", 0.316, 0.092, 0], ["GO TO PIN", "W", 0.418, 0.118, 0], ["AIM HERE", "J", 0.546, 0.116, 1]] {
-            bx2 := x0 + Round(H * b[3] * 1.136), bw2 := Round(H * b[4] * 1.136)
+            bx2 := x0 + Round(HB * b[3] * 1.136), bw2 := Round(HB * b[4] * 1.136)
             G4Fill(dc, bx2, ry, bw2, rh, 0x4B5563)
             G4Fill(dc, bx2 + 2, ry + 2, bw2 - 4, rh - 4, b[5] ? 0x2563EB : 0x1E293B)
             if (b[2] = "") {
-                G4Text(dc, b[1], bx2, ry, bw2, rh, Round(H * 0.018))
+                G4Text(dc, b[1], bx2, ry, bw2, rh, Round(HB * 0.018))
             } else {
-                kw := Round(H * (StrLen(b[2]) > 1 ? 0.030 : 0.020))
-                G4Text(dc, b[1], bx2 + Round(H * 0.008), ry, bw2 - kw - Round(H * 0.018), rh, Round(H * 0.0135), 0xFFFFFF, 1, 700)
-                G4Fill(dc, bx2 + bw2 - kw - Round(H * 0.008), ry + Round(H * 0.012), kw, rh - Round(H * 0.024), 0x374151)
-                G4Text(dc, b[2], bx2 + bw2 - kw - Round(H * 0.008), ry + Round(H * 0.012), kw, rh - Round(H * 0.024), Round(H * 0.0105), 0xFFFFFF, 1, 600)
+                kw := Round(HB * (StrLen(b[2]) > 1 ? 0.030 : 0.020))
+                G4Text(dc, b[1], bx2 + Round(HB * 0.008), ry, bw2 - kw - Round(HB * 0.018), rh, Round(HB * 0.0135), 0xFFFFFF, 1, 700)
+                G4Fill(dc, bx2 + bw2 - kw - Round(HB * 0.008), ry + Round(HB * 0.012), kw, rh - Round(HB * 0.024), 0x374151)
+                G4Text(dc, b[2], bx2 + bw2 - kw - Round(HB * 0.008), ry + Round(HB * 0.012), kw, rh - Round(HB * 0.024), Round(HB * 0.0105), 0xFFFFFF, 1, 600)
             }
         }
     }

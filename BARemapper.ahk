@@ -25,10 +25,11 @@ DllCall("SetProcessDPIAware")
 ;  CHANGES IN v5.4.0  (Bruce on the bay, Nov 30 2026)
 ;  - The relief sheet still stayed up over the tee after Mulligan or
 ;    Enter.  GSPro does not take the list away in the instant of the
-;    press (how long it takes was not measured).  v5.3.1 read the
-;    corner again 0.9 s after the press; that read could still read
-;    the closing list, and the words' marks were then taken AFTER the
-;    read - from the tee picture.  The
+;    press (Bruce's trace of that day: Enter at 10:42:47.0, the list
+;    read again at 10:42:48.4, "list gone" at 10:44:03 when the view
+;    changed).  v5.3.1 read the corner again 0.9 s after the press;
+;    that read could still read the closing list, and the words'
+;    marks were then taken AFTER the read - from the tee picture.  The
 ;    tee picture matched itself at every look: the sheet stayed and
 ;    the buttons kept their relief jobs.  (The v5.3.1 tests took the
 ;    list away in the instant of the press; the new one keeps it up
@@ -37,20 +38,31 @@ DllCall("SetProcessDPIAware")
 ;    that copy; words that went while they were read are a list that
 ;    is closing.  Belt and braces: while the list is up a check read
 ;    every 8 s, and two in a row without the list take the sheet away.
-;  - "Nothing happens when I hit the mulligan button" on the hazard
-;    list (in play it worked).  Cause not known - no trace from the
-;    bay.  Found on the way: with the sheet up, every screen read
-;    waits about a frame, and each press read 20 points one by one -
-;    the Mulligan button took 1.3 s from the key to its keys on the
-;    test PC.  Now: the highlighted choice comes from ONE screen copy;
-;    with the list up in the screen watch the button goes by the
-;    watch's read (no second read); its Ctrl+M hotkey hangs on no
-;    condition; and the trace writes down the press and every key.
+;  - The box's Mulligan button: "Nothing happens" on the hazard
+;    list; later "when the code is running I have to hold or hit the
+;    mulligan a lot of times even when not in a hazard", while Ctrl+M
+;    on a keyboard worked.  His trace holds two Mulligan presses for
+;    the whole test.  Cause NOT proven on the bay.  What v5.3.0 had
+;    changed on that key: two Ctrl+M hotkeys under #If conditions,
+;    which AutoHotkey asks the program about from inside the keyboard
+;    hook at every Ctrl+M - a program busy with the screen answers
+;    late and the key waits.  Now ONE hotkey, ~^m, with no condition:
+;    the key passes at once, and what to do is decided afterwards
+;    (MulliganKey).  Also: with the sheet up every screen read waits
+;    about a frame and each press read 20 points one by one (0.3 to
+;    1.0 s from press to keys in his trace) - the highlighted choice
+;    now comes from ONE screen copy; with the list up in the screen
+;    watch the button goes by the watch's read (no second read); the
+;    trace writes down the press, every key, and a slow screen look.
+;    Still to rule out on the bay: that box's button itself (the
+;    same taps with Remapper closed).
 ;  - NEW: GSPro's SCOUT bar (Shot Cam opens it now).  Putt = Go to
 ;    pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN +
 ;    aim arrows turn and zoom; the aim arrows, Shot Cam, Reset Aim,
 ;    Heat Map and the club buttons keep their own jobs.  The sheet
-;    comes up by itself, top right.  See GSPRO'S SCOUT BAR.
+;    comes up by itself, top right.  See GSPRO'S SCOUT BAR.  The
+;    bar's place and print as measured on Bruce's screenshots.
+;  - Relief list: DROP ZONE is printed by its name like the others.
 ;  - A full ocr_trace.txt becomes ocr_trace_old.txt (was deleted).
 ;
 ;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
@@ -3496,6 +3508,9 @@ ReliefWatchLook(win) {
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
         ReliefWatchSeen := {look: look, changed: 0}
         ReliefWatchHold := A_TickCount + Max(byChange ? WatchHold(ReliefWatchFails) : 0, look.up ? 0 : 3000)
+        ; (for support: how often the corner is read in vain, and how
+        ; long a list would wait if this read missed it)
+        OcrTrace("relief watch: the corner was read, no list (dark flat paint " . Round(look.flat * 100) . "%, panel colours " . (look.up ? "yes" : "no") . "; next read after " . Round(Max(ReliefWatchHold - A_TickCount, 0) / 1000, 1) . " s if the picture changes, else in " . Round(ReliefWatchWait / 1000) . " s)")
     }
 }
 
