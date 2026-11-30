@@ -2124,7 +2124,7 @@ ReliefShotSmoke:
         ; 8: a small picture (1280 wide) - noted, not required.
         ; Shot 9: Auto-Pick on - its own read may leave a card out at
         ; this size; the box's cards must still be all four.
-        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg"] {
+        for j, shotFile in ["relief-water-flagline.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-2p.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-4p-select.jpg", "gspro-2p.jpg", "relief-water-flagline.jpg", "gspro-4p-select.jpg", "drawn", "drawn", "relief-water-flagline.jpg", "gspro-3p-select.jpg", "gspro-4p-select.jpg", "relief-water-flagline.jpg", "relief-ob-rehit.jpg", "gspro-4p-select.jpg", "relief-water-mulligan.jpg", "gspro-2p.jpg", "relief-ob-rehit.jpg", "relief-ob-rehit.jpg", "relief-water-mulligan.jpg"] {
             away := (j = 3 || j = 4)
             small := (j = 7 || j = 8 || j = 11)
             tiny := (j = 13 || j = 14)   ; shots 13, 14: a 1024 x 637 picture
@@ -2166,6 +2166,13 @@ ReliefShotSmoke:
             ; may also leave a list up, so the watch gives GSPro 0.9 s
             ; before it believes the words are gone.
             closeShot := (j = 23 || j = 25 || j = 26)
+            ; Shot 27 (v5.3.2): Bruce on the bay, 2026-11-30 - on v5.3.1
+            ; the sheet still stayed up over the tee after Mulligan or
+            ; Enter.  GSPro does not take the list away at once: it stays
+            ; about a second after the press and goes while the watch is
+            ; reading it again.  (Shots 23 to 26 take it away in the
+            ; instant of the press, which the real program never does.)
+            fadeShot := (j = 27)
             closeAct := (j = 23) ? "ReliefMulligan" : (j = 25) ? "Rehit" : "DropRehit"
             staleShot := (j = 24)
             sw := A_ScreenWidth - 20, sh := Round(sw * 2137 / 3438)
@@ -2196,7 +2203,7 @@ ReliefShotSmoke:
                 DllCall("DeleteObject", "Ptr", src)
                 if (boardFirst)
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
-                if (closeShot) {
+                if (closeShot || fadeShot) {
                     ; the round's view first (GSPro 4's board, drawn), the list after it, the round's view again
                     reliefBmp := showBmp, showBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm, afterBmp := G4Picture(sw, sh, [], [], 0, 8, false).hbm
                     ReliefWatchSeen := "", ReliefWatchRetry := 0, ReliefWatchHold := 0, ReliefWatchWait := 0
@@ -2276,7 +2283,87 @@ ReliefShotSmoke:
             ScreenWatchOn := true
             SetTimer, ScreenWatchTick, 400
             t0 := A_TickCount
-            if (closeShot) {
+            if (fadeShot) {
+                ; The drawn round view has print (the player board's rows)
+                ; where the list's words stood, as the bay's tee view has
+                ; trees against the sky there.  Six rounds: the list goes
+                ; 30 to 250 ms into the watch's next read of it, or a fixed
+                ; second after the press; the box's Mulligan button, Aim
+                ; Right (Enter) and Tee Left (Rehit).  Each time the sheet
+                ; must go and Aim Left must be back on its own job.
+                Sleep, 2500
+                fadeBad := 0, fadeLog := ""
+                for fi, fd in [["m", 30], ["m", 120], ["e", 30], ["e", 250], ["r", 60], ["m", -1000]] {
+                    rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
+                    GuiControl, Shot:, Static1, HBITMAP:%rb%
+                    t1 := A_TickCount
+                    while (!(ReliefWatchUp && CheatVisible) && A_TickCount - t1 < 9000)
+                        Sleep, 50
+                    up1 := (ReliefWatchUp && CheatVisible) ? 1 : 0
+                    Sleep, 500
+                    act := (fd[1] = "m") ? "ReliefMulligan" : (fd[1] = "e") ? "DropRehit" : "Rehit"
+                    ReliefLastAct := "", ReliefLastActTick := 0
+                    if (fd[1] = "m") {
+                        MulliganPressed()               ; the box's Mulligan button (its Ctrl+M)
+                    } else if (fd[1] = "e") {
+                        HandleBoxKeyDown("Right")       ; no FN: Aim Right = Enter
+                        HandleBoxKeyUp("Right")
+                    } else {
+                        HandleBoxKeyDown("c")           ; no FN: Tee Left = Rehit + Enter
+                        HandleBoxKeyUp("c")
+                    }
+                    t2 := A_TickCount
+                    while (!(ReliefLastAct = act && ReliefLastActTick) && A_TickCount - t2 < 5000)
+                        Sleep, 20
+                    pressed := (ReliefLastAct = act) ? 1 : 0
+                    ; GSPro still shows the list ...
+                    FadeBmp := ShotScaled(afterBmp, sw, sh, sw, sh)
+                    FadeMark := ReliefWatchConfirm, FadeSince := 0, FadeAt := 0
+                    if (fd[2] < 0) {
+                        Sleep, % -fd[2]
+                        GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+                        FadeAt := A_TickCount
+                    } else {
+                        ; ... and takes it away while the watch reads it again
+                        FadeDelay := fd[2], FadeArmed := true
+                        SetTimer, FadeSwapTick, 10
+                        t3 := A_TickCount
+                        while (!FadeAt && A_TickCount - t3 < 6000)
+                            Sleep, 20
+                        SetTimer, FadeSwapTick, Off
+                        FadeArmed := false
+                        if (!FadeAt) {
+                            GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+                            FadeAt := A_TickCount
+                            fadeLog .= "[no read came] "
+                        }
+                    }
+                    t4 := FadeAt
+                    while ((ReliefWatchUp || CheatVisible) && A_TickCount - t4 < 12000)
+                        Sleep, 50
+                    goneMs := A_TickCount - t4
+                    Sleep, 1200
+                    quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
+                    ; a box press now: no list - Aim Left keeps its own job
+                    ReliefLastAct := ""
+                    handled := ReliefNoFnPress("Left") ? 1 : 0
+                    own := (!handled && ReliefLastAct = "") ? 1 : 0
+                    okR := up1 && pressed && goneMs <= 2500 && quiet && own
+                    if (!okR)
+                        fadeBad += 1
+                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
+                    if (ReliefWatchUp || CheatVisible) {
+                        ; left standing by a failure: cleared for the next round
+                        ReliefWatchSet(false)
+                        CheatHide()
+                    }
+                    Sleep, 600
+                }
+                ScrambleNote(fadeBad ? "FAIL" : "PASS", "on screen, the list stays up after the press and goes while it is read again (as GSPro does - Bruce's bay, 2026-11-30): " . fadeLog)
+                if (fadeBad)
+                    fails += 1
+                DllCall("DeleteObject", "Ptr", reliefBmp), DllCall("DeleteObject", "Ptr", afterBmp)
+            } else if (closeShot) {
                 ; the board in the corner is read once and is not the list;
                 ; minutes of play later its wait stands at two minutes
                 Sleep, 4000
@@ -2747,6 +2834,23 @@ ReliefShotSmoke:
         ExitApp, 1
     }
 Return
+
+; Shot 27: the list goes FadeDelay ms after the screen watch began
+; its next read of it (ReliefWatchConfirm moves when that read starts).
+FadeSwapTick() {
+    global FadeArmed, FadeMark, FadeSince, FadeDelay, FadeAt, FadeBmp, ReliefWatchConfirm, OcrBusy
+    if (!FadeArmed || FadeAt)
+        return
+    if (!FadeSince) {
+        if (ReliefWatchConfirm != FadeMark && OcrBusy)
+            FadeSince := A_TickCount
+        return
+    }
+    if (A_TickCount - FadeSince >= FadeDelay) {
+        GuiControl, Shot:, Static1, HBITMAP:%FadeBmp%
+        FadeAt := A_TickCount
+    }
+}
 
 ; ---- Colours changed (v5.3.0) ----
 ; A copy of a picture with every pixel's colour put through a 3 x 3
