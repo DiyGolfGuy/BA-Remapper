@@ -630,10 +630,16 @@ UiSmoke:
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
         Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
-        ; Recenter's click: the middle of the word; a box that reaches
-        ; down past the word (a speck joined to it) is not followed.
-        rp1 := ReliefRecenterPoint({x: 1484, y: 2020, w: 158, h: 24}), rp2 := ReliefRecenterPoint({x: 1484, y: 2020, w: 190, h: 89})
-        Assert(rp1[1] = 1563 && rp1[2] = 2032 && rp2[1] = 1579 && rp2[2] = 2050, "Recenter is clicked on its word, also when the line's box reaches down past it (" . rp1[1] . "," . rp1[2] . " / " . rp2[1] . "," . rp2[2] . ")")
+        ; Recenter's click: the middle of its button.  The reader's box
+        ; as it came back on Bruce's screenshot (one line under the word,
+        ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
+        ; click goes to 2031.  No button's edges around the word (one
+        ; paint everywhere; paint that changes every few lines): the
+        ; box's own middle, as before.
+        rp1 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(1984, 2078))
+        rp2 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(0, 99999))
+        rp3 := ReliefRecenterPoint({x: 1498, y: 2041, w: 162, h: 45}, Func("RecenterTestPix").Bind(2055, 2070))
+        Assert(rp1[1] = 1579 && rp1[2] = 2031 && rp2[2] = 2063 && rp3[2] = 2063, "Recenter is clicked in the middle of its button when the reader's box stands a line too low; without a button's edges, in the box's middle (" . rp1[1] . "," . rp1[2] . " / " . rp2[2] . " / " . rp3[2] . ")")
         Assert(MulliganFollowKeys("").MaxIndex() = "" && MulliganFollowKeys({found: false, opts: []}).MaxIndex() = "" && ReliefKeysText(MulliganFollowKeys({found: true, opts: [{text: "REHIT"}, {text: "MULLIGAN"}]})) = "2 {Enter}" && MulliganFollowKeys({found: true, opts: [{text: "LATERAL DROP"}, {text: "FLAG LINE"}, {text: "REHIT"}]}).MaxIndex() = "", "Mulligan's number and Enter only when Mulligan is a choice")
         ; v5.2.2: a title is the leading capital words of its line, so
         ; GSPro's callout or a map label on the same row (one OCR line)
@@ -956,6 +962,11 @@ CheatPixels(hwnd, name := "") {
     DllCall("DeleteDC", "Ptr", mdc)
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
     return out
+}
+
+; A button's flat paint from row y0 to row y1, another paint outside.
+RecenterTestPix(y0, y1, x, y) {
+    return (y >= y0 && y <= y1) ? 0x3B291E : 0x2A170F
 }
 
 ; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
@@ -1786,7 +1797,7 @@ ReliefShotSmoke:
                 ScrambleNote(lab = labels[s[1]] ? "PASS" : "FAIL", "  sheet labels [" . lab . "]")
                 rc := ReliefFindRecenter(win, Func("ShotRead").Bind(hbm))
                 f := tw / W
-                rp := IsObject(rc) ? ReliefRecenterPoint(rc) : [0, 0]
+                rp := IsObject(rc) ? ReliefRecenterPoint(rc, Func("ShotPixel").Bind(hbm)) : [0, 0]
                 rcOk := s[8] ? (IsObject(rc) && Abs(rp[1] - s[8] * f) <= 60 * f + 4 && Abs(rp[2] - s[9] * f) <= 25 * f + 4) : !IsObject(rc)
                 ok := ok && rcOk
                 ScrambleNote(ok ? "PASS" : "FAIL", "  new actions [" . extra . "]; Recenter " . (IsObject(rc) ? "clicked at " . rp[1] . "," . rp[2] . " (the line's box " . rc.x . "," . rc.y . " " . rc.w . "x" . rc.h . ")" : "not found") . (s[8] ? " (want " . Round(s[8] * f) . "," . Round(s[9] * f) . ")" : " (want none: no such button on this screen)"))

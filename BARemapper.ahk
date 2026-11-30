@@ -69,7 +69,8 @@ DllCall("SetProcessDPIAware")
 ;    LATERAL DROP on Bruce's new screenshots and every choice under
 ;    it moved up one number: a known name's last word with its detail
 ;    line starting to its left is that name, in its place.  Recenter
-;    is clicked on its word when the reader's box reaches below it.
+;    is clicked in the middle of its button (the reader's box for the
+;    word stood a line too low on two of the screenshots).
 ;  - A full ocr_trace.txt becomes ocr_trace_old.txt (was deleted).
 ;
 ;  CHANGES IN v5.3.1  (Bruce on the bay, Nov 28 2026)
@@ -5681,15 +5682,52 @@ ReliefClickRecenter() {
     return true
 }
 
-; Where Recenter is clicked: the middle of its word.  On three of
-; Bruce's screenshots of 2026-11-30 the reader joined a speck under
-; the bar to the word, and the line's box reached down past the
-; button's lower half.  The click stays within 1.2 word heights of
-; the box's top (the word's height from its width: RECENTER is 7.5
-; times as wide as tall).
-ReliefRecenterPoint(ln) {
+; Where Recenter is clicked: the middle of its BUTTON.  On two of
+; Bruce's screenshots of 2026-11-30 the reader's box for the word
+; stood one line too low (its top where the word ends; its middle up
+; to 34 px under the word's at 2131 lines, 4 px from the button's edge
+; at 797).  The button is flat paint: one column of the screen just
+; left of the word is followed up and down from the box's middle for
+; as long as the paint stays the same, and the click goes half way
+; between.  Anything that is not a button's height around this word
+; (2.5 to 7 times the word's own, taken from its width: RECENTER is
+; 7.5 times as wide as tall) - the box's middle, as before.
+; pixFn (tests): a Func called (x, y) returning a 0x00BBGGRR colour.
+ReliefRecenterPoint(ln, pixFn := "") {
+    cx := ln.x + ln.w // 2, cy := ln.y + ln.h // 2
     h0 := ln.w / 7.5
-    return [ln.x + ln.w // 2, Round(Min(ln.y + ln.h / 2, ln.y + h0 * 1.2))]
+    x := Round(ln.x - h0 * 1.2)
+    span := Round(h0 * 7)
+    if (span < 8)
+        return [cx, cy]
+    blk := ""
+    if (!IsObject(pixFn)) {
+        blk := ScreenBlock(x, cy - span, 1, span * 2 + 1)
+        if (!blk.ok) {
+            ScreenRowsFree(blk)
+            return [cx, cy]
+        }
+    }
+    c0 := IsObject(pixFn) ? pixFn.Call(x, cy) : ScreenBlockPixel(blk, x, cy)
+    top := cy, bot := cy
+    for i, dir in [-1, 1] {
+        Loop, % span {
+            y := cy + dir * A_Index
+            c := IsObject(pixFn) ? pixFn.Call(x, y) : ScreenBlockPixel(blk, x, y)
+            if (c = -1 || c = "" || Abs((c & 0xFF) - (c0 & 0xFF)) > 12 || Abs(((c >> 8) & 0xFF) - ((c0 >> 8) & 0xFF)) > 12 || Abs(((c >> 16) & 0xFF) - ((c0 >> 16) & 0xFF)) > 12)
+                break
+            if (dir < 0)
+                top := y
+            else
+                bot := y
+        }
+    }
+    if (IsObject(blk))
+        ScreenRowsFree(blk)
+    hgt := bot - top + 1
+    if (c0 != -1 && c0 != "" && hgt >= h0 * 2.5 && hgt <= h0 * 7)
+        return [cx, (top + bot) // 2]
+    return [cx, cy]
 }
 
 ReliefNote(rel) {
