@@ -2,9 +2,9 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.3.0.md](WEBSITE-UPDATE-5.3.0.md) and [WEBSITE-UPDATE-5.3.1.md](WEBSITE-UPDATE-5.3.1.md). Nothing here asks for emails, payments or any other change. Written 2026-11-30 by the Claude Code session that built 5.4.0.
 
-**Status: NOT RELEASED YET.** Built and tested on Windows CI on 2026-11-30; it goes public only on Bruce's word. Until this line says RELEASED and the table below is filled in, change nothing on the site.
+**Status: RELEASED** on 2026-11-30 on Bruce's word ("go ahead and deploy commit. So I can sink it to the website right away"). The facts below are from the published files, downloaded and checked.
 
-## Do this, in order (once released)
+## Do this, in order
 
 1. **The download.** Bruce runs the store's sync himself. The site's updater picks `BARemapper_Setup_v5.4.0.zip` from the public GitHub release. Check afterwards that the page offers 5.4.0 and that the file matches the size and SHA-256 below.
 2. **The page.** Add the SCOUT paragraph and the version history line below. If the 5.3.0 wording is not on the page yet, apply WEBSITE-UPDATE-5.3.0.md first.
@@ -13,7 +13,18 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 ## Release facts
 
-To be filled in from the published files after the release (version 5.4.0, release page `https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.0`, setup `BARemapper_Setup_v5.4.0.zip`, portable `BARemapper_v5.4.0_portable.zip`, sizes, SHA-256, source commit). Requirements unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box. Upgrade: run the new setup over the old version; profiles and settings are kept.
+| | |
+|---|---|
+| Version | **5.4.0** |
+| Released | 2026-11-30, 2:42 pm Central (published 2026-11-30 20:42 UTC) |
+| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.0 |
+| Setup | `BARemapper_Setup_v5.4.0.zip`, 1,202,382 bytes, SHA-256 `e9f930fd93a5f4e0f0dd693c4e2d6258443d727721e185d7c42e4066e439d354` |
+| Setup link | https://github.com/DiyGolfGuy/BA-Remapper/releases/download/v5.4.0/BARemapper_Setup_v5.4.0.zip |
+| Portable | `BARemapper_v5.4.0_portable.zip`, 1,253,958 bytes, SHA-256 `4f51d3e962dfc661ac8dfb65b84530279dd0914f2795e03e658d864fc1fd4dfd` |
+| Checksums file | `SHA256SUMS.txt` on the release page (both files match it) |
+| Source | main `ce978c2f7ed850b367c1bf88d55daedd35b3d460` |
+| Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
+| Upgrade | Run the new setup over the old version; profiles and settings are kept. |
 
 ## All the updates in 5.4.0, in one list
 
@@ -38,7 +49,7 @@ Found by Bruce on a bay with 5.3.1 on 2026-11-30:
 
 ## Keep the claims accurate
 
-- Tested by the AI on Windows CI. The stuck-sheet test fails on 5.3.1 and passes on 5.4.0.
+- Tested by the AI on Windows CI (final head `5c7d2f0`, check run 142147722328, 100% and 150% Windows scale). The stuck-sheet test fails on 5.3.1 and passes on 5.4.0. Nothing of 5.4.0 had run on a bay when it was released.
 - SCOUT and the relief lists are tested on Bruce's own GSPro screenshots of 2026-11-30 at several picture sizes, in a window that stands in for GSPro. That is not a bay: do not write that SCOUT was tested on a bay until Bruce says so.
 - Other picture shapes than Bruce's 16:10 are tested with a drawn SCOUT bar only.
 - Do not write that the Mulligan button problem is "fixed" until Bruce has tried it on a bay. Accurate wording: "the Mulligan button's Ctrl+M now reaches GSPro as a normal key press, and on the relief list it uses the list already on the sheet."
