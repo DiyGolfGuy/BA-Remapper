@@ -48,7 +48,8 @@ DllCall("SetProcessDPIAware")
 ;    making it slow.  Now: $^m with no condition (v5.3.0 had two #If
 ;    conditions on Ctrl+M, which Windows waits for) - the box's own M
 ;    is kept back and GSPro gets a whole Ctrl+M, M held 60 ms under
-;    Ctrl, the press every FN key uses.  One press for one press.
+;    Ctrl, the press every FN key uses, when the box has let go (a
+;    held button after 0.25 s).  One press for one press.
 ;    Mapping OFF or no GSPro: the same press goes on to whatever is
 ;    in front.  On the relief list the button goes by the screen
 ;    watch's read (no second read), and the highlighted choice comes
@@ -8420,23 +8421,34 @@ GsproIsFront() {
 ; (see MULLIGAN BUTTON): GSPro gets a whole, normal press instead.
 MulliganKey() {
     global RemapActive, MulliganWaitUp
-    static busy := false, done := 0
-    ; one press for one press: not while one is going out, not a held
-    ; key's repeats, not a bounce
-    if (busy || MulliganWaitUp || A_TickCount - done < 150)
+    static busy := false, seen := 0, dropped := 0
+    ; One press for one press of the button.  Not while one is going
+    ; out; not a held key's repeats (MulliganWaitUp); and not a burst:
+    ; a Ctrl+M that follows another within 0.3 s belongs to the same
+    ; press of the button (a box that sends its keys over and over
+    ; while it is held; a bounce).  A second mulligan is a new press
+    ; 0.3 s or more after the last key of the first.
+    quiet := A_TickCount - seen
+    seen := A_TickCount
+    if (busy || MulliganWaitUp || quiet < 300) {
+        dropped += 1
         return
+    }
     busy := true
-    ; The box's own keys must be up before a whole Ctrl+M goes out, or
-    ; ours would lose its Ctrl half way.  A box that sends both in the
-    ; same instant has let go within a few ms.  A key held by a hand
-    ; is not waited for: the press goes out under that Ctrl, and the
-    ; next Ctrl+M counts once the M has come up.
+    ; The whole press must be this program's: a Ctrl of the box's that
+    ; comes up half way through would leave GSPro a bare M.  So the
+    ; press goes out when the box has let go of its keys - at once for
+    ; a box that lets go in the same instant, at the end of a tap
+    ; otherwise (a tap is about a tenth of a second).  A button that
+    ; is still held after a quarter second gets its press then, under
+    ; the box's own Ctrl (that Ctrl has been down all that time).
     t0 := A_TickCount
-    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P")) && A_TickCount - t0 < 40)
+    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P")) && A_TickCount - t0 < 250)
         Sleep, 5
     held := A_TickCount - t0
     mHeld := GetKeyState("m", "P"), cHeld := GetKeyState("Ctrl", "P")
-    how := (mHeld || cHeld) ? "still held after 40 ms" : "let go after " . held . " ms"
+    how := ((mHeld || cHeld) ? "still held after 250 ms" : "let go after " . held . " ms") . (dropped ? "; " . dropped . " more Ctrl+M since the last press were dropped" : "")
+    dropped := 0
     if (mHeld) {
         MulliganWaitUp := A_TickCount
         SetTimer, MulliganUpCheck, 40
@@ -8452,7 +8464,6 @@ MulliganKey() {
             OcrTrace("Mulligan button: Ctrl+M taken (its own keys " . how . "), but GSPro did not come to the front - nothing sent")
         }
     }
-    done := A_TickCount
     busy := false
 }
 
@@ -8981,9 +8992,13 @@ Return
 ;  would, so the game can see it - but it also can't take forever".
 ;    $^m (no ~): the box's own M is kept back; MulliganKey sends
 ;  GSPro a whole Ctrl+M through SendSecondaryKey - Ctrl down, M held
-;  60 ms, Ctrl up - the press every FN key has used since v5.0.  GSPro
-;  has the M about 20 ms after the button.  One press for one press:
-;  a key that is held repeats, and its repeats are dropped.
+;  60 ms, Ctrl up - the press every FN key has used since v5.0.  It
+;  goes out when the box has let go of its keys, so that the whole
+;  press is this program's: at once for a box that lets go in the
+;  same instant, at the end of a tap otherwise, and after a quarter
+;  second for a button that is held ("when I hold Mulligan, it seems
+;  to work" - Bruce, on v5.3.1).  One press for one press: a held
+;  key's repeats and a burst of Ctrl+M within 0.3 s are dropped.
 ;    NO #If on this hotkey (v5.3.0 had two): a hotkey under #If makes
 ;  Windows wait for the program's answer at every Ctrl+M, and the
 ;  program cannot answer while it copies the screen.  Whether that

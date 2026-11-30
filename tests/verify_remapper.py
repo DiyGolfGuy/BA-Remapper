@@ -619,6 +619,17 @@ UiSmoke:
         FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
         Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four 60 ms Ctrl+M taps while the program is busy reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
         Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
+        ; (3) A box that sends its Ctrl+M over and over while the button
+        ; is held: eight instant ones 40 ms apart are ONE press for GSPro.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 8`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 40`n}`nExitApp`n", %A_ScriptDir%	ap3.ahk
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap3.ahk", , , tapPid
+        Sleep, 2200
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A burst of eight instant Ctrl+M 40 ms apart (a box repeating while its button is held) is one normal press for GSPro: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
         ; Recenter's click: the middle of the word; a box that reaches
         ; down past the word (a speck joined to it) is not followed.
         rp1 := ReliefRecenterPoint({x: 1484, y: 2020, w: 158, h: 24}), rp2 := ReliefRecenterPoint({x: 1484, y: 2020, w: 190, h: 89})
@@ -743,6 +754,7 @@ UiSmoke:
         WinWait, ahk_exe notepad.exe, , 10
         WinActivate, ahk_exe notepad.exe
         WinWaitActive, ahk_exe notepad.exe, , 3
+        Sleep, 400      ; a new press: 0.3 s or more after the last Ctrl+M
         mulBefore := MulliganPressTick
         SendLevel, 1
         SendEvent, ^m
