@@ -712,6 +712,7 @@ CheatAdjHwnd := 0
 CheatShownKey := ""          ; relief state the sheet on screen was drawn for
 CheatPendingKey := ""
 MulliganPressTick := 0
+MulliganHow := ""            ; how the Mulligan button last found the relief list: "watch" (the screen watch had it) or "read" (its own read)
 CheatAdjOrig := ""
 CheatDrag := ""
 CheatVisible := false
@@ -7835,6 +7836,12 @@ GsproIsFront() {
     return GsproIsGame(WinExist("A"))
 }
 
+MulliganKey() {
+    global RemapActive
+    if (RemapActive && MulliganWatchWanted())
+        MulliganPressed()
+}
+
 MulliganToGspro() {
     if (SendSecondaryKey("^m"))
         MulliganPressed()
@@ -7878,8 +7885,53 @@ MulliganFollowKeys(rel, sel := 0) {
     return (sel = n) ? ["{Enter}"] : [n . "", "{Enter}"]
 }
 
+; v5.3.2 (Bruce's bay, 2026-11-30: "Nothing happens when I hit the
+; mulligan button" on the hazard list, while the sheet showed MULLIGAN
+; + ENTER and the other relief buttons worked): when the screen watch
+; has the list up, the Mulligan button goes by the watch's read - the
+; one the sheet and the other relief buttons go by.  No second read,
+; no waiting for a scan in flight.  The highlight is looked at 0.35 s
+; after the press, so a GSPro that highlights Mulligan on Ctrl+M has
+; done so (then Enter alone takes it); a GSPro that does not gets
+; Mulligan's number first.  False: the watch has no such list - the
+; read below decides, as before.
+MulliganFromWatch() {
+    global ReliefWatchUp, ReliefLast, MulliganPressTick, MulliganHow
+    if (!MulliganWatchHas())
+        return false
+    ; the box's Ctrl must be up before a number key goes out
+    t0 := A_TickCount
+    while ((GetKeyState("Ctrl") && (A_TickCount - t0) < 500) || (A_TickCount - MulliganPressTick) < 350)
+        Sleep, 15
+    if (!MulliganWatchHas())
+        return false
+    rel := ReliefLast
+    blk := ReliefCardsBlock(rel)
+    sel := IsObject(blk) ? ReliefSelected(rel, Func("ScreenBlockPixel").Bind(blk)) : ReliefSelected(rel)
+    if (IsObject(blk))
+        ScreenRowsFree(blk)
+    keys := MulliganFollowKeys(rel, sel)
+    if (!keys.MaxIndex())
+        return false
+    MulliganHow := "watch"
+    OcrTrace("Mulligan button on the relief list the screen watch has up (" . ReliefNote(rel) . "; highlighted " . sel . "): Ctrl+M, then " . ReliefKeysText(keys))
+    MulliganSend(keys)
+    return true
+}
+
+; The screen watch has GSPro 4's relief list up, Mulligan is a choice
+; on it and its words are in place right now.
+MulliganWatchHas() {
+    global ReliefWatchUp, ReliefLast
+    if (!ReliefWatchUp || !IsObject(ReliefLast) || !ReliefLast.found || ReliefLast.used || ReliefLast.gone)
+        return false
+    return ReliefFind(ReliefLast, "mulligan") && TextStillThere(ReliefLast.opts) = 1
+}
+
 MulliganFollowUp() {
-    global OcrBusy, MulliganPressTick
+    global OcrBusy, MulliganPressTick, MulliganHow
+    if (MulliganFromWatch())
+        return
     ; Up to 1.5 s after the press for a scan in flight to finish;
     ; this timer returns between checks so that scan keeps running.
     OcrStaleCheck()
@@ -7923,6 +7975,7 @@ MulliganFollowUp() {
         OcrTrace("Mulligan button: Ctrl+M only (" . ((IsObject(rel) && (rel.found || rel.header)) ? "no Mulligan on the relief list" : "no GSPro 4 relief list") . ")")
         return
     }
+    MulliganHow := "read"
     OcrTrace("Mulligan button on the GSPro 4 relief list (" . ReliefNote(rel) . "; highlighted " . sel . "): Ctrl+M, then " . ReliefKeysText(keys))
     MulliganSend(keys)
 }
@@ -8294,9 +8347,14 @@ Return
 ; with mapping ON, Ctrl+M typed in another program does this too.)
 #If (RemapActive && MulliganWatchWanted() && !GsproIsFront())
 ^m::MulliganToGspro()
-#If (RemapActive && MulliganWatchWanted())
-~^m::MulliganPressed()
 #If
+; v5.3.2: the pass-through watch hangs on no condition any more.  A
+; hotkey under #If fires only if the program answers the keyboard hook
+; in time; this one always fires and looks for itself (MulliganKey).
+; Ctrl+M still reaches the program in front untouched and at once, and
+; nothing more happens with mapping OFF, in the Remapper's own windows
+; or without GSPro - as before.
+~^m::MulliganKey()
 
 ; ============================================================
 ;  BOX KEY HOTKEYS  (active only when RemapActive)

@@ -2291,9 +2291,13 @@ ReliefShotSmoke:
                 ; second after the press; the box's Mulligan button, Aim
                 ; Right (Enter) and Tee Left (Rehit).  Each time the sheet
                 ; must go and Aim Left must be back on its own job.
+                ; The Mulligan button is pressed for real here (a Ctrl+M
+                ; keystroke through the keyboard hook, the list and the
+                ; sheet up): it must go by the screen watch's read ("watch").
                 Sleep, 2500
                 fadeBad := 0, fadeLog := "", phOpts := ""
                 for fi, fd in [["m", 30], ["m", 120], ["e", 30], ["e", 250], ["r", 60], ["m", -1000]] {
+                    MulliganHow := ""
                     rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
                     GuiControl, Shot:, Static1, HBITMAP:%rb%
                     t1 := A_TickCount
@@ -2309,7 +2313,9 @@ ReliefShotSmoke:
                     act := (fd[1] = "m") ? "ReliefMulligan" : (fd[1] = "e") ? "DropRehit" : "Rehit"
                     ReliefLastAct := "", ReliefLastActTick := 0
                     if (fd[1] = "m") {
-                        MulliganPressed()               ; the box's Mulligan button (its Ctrl+M)
+                        SendLevel, 1                    ; the box's Mulligan button: a real Ctrl+M
+                        SendEvent, ^m
+                        SendLevel, 0
                     } else if (fd[1] = "e") {
                         HandleBoxKeyDown("Right")       ; no FN: Aim Right = Enter
                         HandleBoxKeyUp("Right")
@@ -2320,7 +2326,7 @@ ReliefShotSmoke:
                     t2 := A_TickCount
                     while (!(ReliefLastAct = act && ReliefLastActTick) && A_TickCount - t2 < 5000)
                         Sleep, 20
-                    pressed := (ReliefLastAct = act) ? 1 : 0
+                    pressed := (ReliefLastAct = act && (fd[1] != "m" || MulliganHow = "watch")) ? 1 : 0
                     ; GSPro still shows the list ...
                     FadeBmp := ShotScaled(afterBmp, sw, sh, sw, sh)
                     FadeMark := ReliefWatchConfirm, FadeSince := 0, FadeAt := 0
@@ -2356,7 +2362,7 @@ ReliefShotSmoke:
                     okR := up1 && pressed && goneMs <= 2500 && quiet && own
                     if (!okR)
                         fadeBad += 1
-                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
+                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan (Ctrl+M keystroke, by the " . MulliganHow . ")" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
                     if (ReliefWatchUp || CheatVisible) {
                         ; left standing by a failure: cleared for the next round
                         ReliefWatchSet(false)
@@ -2367,6 +2373,30 @@ ReliefShotSmoke:
                 ScrambleNote(fadeBad ? "FAIL" : "PASS", "on screen, the list stays up after the press and goes while it is read again (as GSPro does - Bruce's bay, 2026-11-30): " . fadeLog)
                 if (fadeBad)
                     fails += 1
+                ; The Mulligan button with the screen watch switched off
+                ; (both of its settings off): no sheet, no list known - the
+                ; button's own read finds the list, as in v5.2.1.
+                ReliefAutoSheet := false, ReliefNoFn := false
+                rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
+                GuiControl, Shot:, Static1, HBITMAP:%rb%
+                Sleep, 1500
+                offUp := (ReliefWatchUp || CheatVisible) ? 1 : 0
+                ReliefLastAct := "", ReliefLastActTick := 0, MulliganHow := ""
+                SendLevel, 1
+                SendEvent, ^m
+                SendLevel, 0
+                t2 := A_TickCount
+                while (!(ReliefLastAct = "ReliefMulligan" && ReliefLastActTick) && A_TickCount - t2 < 5000)
+                    Sleep, 20
+                ok := !offUp && ReliefLastAct = "ReliefMulligan" && MulliganHow = "read"
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, the Mulligan button (Ctrl+M keystroke) with the screen watch switched off: no sheet (" . offUp . "), the button's own read found the list and took Mulligan [" . ReliefLastAct . ", by the " . MulliganHow . "] after " . (A_TickCount - t2) . " ms")
+                if (!ok)
+                    fails += 1
+                ab := ShotScaled(afterBmp, sw, sh, sw, sh)
+                GuiControl, Shot:, Static1, HBITMAP:%ab%
+                Sleep, 1200
+                ReliefAutoSheet := true, ReliefNoFn := true, ReliefLast := "", ReliefLastAct := ""
+                Sleep, 1500
                 ; The trap itself, set by hand: the watch holds a list whose
                 ; "words" are the round view's own print (what v5.3.1 was
                 ; left with), so its marks match at every look.  The check
