@@ -2163,7 +2163,10 @@ ReliefShotSmoke:
             okS := sr.found && !srn.found && sl.sign && !sln.sign && wA = 1 && wB = 0 && LookChanged(sl, sln, false) >= 2
             if (!okS)
                 scBad += 1
-            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
+            scText := ""
+            for li, ln in sr.lines
+                scText .= ln.text . " / "
+            scLog .= sz[1] . "x" . sz[2] . ": " . (sr.found ? "read (" . sr.n . " words)" : "NOT READ [" . sr.hits . "] {" . SubStr(scText, 1, 220) . "}") . ", without the bar " . (srn.found ? "FOUND" : "no") . ", dark flat " . Round(sl.flat * 100) . "% / " . Round(sln.flat * 100) . "%, words still there " . wA . " / gone " . wB . "; "
             DllCall("DeleteObject", "Ptr", sbm), DllCall("DeleteObject", "Ptr", sbn)
         }
         ScrambleNote(scBad ? "FAIL" : "PASS", "SCOUT bar drawn from Bruce's bay photos (a drawing, not GSPro): " . scLog)
@@ -3101,17 +3104,10 @@ ScoutPicture(tw, th, bar := true) {
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
     old := DllCall("SelectObject", "Ptr", dc, "Ptr", out, "Ptr")
     H := th
-    ; fairway in daylight with grain (not dark, not flat)
+    ; fairway in daylight, mown in bands (light: no dark paint there)
     G4Fill(dc, 0, 0, tw, th, 0x5A9648)
-    sy := 0
-    while (sy < th) {
-        sx := Mod(sy // 6, 2) * 7
-        while (sx < tw) {
-            G4Fill(dc, sx, sy, 7, 6, Mod((sx // 7) + (sy // 6) * 3, 5) = 0 ? 0x3C6E32 : 0x4F8A40)
-            sx += 14
-        }
-        sy += 6
-    }
+    Loop, 10
+        G4Fill(dc, 0, Round(H * (A_Index - 1) * 0.1), tw, Round(H * 0.05), 0x4F8A40)
     ; the player board
     bx := Round(H * 0.013), by := Round(H * 0.020)
     G4Fill(dc, bx, by, Round(H * 0.29), Round(H * 0.030), 0xC83232)
