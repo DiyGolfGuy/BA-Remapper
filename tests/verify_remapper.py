@@ -561,8 +561,9 @@ UiSmoke:
         ScrambleAutoPick := false, ScrambleArmedTick := 0, ScrambleLastUses := "", ScrambleResetReads()
         ScrambleBoxPick := 0
         ; ---- v5.2.1 Mulligan button ----
-        ; The box's Ctrl+M reaches GSPro untouched (the sink logs it
-        ; between F8 and F9); with no relief list nothing follows it.
+        ; The box's Ctrl+M reaches GSPro (v5.4.0: as a normal press of
+        ; this program's own; the sink logs it between F8 and F9); with
+        ; no relief list nothing follows it.
         SendSecondaryKey("{F8}")
         mulBefore := MulliganPressTick
         SendLevel, 1
@@ -571,17 +572,35 @@ UiSmoke:
         Sleep, 1200
         Assert(MulliganPressTick > mulBefore, "The box's Ctrl+M is watched while GSPro is in front")
         SendSecondaryKey("{F9}")
-        ; ---- v5.4.0: a quick Ctrl+M while the program is busy ----
-        ; Bruce's bay, 2026-11-30: with Remapper running the box's
+        ; ---- v5.4.0: the Mulligan button's press ----
+        ; Bruce's bay, 2026-11-30: with the Remapper running the box's
         ; Mulligan button had to be held or hit many times, also in
-        ; play; Ctrl+M on the keyboard worked.  Another process taps
-        ; Ctrl+M four times for 60 ms each, as a button press does,
-        ; while this program is busy in pieces of 150 ms (as it is
-        ; while it copies the screen; it answers Windows between the
-        ; pieces).  The key target must see M held for about the tap's
-        ; length every time.  A hotkey under #If keeps the key back
-        ; until the program answers: M then arrives together with its
-        ; own release.
+        ; play; Ctrl+M on a keyboard worked at once; with the Remapper
+        ; closed GSPro took the button more often, not always.  His box
+        ; sends Ctrl and M in the same instant.  His ruling: the
+        ; Remapper takes that key and gives GSPro a normal press.
+        ; (1) Another process sends what such a box sends - Ctrl down,
+        ; M down, M up, Ctrl up in ONE SendInput call, nothing between
+        ; them, and not AutoHotkey's Send, so this program takes it for
+        ; a real key - four times.  GSPro's stand-in must see four M
+        ; presses, each held 40 ms or more, each with Ctrl down.
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 4`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 500`n}`nExitApp`n", %A_ScriptDir%\tap2.ahk
+        WinActivate, GSPro BA Remapper regression target
+        WinWaitActive, GSPro BA Remapper regression target, , 2
+        SendSecondaryKey("{F6}")
+        mulBefore := MulliganPressTick
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap2.ahk", , , tapPid
+        Sleep, 3600
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        FileAppend, % "NOTE: four Ctrl+M presses with no time between their keys (as Bruce's box sends them): GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four instant Ctrl+M presses (all four key events at once, as the box sends them) reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
+        ; (2) Four 60 ms taps while this program is busy in pieces of
+        ; 150 ms (as it is while it copies the screen; it answers
+        ; Windows between the pieces): four normal presses again -
+        ; late by a piece at most, none lost, none doubled.
         FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nSendLevel, 1`nSetKeyDelay, -1, -1`nLoop, 4`n{`nSendEvent, {Ctrl down}{m down}`nSleep, 60`nSendEvent, {m up}{Ctrl up}`nSleep, 440`n}`nExitApp`n", %A_ScriptDir%\tap.ahk
         WinActivate, GSPro BA Remapper regression target
         WinWaitActive, GSPro BA Remapper regression target, , 2
@@ -596,26 +615,14 @@ UiSmoke:
         Sleep, 700
         SendSecondaryKey("{F2}")
         Sleep, 200
-        FileRead, tapEvents, %A_ScriptDir%\events.txt
-        tapOn := false, tapDown := 0, tapList := "", tapMin := 9999, tapN := 0
-        Loop, Parse, tapEvents, `n, `r
-        {
-            ev := StrSplit(A_LoopField, ",")
-            if (ev.Length() < 3)
-                continue
-            if (ev[3] = 117 && ev[2] = 256)
-                tapOn := true, tapDown := 0, tapList := "", tapMin := 9999, tapN := 0
-            else if (ev[3] = 113)
-                tapOn := false
-            else if (tapOn && ev[3] = 77 && ev[2] = 256 && !tapDown)
-                tapDown := ev[1]
-            else if (tapOn && ev[3] = 77 && ev[2] = 257 && tapDown) {
-                tapN += 1, tapList .= (ev[1] - tapDown) . " ", tapMin := Min(tapMin, ev[1] - tapDown), tapDown := 0
-            }
-        }
-        FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tapList . "] ms (" . tapN . " taps); the Mulligan watch ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
-        Assert(tapN = 4 && tapMin >= 40, "Four 60 ms Ctrl+M taps while the program is busy reach GSPro as taps: M seen held [" . tapList . "] ms (" . tapN . " taps; under 40 ms = the key was kept back and came with its release)")
-        Assert(MulliganPressTick > mulBefore, "... and the Mulligan button's watch still runs")
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        FileAppend, % "NOTE: four 60 ms Ctrl+M taps while the program was busy in 150 ms pieces: GSPro's stand-in saw M held [" . tp.list . "] ms (" . tp.n . " presses, " . tp.bare . " without Ctrl); the relief follow-up ran: " . (MulliganPressTick > mulBefore) . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(tp.n = 4 && tp.min >= 40 && tp.bare = 0, "Four 60 ms Ctrl+M taps while the program is busy reach GSPro as four normal presses: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
+        ; Recenter's click: the middle of the word; a box that reaches
+        ; down past the word (a speck joined to it) is not followed.
+        rp1 := ReliefRecenterPoint({x: 1484, y: 2020, w: 158, h: 24}), rp2 := ReliefRecenterPoint({x: 1484, y: 2020, w: 190, h: 89})
+        Assert(rp1[1] = 1563 && rp1[2] = 2032 && rp2[1] = 1579 && rp2[2] = 2050, "Recenter is clicked on its word, also when the line's box reaches down past it (" . rp1[1] . "," . rp1[2] . " / " . rp2[1] . "," . rp2[2] . ")")
         Assert(MulliganFollowKeys("").MaxIndex() = "" && MulliganFollowKeys({found: false, opts: []}).MaxIndex() = "" && ReliefKeysText(MulliganFollowKeys({found: true, opts: [{text: "REHIT"}, {text: "MULLIGAN"}]})) = "2 {Enter}" && MulliganFollowKeys({found: true, opts: [{text: "LATERAL DROP"}, {text: "FLAG LINE"}, {text: "REHIT"}]}).MaxIndex() = "", "Mulligan's number and Enter only when Mulligan is a choice")
         ; v5.2.2: a title is the leading capital words of its line, so
         ; GSPro's callout or a map label on the same row (one OCR line)
@@ -651,6 +658,28 @@ UiSmoke:
             && ReliefKeysText(ReliefPlan("NextOption", frel, 4).keys) = "5" && ReliefKeysText(ReliefPlan("NextOption", frel, 5).keys) = "1" && ReliefKeysText(ReliefPlan("MoveForward", frel, 3).keys) = "f" && ReliefKeysText(ReliefPlan("MoveForward", frel, 2).keys) = ""
             && YellowReliefLabel("NextOption", frel, 1) = "NEXT: 2 PLAY IT AS IT LIES" && YellowReliefLabel("DropRehit", frel, 2) = "ENTER: PLAY IT AS IT LIES"
             , "Five choices with PLAY IT AS IT LIES (Bruce's trace): Rehit = 4 Enter, Flag Line = 3 Enter, Mulligan = 5 Enter, Next Option goes round, B / F only on Flag Line (" . ReliefNote(frel) . ")")
+        ; A title read in part.  The Windows reader on Bruce's penalty
+        ; area screenshot shrunk to 1280 x 796 (2026-11-30, as it came
+        ; back): "DROP" for LATERAL DROP, right of its detail line.
+        ; v5.4.0 before this: 3 choices, Flag Line first, Rehit = 2.
+        part := [{text: "RELIEF OPTIONS", x: 18, y: 111, w: 86, h: 9}, {text: "DROP", x: 98, y: 141, w: 26, h: 13}, {text: "+1", x: 253, y: 151, w: 11, h: 7}, {text: "Rough · 75 yd to pin", x: 56, y: 160, w: 94, h: 10}
+            , {text: "FLAG LINE", x: 55, y: 197, w: 46, h: 13}, {text: "+1", x: 253, y: 207, w: 10, h: 7}, {text: "Rough · 95 yd to pin", x: 56, y: 216, w: 94, h: 10}
+            , {text: "REHIT", x: 55, y: 253, w: 27, h: 13}, {text: "From your last spot ·", x: 56, y: 272, w: 94, h: 10}, {text: "MULLIGAN", x: 55, y: 308, w: 49, h: 13}
+            , {text: "74 yd to pin", x: 156, y: 272, w: 53, h: 11}, {text: "NO STROK", x: 216, y: 318, w: 42, h: 8}, {text: "Replay the shot, it doesn't count", x: 56, y: 328, w: 145, h: 11}]
+        prel := ReliefParse(part)
+        Assert(ReliefNote(prel) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 REHIT, 4 MULLIGAN" && prel.opts[1].x = 56 && ReliefKeysText(ReliefPlan("Rehit", prel, 2).keys) = "3 {Enter}" && ReliefKeysText(ReliefPlan("ReliefLateral", prel, 2).keys) = "1 {Enter}" && ReliefKeysText(MulliganFollowKeys(prel, 2)) = "4 {Enter}"
+            , "LATERAL DROP read as DROP (1280 x 796, the reader's own lines): still choice 1 by its whole name, Rehit stays 3, Mulligan 4 (" . ReliefNote(prel) . ")")
+        ; ... the same title read in two pieces (the second, right of
+        ; the title's place, is no choice by itself): one choice with
+        ; its whole name, not mended twice; a lone DROP beside the list
+        ; (a callout with its own detail line) is not a choice.
+        part[2] := {text: "LATERAL", x: 55, y: 141, w: 40, h: 13}
+        part.InsertAt(3, {text: "DROP", x: 98, y: 141, w: 26, h: 13})
+        prel2 := ReliefParse(part)
+        part.Push({text: "DROP", x: 330, y: 225, w: 26, h: 13}, {text: "Rough · 75 yd to pin · 1.0 yd uphill", x: 300, y: 244, w: 180, h: 10})
+        prel3 := ReliefParse(part)
+        Assert(ReliefNote(prel2) = "4 choices: 1 LATERAL DROP, 2 FLAG LINE, 3 REHIT, 4 MULLIGAN" && ReliefNote(prel3) = ReliefNote(prel2) && ReliefTailName("LINE") = "FLAG LINE" && ReliefTailName("ZONE") = "DROP ZONE" && ReliefTailName("REHIT") = "" && ReliefTailName("LATERAL DROP") = ""
+            , "A title read in two pieces is one choice with its whole name; a callout's DROP beside the list is no choice (" . ReliefNote(prel2) . " / " . ReliefNote(prel3) . ")")
         ; Bruce's log (2026-11-24): on water the highlighted Mulligan card
         ; was not read.  Its white-on-blue number starts the line ~1.6
         ; title heights left of the title column; the grey numbers of
@@ -915,6 +944,37 @@ CheatPixels(hwnd, name := "") {
     DllCall("DeleteDC", "Ptr", mdc)
     DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
     return out
+}
+
+; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
+; and the F2 after it: {n, min, list (ms each M was held), bare (M
+; presses without Ctrl down)}.
+TapParse(file) {
+    FileRead, tapEvents, %file%
+    res := {n: 0, min: 9999, list: "", bare: 0}
+    tapOn := false, mDown := 0, ctrl := false
+    Loop, Parse, tapEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260), up := (ev[2] = 257 || ev[2] = 261)
+        if (ev[3] = 117 && dn) {
+            res := {n: 0, min: 9999, list: "", bare: 0}
+            tapOn := true, mDown := 0
+        } else if (ev[3] = 113) {
+            tapOn := false
+        } else if (ev[3] = 17) {
+            ctrl := dn ? true : (up ? false : ctrl)
+        } else if (tapOn && ev[3] = 77 && dn && !mDown) {
+            mDown := ev[1]
+            if (!ctrl)
+                res.bare += 1
+        } else if (tapOn && ev[3] = 77 && up && mDown) {
+            res.n += 1, res.list .= (ev[1] - mDown) . " ", res.min := Min(res.min, ev[1] - mDown), mDown := 0
+        }
+    }
+    return res
 }
 
 Assert(ok, message) {
@@ -1714,9 +1774,10 @@ ReliefShotSmoke:
                 ScrambleNote(lab = labels[s[1]] ? "PASS" : "FAIL", "  sheet labels [" . lab . "]")
                 rc := ReliefFindRecenter(win, Func("ShotRead").Bind(hbm))
                 f := tw / W
-                rcOk := s[8] ? (IsObject(rc) && Abs(rc.x + rc.w / 2 - s[8] * f) <= 60 * f + 4 && Abs(rc.y + rc.h / 2 - s[9] * f) <= 25 * f + 4) : !IsObject(rc)
+                rp := IsObject(rc) ? ReliefRecenterPoint(rc) : [0, 0]
+                rcOk := s[8] ? (IsObject(rc) && Abs(rp[1] - s[8] * f) <= 60 * f + 4 && Abs(rp[2] - s[9] * f) <= 25 * f + 4) : !IsObject(rc)
                 ok := ok && rcOk
-                ScrambleNote(ok ? "PASS" : "FAIL", "  new actions [" . extra . "]; Recenter " . (IsObject(rc) ? "at " . Round(rc.x + rc.w / 2) . "," . Round(rc.y + rc.h / 2) : "not found") . (s[8] ? " (want " . Round(s[8] * f) . "," . Round(s[9] * f) . ")" : " (want none: no such button on this screen)"))
+                ScrambleNote(ok ? "PASS" : "FAIL", "  new actions [" . extra . "]; Recenter " . (IsObject(rc) ? "clicked at " . rp[1] . "," . rp[2] . " (the line's box " . rc.x . "," . rc.y . " " . rc.w . "x" . rc.h . ")" : "not found") . (s[8] ? " (want " . Round(s[8] * f) . "," . Round(s[9] * f) . ")" : " (want none: no such button on this screen)"))
                 ScrambleNote(ok ? "PASS" : "FAIL", s[1] . " at " . tw . "x" . th . ": " . (rel.found ? ReliefNote(rel) : "no panel") . "; highlighted " . sel . " (want " . s[3] . "); OB Rehit [" . plans[1] . "] Next Option [" . plans[2] . "] Move Forward [" . plans[3] . "] Move Back [" . plans[4] . "] Drop Ball/Rehit [" . plans[5] . "]")
                 if (!ok) {
                     fails += 1
@@ -3858,7 +3919,9 @@ def runtime_checks(source, ahk):
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
-        print("PASS: the box's Ctrl+M reached the game untouched; no number or Enter followed it without the relief list")
+        m_taps = [duration for key, duration in durations if key == 0x4D]
+        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game must be a normal press (40 ms or more): {m_taps}"
+        print(f"PASS: the box's Ctrl+M reached the game as a normal press every time (M held {m_taps} ms); no number or Enter followed it without the relief list")
         assert 0x75 in downs and 0x76 in downs, f"F6 / F7 markers around the scramble take: {downs}"
         take = downs[downs.index(0x75) + 1:downs.index(0x76)]
         assert take == [0x31], f"Scramble screen: AIM right sent the card's number 1 and nothing else, got {take}"

@@ -755,6 +755,7 @@ CheatAdjHwnd := 0
 CheatShownKey := ""          ; relief state the sheet on screen was drawn for
 CheatPendingKey := ""
 MulliganPressTick := 0
+MulliganWaitUp := 0          ; a held Ctrl+M has had its press (the tick): nothing more until its M comes up
 MulliganHow := ""            ; how the Mulligan button last found the relief list: "watch" (the screen watch had it) or "read" (its own read)
 CheatAdjOrig := ""
 CheatDrag := ""
@@ -5118,6 +5119,14 @@ ReliefAtEdge(rel, r) {
 ; A choice's title: capitals only once the number badge ("1 ")
 ; and the stroke badge ("+1", "NO STROKE") read on the same line
 ; are removed.  "" when the line is not a title.
+; The known name a title's last word(s) belong to ("" = none).
+ReliefTailName(t) {
+    static tails := {"DROP": "LATERAL DROP", "LINE": "FLAG LINE", "ZONE": "DROP ZONE", "LIES": "PLAY IT AS IT LIES", "IT LIES": "PLAY IT AS IT LIES", "AS IT LIES": "PLAY IT AS IT LIES"}
+    u := Trim(t)
+    StringUpper, u, u
+    return tails.HasKey(u) ? tails[u] : ""
+}
+
 ReliefTitleText(text) {
     ; A title is the run of capital words at the start of its line.
     ; Anything after it is dropped: GSPro's callout for the picked
@@ -5182,6 +5191,35 @@ ReliefParse(lines) {
             ; card 4 - Bruce's log, 2026-11-24).  ax = the title's column.
             lead := RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? true : false
             cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0)})
+        }
+    }
+    ; v5.4.0: a title read in part.  On Bruce's penalty-area screenshots
+    ; of 2026-11-30 shrunk to 1280 wide the reader gave "DROP" for LATERAL
+    ; DROP (three of four pictures): the title then starts right of its
+    ; detail line, was dropped, and every choice under it moved up one
+    ; number - Rehit would have pressed Flag Line's.  The last word(s)
+    ; of a known name, alone on its row, with a detail line under it
+    ; that starts to its LEFT: the whole name, from that line's edge.
+    for i, c in cands {
+        full := ReliefTailName(c.text)
+        if (full = "")
+            continue
+        alone := true
+        for j, q in cands {
+            if (j != i && Abs(q.y - c.y) < c.h * 0.5)
+                alone := false
+        }
+        if (!alone)
+            continue
+        for j, ln in lines {
+            if (ln.y <= c.y + c.h * 0.6 || ln.y > c.y + c.h * 2.8)
+                continue
+            if (ln.x >= c.x - c.h * 1.5 || ln.x < c.x - c.h * 9)
+                continue
+            if (RegExMatch(OcrNorm(ln.text), "ydtopin|topin|lastspot|replaytheshot|doesntcount")) {
+                c.w := c.x + c.w - ln.x, c.x := ln.x, c.ax := ln.x, c.lead := false, c.text := full
+                break
+            }
         }
     }
     ; A title counts only with its detail line right under it.
@@ -5291,6 +5329,15 @@ ReliefParse(lines) {
                 rel.opts.Push(c)
             rel.opts := ReliefByRow(rel.opts)
         }
+    }
+    ; (v5.4.0) A two-word name whose second word was read apart, right
+    ; of the title's place, is a choice by its first word: it gets its
+    ; whole name, so the button made for it finds it.
+    for i, o in rel.opts {
+        if (o.text = "LATERAL")
+            o.text := "LATERAL DROP"
+        else if (o.text = "FLAG")
+            o.text := "FLAG LINE"
     }
     rel.found := (rel.opts.MaxIndex() >= 1)
     return rel
@@ -5620,10 +5667,22 @@ ReliefClickRecenter() {
         ShowGsproTip("Recenter - button not found on screen", 1800)
         return false
     }
-    DpiClickLine(ln)
+    pt := ReliefRecenterPoint(ln)
+    DpiClickAt(pt[1], pt[2])
     Sleep, 80
     ParkMouse()
     return true
+}
+
+; Where Recenter is clicked: the middle of its word.  On three of
+; Bruce's screenshots of 2026-11-30 the reader joined a speck under
+; the bar to the word, and the line's box reached down past the
+; button's lower half.  The click stays within 1.2 word heights of
+; the box's top (the word's height from its width: RECENTER is 7.5
+; times as wide as tall).
+ReliefRecenterPoint(ln) {
+    h0 := ln.w / 7.5
+    return [ln.x + ln.w // 2, Round(Min(ln.y + ln.h / 2, ln.y + h0 * 1.2))]
 }
 
 ReliefNote(rel) {
@@ -8330,6 +8389,17 @@ MulliganCheck:
     MulliganFollowUp()
 Return
 
+; A Ctrl+M whose M was still held when its press went out: the next
+; one counts once that M has come up (a held key repeats).
+MulliganUpCheck:
+    ; (never longer than 3 s: a key Windows keeps reporting as down
+    ; must not switch the button off)
+    if (!GetKeyState("m", "P") || A_TickCount - MulliganWaitUp > 3000) {
+        MulliganWaitUp := 0
+        SetTimer, MulliganUpCheck, Off
+    }
+Return
+
 ; Cheap check run by the hook on every Ctrl+M: is GSPro in front?
 ; GSPro in front - or (v5.2.2) open with another program's window in
 ; front: GSPro can take the box's Ctrl+M (it highlights Mulligan)
@@ -8340,36 +8410,74 @@ GsproIsFront() {
     return GsproIsGame(WinExist("A"))
 }
 
-; Every Ctrl+M (it has already gone on to the program in front).
-; Nothing with mapping OFF, without GSPro, or in the Remapper's own
-; windows.
+; Every Ctrl+M while the Remapper runs.  The key itself was kept back
+; (see MULLIGAN BUTTON): GSPro gets a whole, normal press instead.
 MulliganKey() {
-    global RemapActive
-    if (!RemapActive || !MulliganWatchWanted())
-        return
-    if (GsproIsFront())
-        MulliganPressed()
-    else
-        MulliganToGspro()
-}
-
-; Another program is in front: GSPro forward, then a Ctrl+M of its
-; own - sent once the box has let go, so that it is a whole Ctrl+M
-; (held, see SendSecondaryKey) and not one whose Ctrl comes up half
-; way.  A held button repeats: one at a time.
-MulliganToGspro() {
-    static busy := false
-    if (busy)
+    global RemapActive, MulliganWaitUp
+    static busy := false, done := 0
+    ; one press for one press: not while one is going out, not a held
+    ; key's repeats, not a bounce
+    if (busy || MulliganWaitUp || A_TickCount - done < 150)
         return
     busy := true
+    ; The box's own keys must be up before a whole Ctrl+M goes out, or
+    ; ours would lose its Ctrl half way.  A box that sends both in the
+    ; same instant has let go within a few ms.  A key held by a hand
+    ; is not waited for: the press goes out under that Ctrl, and the
+    ; next Ctrl+M counts once the M has come up.
     t0 := A_TickCount
-    while ((GetKeyState("Ctrl", "P") || GetKeyState("m", "P")) && (A_TickCount - t0) < 600)
-        Sleep, 15
-    if (SendSecondaryKey("^m"))
-        MulliganPressed()
-    else
-        OcrTrace("Mulligan button: another program was in front and GSPro did not come to the front - nothing sent")
+    while ((GetKeyState("m", "P") || GetKeyState("Ctrl", "P")) && A_TickCount - t0 < 40)
+        Sleep, 5
+    held := A_TickCount - t0
+    mHeld := GetKeyState("m", "P"), cHeld := GetKeyState("Ctrl", "P")
+    how := (mHeld || cHeld) ? "still held after 40 ms" : "let go after " . held . " ms"
+    if (mHeld) {
+        MulliganWaitUp := A_TickCount
+        SetTimer, MulliganUpCheck, 40
+    }
+    if (!RemapActive || !MulliganWatchWanted()) {
+        MulliganPlain()
+    } else {
+        at := A_TickCount
+        if (SendSecondaryKey("^m")) {
+            OcrTrace("Mulligan button: Ctrl+M taken (its own keys " . how . ") and given to GSPro as a normal press, M held 60 ms under Ctrl")
+            MulliganPressed(at)
+        } else {
+            OcrTrace("Mulligan button: Ctrl+M taken (its own keys " . how . "), but GSPro did not come to the front - nothing sent")
+        }
+    }
+    done := A_TickCount
     busy := false
+}
+
+; Mapping OFF, no GSPro, or the Remapper's own window: Ctrl+M goes on
+; to whatever is in front, as the same normal press.
+MulliganPlain() {
+    oldDelay := A_KeyDelay
+    oldDuration := A_KeyDuration
+    SetKeyDelay, 15, 60
+    SendEvent, ^m
+    SetKeyDelay, %oldDelay%, %oldDuration%
+}
+
+; For support: an M without Ctrl that Ctrl joins within 40 ms came
+; from something that sent the two the wrong way round.  GSPro has
+; had a bare M and no Ctrl+M.  Written down (at most every 2 s);
+; the key is not touched and nothing is sent.
+MulliganLoneM() {
+    global RemapActive
+    static last := 0
+    if (!RemapActive || GetKeyState("Ctrl") || A_TickCount - last < 2000)
+        return
+    t0 := A_TickCount
+    while (A_TickCount - t0 < 40) {
+        if (GetKeyState("Ctrl", "P")) {
+            last := A_TickCount
+            OcrTrace("Mulligan button: M arrived " . (A_TickCount - t0) . " ms BEFORE Ctrl - GSPro has had a bare M, not Ctrl+M (the two keys came the wrong way round)")
+            return
+        }
+        Sleep, 5
+    }
 }
 
 MulliganWatchWanted() {
@@ -8382,14 +8490,11 @@ MulliganWatchWanted() {
     return ClientRectByTitle(GSProWinNeedle, GSProWinExclude).found
 }
 
-MulliganPressed() {
+; GSPro has the Mulligan button's Ctrl+M (at: when its M went down);
+; the relief list's follow-up is looked for a moment later.
+MulliganPressed(at := 0) {
     global MulliganPressTick
-    ; for support (v5.4.0): the press itself is written down, so the
-    ; trace shows whether the box's Ctrl+M arrived at all (a held
-    ; button repeats: one line per press)
-    if (A_TickCount - MulliganPressTick > 400)
-        OcrTrace("Mulligan button: Ctrl+M seen")
-    MulliganPressTick := A_TickCount
+    MulliganPressTick := at ? at : A_TickCount
     SetTimer, MulliganCheck, -150
 }
 
@@ -8860,25 +8965,35 @@ Return
 ;  more is sent, so Enter never takes a drop or rehit by mistake.
 ;  Mapping OFF, or GSPro not the active window: not watched at all.
 ;
-;  v5.4.0 (Bruce on the bay, 2026-11-30: "when the code is running
+;  v5.4.0 (Bruce on the bay, 2026-11-30).  "When the code is running
 ;  its like i have to hold or hit the mulligan alot of times even
-;  when not in a hazard"; Ctrl+M on the keyboard worked): NO CONDITION
-;  on this hotkey.  A hotkey under #If makes Windows hold the key back
-;  until the program has answered "does the condition hold?" - and
-;  the program cannot answer while it is busy (since v5.3.0 it copies
-;  parts of the screen several times a second).  The box's M came
-;  through late, together with its own release and Ctrl's: no Ctrl+M
-;  for a game that looks at its keys once a frame.  v5.3.0 had put
-;  two such conditions on Ctrl+M.  Now the key is never held back:
-;  it passes untouched and at once, always, and MulliganKey looks
-;  afterwards whether there is anything to do.
-;  Another program in front (v5.3.0, a video on another screen):
-;  GSPro is brought forward and gets a Ctrl+M of its own.  That
-;  program has had the box's Ctrl+M too (v5.3.0 kept it back with a
-;  condition - the very thing that cost the key its timing).
+;  when not in a hazard"; Ctrl+M on a keyboard "did work right away";
+;  with the Remapper closed GSPro took the button "more often", not
+;  always.  His box sends Ctrl and M in the same instant.  His ruling
+;  that day, which replaces "untouched" above: the Remapper takes the
+;  box's Ctrl+M and gives GSPro "a normal press that a normal person
+;  would, so the game can see it - but it also can't take forever".
+;    $^m (no ~): the box's own M is kept back; MulliganKey sends
+;  GSPro a whole Ctrl+M through SendSecondaryKey - Ctrl down, M held
+;  60 ms, Ctrl up - the press every FN key has used since v5.0.  GSPro
+;  has the M about 20 ms after the button.  One press for one press:
+;  a key that is held repeats, and its repeats are dropped.
+;    NO #If on this hotkey (v5.3.0 had two): a hotkey under #If makes
+;  Windows wait for the program's answer at every Ctrl+M, and the
+;  program cannot answer while it copies the screen.  Whether that
+;  cost the box its key was not shown - a test's key waits for that
+;  answer, a box's does not - but nothing on this key waits now.
+;    Mapping OFF, no GSPro, or the Remapper's own window in front:
+;  the key goes on to whatever is in front, as the same normal press.
+;    Another program in front (v5.3.0, a video on another screen):
+;  GSPro is brought forward and gets the press; that program does not.
+;    For support: the trace says how long the box held its keys, and
+;  an M that arrives BEFORE its Ctrl (MulliganLoneM, ~*m: the key is
+;  not touched, only written down) - a press no program can mend.
 ; ============================================================
 #If
-~^m::MulliganKey()
+$^m::MulliganKey()
+~*m::MulliganLoneM()
 
 ; ============================================================
 ;  BOX KEY HOTKEYS  (active only when RemapActive)
