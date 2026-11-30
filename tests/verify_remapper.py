@@ -2292,7 +2292,7 @@ ReliefShotSmoke:
                 ; Right (Enter) and Tee Left (Rehit).  Each time the sheet
                 ; must go and Aim Left must be back on its own job.
                 Sleep, 2500
-                fadeBad := 0, fadeLog := ""
+                fadeBad := 0, fadeLog := "", phOpts := ""
                 for fi, fd in [["m", 30], ["m", 120], ["e", 30], ["e", 250], ["r", 60], ["m", -1000]] {
                     rb := ShotScaled(reliefBmp, sw, sh, sw, sh)
                     GuiControl, Shot:, Static1, HBITMAP:%rb%
@@ -2301,6 +2301,11 @@ ReliefShotSmoke:
                         Sleep, 50
                     up1 := (ReliefWatchUp && CheatVisible) ? 1 : 0
                     Sleep, 500
+                    if (IsObject(ReliefLast) && ReliefLast.found) {
+                        phOpts := []
+                        for pi, po in ReliefLast.opts
+                            phOpts.Push({x: po.x, y: po.y, w: po.w, h: po.h, text: po.text, ax: po.ax})
+                    }
                     act := (fd[1] = "m") ? "ReliefMulligan" : (fd[1] = "e") ? "DropRehit" : "Rehit"
                     ReliefLastAct := "", ReliefLastActTick := 0
                     if (fd[1] = "m") {
@@ -2361,6 +2366,32 @@ ReliefShotSmoke:
                 }
                 ScrambleNote(fadeBad ? "FAIL" : "PASS", "on screen, the list stays up after the press and goes while it is read again (as GSPro does - Bruce's bay, 2026-11-30): " . fadeLog)
                 if (fadeBad)
+                    fails += 1
+                ; The trap itself, set by hand: the watch holds a list whose
+                ; "words" are the round view's own print (what v5.3.1 was
+                ; left with), so its marks match at every look.  The check
+                ; read must take the sheet away all the same.
+                phStill := -9, netMs := -1, own := 0
+                if (IsObject(phOpts)) {
+                    ph := {found: true, header: true, opts: phOpts, at: A_TickCount, readAt: A_TickCount - 9000}
+                    TextStamp(ph.opts)
+                    phStill := TextStillThere(ph.opts)
+                    ReliefLast := ph, ReliefWatchUp := true, ReliefWatchMiss := 0, ReliefWatchConfirm := 0, ReliefLastActTick := 0, ReliefLastAct := ""
+                    t5 := A_TickCount
+                    Sleep, 250
+                    while ((ReliefWatchUp || CheatVisible) && A_TickCount - t5 < 15000)
+                        Sleep, 50
+                    netMs := A_TickCount - t5
+                    handled := ReliefNoFnPress("Left") ? 1 : 0
+                    own := (!handled && ReliefLastAct = "") ? 1 : 0
+                    if (ReliefWatchUp || CheatVisible) {
+                        ReliefWatchSet(false)
+                        CheatHide()
+                    }
+                }
+                ok := (phStill = 1) && netMs >= 0 && netMs <= 6000 && own
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, the watch holding a list that is not there, its marks matching the round view (set by hand; marks say still there: " . phStill . "): the check read took the sheet away after " . netMs . " ms and Aim Left kept its own job (" . own . ")")
+                if (!ok)
                     fails += 1
                 DllCall("DeleteObject", "Ptr", reliefBmp), DllCall("DeleteObject", "Ptr", afterBmp)
             } else if (closeShot) {
@@ -2618,6 +2649,8 @@ ReliefShotSmoke:
                         ReliefWatchWin()
                     DllCall("QueryPerformanceCounter", "Int64*", tc1)
                     awayWin := (tc1 - tc0) * 1000 / tcf / 50
+                    if (IsObject(ReliefLast))
+                        ReliefLast.readAt := A_TickCount     ; (the 8 s check read is not part of this figure)
                     DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
                     DllCall("QueryPerformanceCounter", "Int64*", tc0)
                     Loop, 20 {
@@ -2741,6 +2774,8 @@ ReliefShotSmoke:
                 ; 60 times, on this 1080p screen.
                 tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
                 DllCall("QueryPerformanceFrequency", "Int64*", tcf)
+                if (IsObject(ReliefLast))
+                    ReliefLast.readAt := A_TickCount     ; (the 8 s check read is not part of this figure)
                 DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
                 DllCall("QueryPerformanceCounter", "Int64*", tc0)
                 Loop, 60 {

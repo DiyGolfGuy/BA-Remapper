@@ -1307,7 +1307,7 @@ CheatModel(st := "") {
 CheatReliefState() {
     global ReliefLast, ReliefExpectSel, ReliefExpectTick
     rel := ReliefLast
-    if (!IsObject(rel) || !rel.found || rel.used || (A_TickCount - rel.at) >= 4000)
+    if (!IsObject(rel) || !rel.found || rel.used || rel.gone || (A_TickCount - rel.at) >= 4000)
         return {on: false, sel: 0, key: "off"}
     ; v5.3.0: the sheet asks several times a second while the list is
     ; up - one copy of the cards' corner instead of a screen read per
@@ -2711,7 +2711,7 @@ SmartAction(actionId) {
     global ReliefLast, OcrBusy, PendingOcrAction, PendingOcrSince
     rel := ReliefLast
     age := IsObject(rel) ? A_TickCount - rel.at : 99999
-    fresh := (age <= 1500 && IsObject(rel) && !rel.used)     ; a read a closing press used is never used twice
+    fresh := (age <= 1500 && IsObject(rel) && !rel.used && !rel.gone)     ; a read a closing press used, or of a list that was closing, is never used twice
     ; A remembered panel may have been closed with the mouse: unless
     ; the read is brand new, a highlighted choice must still be there.
     if (fresh && rel.found && age > 400 && ReliefSelected(rel) = 0)
@@ -3259,7 +3259,7 @@ ScreenWatchStep() {
 
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
-    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct
+    global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct, CheatVisible, CheatExcluded
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
@@ -3271,7 +3271,7 @@ ReliefWatchLook(win) {
     ; or Enter (v5.3.1): the read that was used is kept and its words
     ; are watched, so the sheet goes as soon as GSPro takes the list
     ; away - no waiting for a new read.
-    mustRead := false, still := -1
+    mustRead := false, still := -1, check := false
     if (ReliefWatchUp && IsObject(ReliefLast) && ReliefLast.found) {
         still := TextStillThere(ReliefLast.opts)
         if (still = 0) {
@@ -3285,7 +3285,7 @@ ReliefWatchLook(win) {
             ReliefWatchMiss += 1
             if (ReliefWatchMiss >= 2) {
                 ReliefWatchHits := 0
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "its words are gone")
             } else {
                 ScreenWatchHurry()      ; the second look in 150 ms, not 400
             }
@@ -3295,7 +3295,18 @@ ReliefWatchLook(win) {
             ReliefWatchMiss := 0
             if (!ReliefLast.used) {
                 ReliefLast.at := A_TickCount
-                return
+                ; v5.3.2, belt and braces: the marks say the words are
+                ; there.  Every 8 s a read makes sure (two reads in a
+                ; row without the list take the sheet away), so nothing
+                ; the marks could ever get wrong keeps the sheet up or
+                ; the buttons on their relief jobs for long.
+                ; (Not on a Windows that cannot leave the sheet out of
+                ; a screen copy: a read hides the sheet for a moment
+                ; there, and it must not blink every 8 s.)
+                ra := ReliefLast.HasKey("readAt") ? ReliefLast.readAt : A_TickCount
+                if ((A_TickCount - ra < 8000 && !ReliefLast.doubt) || (CheatVisible && !CheatExcluded))
+                    return
+                check := true
             }
             ; Enter was pressed and the list is still up (Lateral Drop
             ; and Flag Line show the lie with the list up): it is read
@@ -3308,7 +3319,7 @@ ReliefWatchLook(win) {
         ; a read at a press just found no list: gone
         if (IsObject(ReliefLast) && !ReliefLast.found && (A_TickCount - ReliefLast.at) < 1500) {
             ReliefWatchHits := 0
-            ReliefWatchSet(false)
+            ReliefWatchSet(false, "a read at a press saw no list")
             return
         }
         mustRead := true
@@ -3324,7 +3335,7 @@ ReliefWatchLook(win) {
         ReliefWatchWait := 0
         ReliefWatchHold := 0
         if (ReliefWatchUp && ReliefWatchMiss >= 2)
-            ReliefWatchSet(false)
+            ReliefWatchSet(false, "nothing dark in the corner")
         return
     }
     if (!mustRead)
@@ -3360,6 +3371,7 @@ ReliefWatchLook(win) {
             return
         byChange := (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry)   ; read because the picture changed, not because its wait is over
     }
+    prev := ReliefLast
     OcrLockTake()
     rel := ""
     try {
@@ -3368,20 +3380,39 @@ ReliefWatchLook(win) {
         LogAppError("ReliefWatch", appErr)
     }
     OcrBusy := false
-    if (IsObject(rel) && rel.found) {
+    if (IsObject(rel) && rel.found && !rel.gone) {
         ReliefWatchSet(true)
         ReliefWatchWait := 0
         ReliefWatchRetry := 0
         ReliefWatchHold := 0
         ReliefWatchSeen := ""
         ReliefWatchFails := {n: 0, at: 0}
+    } else if (IsObject(rel) && rel.found) {
+        ; The list was read as it closed (v5.3.2): it is not taken as
+        ; a list that is up.  No wait is set - the corner is read again
+        ; after two more looks, which settles it either way.
+        ReliefWatchSet(false, "it closed while it was read")
+        ReliefLast := ""
+        ReliefWatchSeen := ""
+        ReliefWatchHits := 0
+        ReliefWatchRetry := 0
+        ReliefWatchWait := 0
+        ReliefWatchHold := A_TickCount + 400
+    } else if (check && IsObject(prev) && !prev.doubt) {
+        ; The marks say the words are there, the check read saw no
+        ; list (a label passing over it, say): the list stays up and is
+        ; read once more before the sheet goes.
+        prev.doubt := true
+        ReliefLast := prev
+        ReliefWatchConfirm := A_TickCount + 700
+        OcrTrace("relief watch: a check read did not see the list while its words are in place - reading once more")
     } else {
         ; not the list: the same picture is read again less and less
         ; often (3, 6, 12 ... 120 s); a changed picture at once, a
         ; picture that keeps changing at most every 12 s (WatchHold
         ; counts only the reads a change asked for).  Dark paint in
         ; colours the program does not know is read at most every 3 s.
-        ReliefWatchSet(false)
+        ReliefWatchSet(false, check ? "two check reads saw no list" : "a read saw no list")
         same := IsObject(ReliefWatchSeen) && LookChanged(look, ReliefWatchSeen.look, true) < 3
         ReliefWatchWait := (same && ReliefWatchWait) ? Min(120000, ReliefWatchWait * 2) : 3000
         ReliefWatchRetry := A_TickCount + ReliefWatchWait
@@ -3390,7 +3421,7 @@ ReliefWatchLook(win) {
     }
 }
 
-ReliefWatchSet(up) {
+ReliefWatchSet(up, why := "") {
     global ReliefWatchUp, ReliefLast, ReliefExpectSel, CheatAuto, FnIsDown
     if ((up ? true : false) = (ReliefWatchUp ? true : false))
         return
@@ -3399,7 +3430,7 @@ ReliefWatchSet(up) {
         OcrTrace("relief watch: list on screen - " . ReliefNote(ReliefLast))
         return
     }
-    OcrTrace("relief watch: list gone")
+    OcrTrace("relief watch: list gone" . (why != "" ? " (" . why . ")" : ""))
     ReliefLast := ""
     ReliefExpectSel := 0
     if (!FnIsDown)
@@ -3447,7 +3478,7 @@ ReliefNoFnPress(btnId) {
     win := ReliefWatchWin()
     still := (win.found && IsObject(ReliefLast) && ReliefLast.found) ? TextStillThere(ReliefLast.opts) : -1
     if (!win.found || still = 0) {
-        ReliefWatchSet(false)
+        ReliefWatchSet(false, "its words were gone at a press")
         return false
     }
     if (still = -1) {
@@ -3460,7 +3491,7 @@ ReliefNoFnPress(btnId) {
         OcrStaleCheck()
         if (OcrBusy) {
             if (!ReliefLook(win).any) {
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "nothing dark in the corner at a press")
                 return false
             }
         } else {
@@ -3472,9 +3503,10 @@ ReliefNoFnPress(btnId) {
                 LogAppError("ReliefNoFnPress", appErr)
             }
             OcrBusy := false
-            if (!IsObject(rel) || !rel.found) {
+            if (!IsObject(rel) || !rel.found || rel.gone) {
                 OcrTrace("key " . btnId . ": no relief list on screen any more - the button does its own job")
-                ReliefWatchSet(false)
+                ReliefWatchSet(false, "a read at a press saw no list")
+                ReliefLast := ""
                 return false
             }
         }
@@ -4469,11 +4501,34 @@ ReliefProbe() {
         ReliefLast := {found: false, opts: [], at: A_TickCount}
         return ReliefLast
     }
-    ReliefLast := ReliefRead(wr)
-    if (ReliefLast.found) {
-        TextStamp(ReliefLast.opts)     ; the words as they stand, for "still there?"
-        OcrTrace("  GSPro 4 relief panel: " . ReliefNote(ReliefLast))
+    ; v5.3.2: the corner is copied BEFORE the read and the words'
+    ; marks are taken from that copy.  A read takes 0.2 to 1 s.  GSPro
+    ; does not take the list away at once after Enter, Rehit or
+    ; Mulligan - it stays about a second and fades.  v5.3.1 took the
+    ; marks AFTER the read: a read that caught the list as it closed
+    ; remembered the tee picture instead of the words, the tee picture
+    ; then matched itself at every look, and the sheet stayed up with
+    ; the buttons on their relief jobs (Bruce, 2026-11-30).
+    r := ReliefRegion(wr)
+    pre := ScreenBlock(r.x, r.y, r.w, r.h)
+    rel := ReliefRead(wr)
+    if (rel.found) {
+        rel.readAt := A_TickCount
+        if (IsObject(pre) && pre.ok) {
+            for i, o in rel.opts
+                o.mask := TextMask(pre, o.x, o.y, o.w, o.h)
+            ; ... and looked for once more now: words that went while
+            ; they were being read are a list that is closing (gone).
+            rel.gone := (TextStillThere(rel.opts) = 0)
+        } else {
+            TextStamp(rel.opts)
+            rel.gone := false
+        }
+        OcrTrace("  GSPro 4 relief panel: " . ReliefNote(rel) . (rel.gone ? " - closing (its words went while it was read)" : ""))
     }
+    if (IsObject(pre))
+        ScreenRowsFree(pre)
+    ReliefLast := rel
     return ReliefLast
 }
 
@@ -5723,8 +5778,16 @@ OcrTrace(msg) {
     global ConfigDir
     try {
         f := ConfigDir . "\ocr_trace.txt"
-        if (SafeFileSize(f) > 60000)
+        if (SafeFileSize(f) > 60000) {
+            ; v5.3.2: the full file becomes ocr_trace_old.txt, so the
+            ; lines before a fresh start are never lost
+            SafeFileDelete(ConfigDir . "\ocr_trace_old.txt")
+            try {
+                FileMove, %f%, %ConfigDir%\ocr_trace_old.txt, 1
+            } catch mvErr {
+            }
             SafeFileDelete(f)
+        }
         b := A_Hour . ":" . A_Min . ":" . A_Sec . "." . A_MSec . "  " . msg . "`n"
         FileAppend, %b%, %f%
     } catch tErr {
@@ -7775,6 +7838,8 @@ GsproIsFront() {
 MulliganToGspro() {
     if (SendSecondaryKey("^m"))
         MulliganPressed()
+    else
+        OcrTrace("Mulligan button: another program was in front and GSPro did not come to the front - nothing sent")
 }
 
 MulliganWatchWanted() {
@@ -7789,6 +7854,11 @@ MulliganWatchWanted() {
 
 MulliganPressed() {
     global MulliganPressTick
+    ; for support (v5.3.2): the press itself is written down, so the
+    ; trace shows whether the box's Ctrl+M arrived at all (a held
+    ; button repeats: one line per press)
+    if (A_TickCount - MulliganPressTick > 400)
+        OcrTrace("Mulligan button: Ctrl+M seen")
     MulliganPressTick := A_TickCount
     SetTimer, MulliganCheck, -150
 }
@@ -7861,14 +7931,18 @@ MulliganFollowUp() {
 ; GSPro (SendSecondaryKey brings it to the front first).
 MulliganSend(keys) {
     global ReliefLast, ReliefExpectSel, ReliefLastAct, ReliefLastActTick
-    if (ReliefLastAct = "ReliefMulligan" && (A_TickCount - ReliefLastActTick) < 900)
+    if (ReliefLastAct = "ReliefMulligan" && (A_TickCount - ReliefLastActTick) < 900) {
+        OcrTrace("Mulligan button: pressed again within a second - nothing more sent")
         return
+    }
     ReliefLastAct := "ReliefMulligan"
     for i, k in keys {
         if (i > 1)
             Sleep, 180   ; GSPro takes the pick before Enter
-        if (!SendSecondaryKey(k))
+        if (!SendSecondaryKey(k)) {
+            OcrTrace("Mulligan button: " . k . " NOT sent - GSPro did not come to the front")
             break
+        }
     }
     ReliefLastActTick := A_TickCount
     ScreenWatchHurry()
