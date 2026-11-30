@@ -2764,8 +2764,14 @@ ReliefShotSmoke:
                 Sleep, 2500
                 quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
                 crsBad := 0, crsLog := ""
-                for ci, cs in [["relief-penalty-lateral.jpg", "right=ENTER: LATERAL"], ["relief-penalty-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-penalty-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-preview-lateral.jpg", "right=ENTER: LATERAL"]
-                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT"], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"]] {
+                ; (a third and fourth field: where RECENTER's word stands on
+                ; that screenshot, as shares of the picture - the click
+                ; point is then taken from the real screen, read and all,
+                ; and must be well inside the button: within 2% of the
+                ; picture's width and 1.2% of its height of the word's
+                ; middle; the button is 7.8% wide and 4.4% tall)
+                for ci, cs in [["relief-penalty-lateral.jpg", "right=ENTER: LATERAL", 0.45802, 0.95480], ["relief-penalty-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-penalty-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-penalty-rehit.jpg", "right=ENTER: REHIT", 0.45688, 0.95260], ["relief-preview-lateral.jpg", "right=ENTER: LATERAL"]
+                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"]] {
                     src := LoadPicture(dir . "\" . cs[1])
                     VarSetCapacity(bm, 32, 0)
                     DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
@@ -2779,15 +2785,29 @@ ReliefShotSmoke:
                     upOk := (ReliefWatchUp && CheatVisible && InStr(CheatShownText, cs[2])) ? 1 : 0
                     upText := upOk ? "" : " [" . CheatShownText . "] read: " . (IsObject(ReliefLast) ? ReliefNote(ReliefLast) : "none")
                     Sleep, 600
+                    rcNote := "", rcOk9 := 1
+                    if (cs.MaxIndex() >= 4) {
+                        t9 := A_TickCount
+                        while (OcrBusy && A_TickCount - t9 < 3000)
+                            Sleep, 30
+                        w9 := ReliefWatchWin()
+                        OcrLockTake()
+                        ln9 := ReliefFindRecenter(w9)
+                        OcrBusy := false
+                        pt9 := IsObject(ln9) ? ReliefRecenterPoint(ln9) : [0, 0]
+                        wantX := Round(sx + cs[3] * sw), wantY := Round(sy + cs[4] * sh)
+                        rcOk9 := (IsObject(ln9) && Abs(pt9[1] - wantX) <= sw * 0.02 && Abs(pt9[2] - wantY) <= sh * 0.012) ? 1 : 0
+                        rcNote := ", Recenter's click from the screen at " . pt9[1] . "," . pt9[2] . " (word at " . wantX . "," . wantY . (IsObject(ln9) ? "; the reader's box " . ln9.x . "," . ln9.y . " " . ln9.w . "x" . ln9.h : "; NOT READ") . "): " . rcOk9
+                    }
                     rv := G4Picture(sw, sh, [], [], 0, 8, false).hbm
                     GuiControl, Shot:, Static1, HBITMAP:%rv%
                     t2 := A_TickCount
                     while ((ReliefWatchUp || CheatVisible) && A_TickCount - t2 < 8000)
                         Sleep, 50
                     goneMs := A_TickCount - t2
-                    if (!upOk || upMs > 3000 || goneMs > 2500)
+                    if (!upOk || upMs > 3000 || goneMs > 2500 || !rcOk9)
                         crsBad += 1
-                    crsLog .= cs[1] . ": sheet up in " . upMs . " ms (" . upOk . ")" . upText . ", gone in " . goneMs . " ms; "
+                    crsLog .= cs[1] . ": sheet up in " . upMs . " ms (" . upOk . ")" . upText . rcNote . ", gone in " . goneMs . " ms; "
                     Sleep, 1200
                 }
                 ok := quiet && !crsBad
