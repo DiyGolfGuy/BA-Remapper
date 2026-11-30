@@ -1372,7 +1372,8 @@ ReliefShortName(t) {
         return "LATERAL"
     ; v5.3.0: a known choice is printed by its name, also when the
     ; reader got a letter wrong on a very small picture ("FUG LINE").
-    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN"] {
+    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.)
+    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE"] {
         if (FuzzyIs(t, name))
             return name
     }
@@ -3218,6 +3219,24 @@ TextStillThere(boxes, srcDC := 0) {
     return told ? (same * 2 >= told ? 1 : 0) : -1
 }
 
+; For support (v5.4.0): how long one look keeps the program busy on
+; this PC.  While it copies the screen the program answers nothing -
+; box keys wait that long.  The first three looks are written to the
+; trace, then any look of 50 ms or more, once a minute at most.
+ScreenWatchNoteTime(a, b) {
+    static f := 0, n := 0, last := 0
+    if (!f)
+        DllCall("QueryPerformanceFrequency", "Int64*", f)
+    if (!f || !a || !b)
+        return
+    ms := (b - a) * 1000 / f
+    n += 1
+    if (n <= 3 || (ms >= 50 && A_TickCount - last >= 60000)) {
+        last := A_TickCount
+        OcrTrace("screen watch: this look took " . Round(ms) . " ms")
+    }
+}
+
 ; A press just changed the screen: look quickly for the next 1.5 s.
 ScreenWatchHurry() {
     global ScreenWatchFast, ScreenWatchOn
@@ -3551,8 +3570,10 @@ ReliefNoFnAction(a) {
 ;  are then looked for where they were at every look, as on the
 ;  relief list (marks taken from a copy made before the read; a check
 ;  read every 8 s).  Nothing goes by colours.  Sizes are shares of the
-;  picture's height, taken from Bruce's bay photos (2026-11-30): the
-;  bar stands 0.87 to 0.955 heights down, 0.67 heights wide, centred.
+;  picture's height, measured on Bruce's screenshots of 2026-11-30
+;  (3412 x 2128): the bar stands 0.888 to 0.983 heights down, 0.766
+;  heights wide, centred; its hint line 0.903 to 0.920, its buttons
+;  0.934 to 0.975 down.
 ; ============================================================
 
 ; What Putt, Flyover, Tee Left and Tee Right do while the bar is up.
@@ -3575,31 +3596,38 @@ ScoutRegion(win) {
     return {x: win.x + (win.w - w) // 2, y: y, w: w, h: win.y + win.h - y}
 }
 
-; One look at the bar's place: two rows (0.885 and 0.935 heights
-; down) across 1.1 heights in the middle of the picture.  The middle
-; half height lies inside the bar (8 parts of 8 samples on each row:
-; bins / lum, for LookChanged); the outer 0.15 heights on either side
-; lie beyond its ends.  sign: dark flat paint on 45% or more of the
-; samples asked inside AND 25 points more than beyond the ends - a dark
-; band that ends, not a dark fairway (Bruce's real round screenshots
-; give 23 to 66% dark flat paint in the middle, the same as beside it).
-; A bar on a dark flat fairway is not seen by this look; the read
-; after a Shot Cam press does not need it.  srcDC (tests): a DC holding
-; a screenshot.
+; One look at the bar's place: three rows inside the bar (0.897,
+; 0.928 and 0.966 heights down - above its hint line, between the hint
+; line and the buttons, and through the buttons under their print)
+; across 1.1 heights in the middle of the picture.  The middle half
+; height lies inside the bar (8 parts of 8 samples on each row: bins /
+; lum, for LookChanged); the outer 0.15 heights on either side lie
+; beyond its ends.  sign: dark flat paint on 72% or more of the samples
+; asked inside AND 45 points more than beyond the ends - a dark band
+; that ends.  On Bruce's screenshots of 2026-11-30, as captured and
+; shrunk to 1600, 1200, 1000, 800 and 638 lines: the SCOUT bar 77 to
+; 97% inside and 0 to 12% beside it; rounds and scramble cards up to
+; 84% inside with as much or more beside it (a dark fairway); the
+; relief list's own bottom bar up to 87% inside with 41 to 54% beside
+; it (Flag Line's wide bar) or under 72% inside.  The sign only asks
+; for a read, and the read's words decide.  A bar this look does not
+; see (another picture shape, a GSPro that moves it) is still found by
+; the reads after a Shot Cam press, which do not ask this look.
+; srcDC (tests): a DC holding a screenshot.
 ScoutLook(win, srcDC := 0) {
     res := {sign: false, flat: 0, out: 0, bins: [], lum: []}
     w := Round(win.h * 1.10)
     if (w > win.w || win.h < 100)
         return res
     wi := Round(win.h * 0.50), xi0 := (w - wi) // 2, wo := Round(win.h * 0.15)
-    ys := [win.y + Round(win.h * 0.885), win.y + Round(win.h * 0.935)]
+    ys := [win.y + Round(win.h * 0.897), win.y + Round(win.h * 0.928), win.y + Round(win.h * 0.966)]
     o := ScreenRows(srcDC, win.x + (win.w - w) // 2, w, ys)
     flat := 0, n := 0, oflat := 0, osn := 0
     if (o.ok) {
-        Loop, 2 {
+        Loop, 3 {
             ri := A_Index
             row := o.off[ri]
-            vert := (ri = 2) ? -2 * w * 4 : 2 * w * 4
+            vert := (ri = 3) ? -2 * w * 4 : 2 * w * 4
             Loop, 8 {
                 gi := A_Index, ls := 0, fl := 0
                 Loop, 8 {
@@ -3633,13 +3661,13 @@ ScoutLook(win, srcDC := 0) {
                 }
             }
         }
-        n := 2 * 64
+        n := 3 * 64
     }
     ScreenRowsFree(o)
     if (n && osn) {
         res.flat := flat * 2 / n
         res.out := oflat / osn
-        res.sign := (res.flat >= 0.45 && res.flat - res.out >= 0.25)
+        res.sign := (res.flat >= 0.72 && res.flat - res.out >= 0.45)
     }
     return res
 }
@@ -3677,18 +3705,33 @@ ScoutParse(lines) {
     return res
 }
 
-; Read the bar's place.  The bar's small print is about 1.3% of the
-; picture's height: read at 28 px or more.  reader (tests): a Func
+; Read the bar's place.  The buttons' capitals are 1% of the picture's
+; height (21 px on Bruce's 2128-line screenshots): read enlarged below
+; 2000 lines, so they are 20 px or more.  reader (tests): a Func
 ; called (x, y, w, h, scale) returning {lines: [...]} in real pixels.
 ScoutRead(win, reader := "") {
     r := ScoutRegion(win)
-    sc := (win.h >= 2000) ? 1 : (win.h >= 1000) ? 2 : 3
+    sc := (win.h >= 2000) ? 1 : (win.h >= 1300) ? 2 : 3
+    res := ScoutReadPart(r, sc, reader)
+    ; Not read although dark flat paint stands where the bar would be
+    ; (a small picture): once more, one step larger - as the relief
+    ; list is read.  Not on a 4K picture, whose print is large enough.
+    if (!res.found && sc > 1 && sc < 4 && (IsObject(reader) || ScoutLook(win).flat >= 0.5)) {
+        resB := ScoutReadPart(r, sc + 1, reader)
+        if (resB.found)
+            res := resB
+    }
+    return res
+}
+
+ScoutReadPart(r, sc, reader := "") {
     if (IsObject(reader))
         o := reader.Call(r.x, r.y, r.w, r.h, sc)
     else
         o := (sc > 1) ? OcrRegionScaled(r.x, r.y, r.w, r.h, sc) : OcrRegion(r.x, r.y, r.w, r.h)
     res := ScoutParse(o.lines)
     res.lines := o.lines
+    res.scale := sc
     return res
 }
 
@@ -8282,17 +8325,36 @@ GsproIsFront() {
     return GsproIsGame(WinExist("A"))
 }
 
+; Every Ctrl+M (it has already gone on to the program in front).
+; Nothing with mapping OFF, without GSPro, or in the Remapper's own
+; windows.
 MulliganKey() {
     global RemapActive
-    if (RemapActive && MulliganWatchWanted())
+    if (!RemapActive || !MulliganWatchWanted())
+        return
+    if (GsproIsFront())
         MulliganPressed()
+    else
+        MulliganToGspro()
 }
 
+; Another program is in front: GSPro forward, then a Ctrl+M of its
+; own - sent once the box has let go, so that it is a whole Ctrl+M
+; (held, see SendSecondaryKey) and not one whose Ctrl comes up half
+; way.  A held button repeats: one at a time.
 MulliganToGspro() {
+    static busy := false
+    if (busy)
+        return
+    busy := true
+    t0 := A_TickCount
+    while ((GetKeyState("Ctrl", "P") || GetKeyState("m", "P")) && (A_TickCount - t0) < 600)
+        Sleep, 15
     if (SendSecondaryKey("^m"))
         MulliganPressed()
     else
         OcrTrace("Mulligan button: another program was in front and GSPro did not come to the front - nothing sent")
+    busy := false
 }
 
 MulliganWatchWanted() {
@@ -8782,21 +8844,25 @@ Return
 ;  and Enter.  No list, or no Mulligan on it (mulligans off): nothing
 ;  more is sent, so Enter never takes a drop or rehit by mistake.
 ;  Mapping OFF, or GSPro not the active window: not watched at all.
+;
+;  v5.4.0 (Bruce on the bay, 2026-11-30: "when the code is running
+;  its like i have to hold or hit the mulligan alot of times even
+;  when not in a hazard"; Ctrl+M on the keyboard worked): NO CONDITION
+;  on this hotkey.  A hotkey under #If makes Windows hold the key back
+;  until the program has answered "does the condition hold?" - and
+;  the program cannot answer while it is busy (since v5.3.0 it copies
+;  parts of the screen several times a second).  The box's M came
+;  through late, together with its own release and Ctrl's: no Ctrl+M
+;  for a game that looks at its keys once a frame.  v5.3.0 had put
+;  two such conditions on Ctrl+M.  Now the key is never held back:
+;  it passes untouched and at once, always, and MulliganKey looks
+;  afterwards whether there is anything to do.
+;  Another program in front (v5.3.0, a video on another screen):
+;  GSPro is brought forward and gets a Ctrl+M of its own.  That
+;  program has had the box's Ctrl+M too (v5.3.0 kept it back with a
+;  condition - the very thing that cost the key its timing).
 ; ============================================================
-; v5.3.0 (Bruce, 2026-11-27): another window in front (a video or a
-; stats page on another screen) - the box's Ctrl+M goes to GSPro: GSPro
-; is brought forward and gets the Ctrl+M as a held keypress, then the
-; same relief follow-up.  (Windows cannot tell the box from a keyboard:
-; with mapping ON, Ctrl+M typed in another program does this too.)
-#If (RemapActive && MulliganWatchWanted() && !GsproIsFront())
-^m::MulliganToGspro()
 #If
-; v5.4.0: the pass-through watch hangs on no condition any more.  A
-; hotkey under #If fires only if the program answers the keyboard hook
-; in time; this one always fires and looks for itself (MulliganKey).
-; Ctrl+M still reaches the program in front untouched and at once, and
-; nothing more happens with mapping OFF, in the Remapper's own windows
-; or without GSPro - as before.
 ~^m::MulliganKey()
 
 ; ============================================================
@@ -9110,11 +9176,16 @@ BuilderRepaint:
 Return
 
 ScreenWatchTick:
+    swBusy0 := OcrBusySince, swT0 := 0, swT1 := 0
+    DllCall("QueryPerformanceCounter", "Int64*", swT0)
     try {
         ScreenWatchStep()
     } catch appErr {
         LogAppError("ScreenWatch", appErr)
     }
+    DllCall("QueryPerformanceCounter", "Int64*", swT1)
+    if (OcrBusySince = swBusy0)     ; (a look that made a read is long by design)
+        ScreenWatchNoteTime(swT0, swT1)
     ; Right after a choice was taken the screen is about to close:
     ; look every 150 ms for a moment (two looks without it and the
     ; sheet is gone), then back to the easy pace.
