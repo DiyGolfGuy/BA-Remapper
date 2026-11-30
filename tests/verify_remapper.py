@@ -2304,7 +2304,9 @@ ReliefShotSmoke:
                     act := (fd[1] = "m") ? "ReliefMulligan" : (fd[1] = "e") ? "DropRehit" : "Rehit"
                     ReliefLastAct := "", ReliefLastActTick := 0
                     if (fd[1] = "m") {
-                        MulliganPressed()               ; the box's Mulligan button (its Ctrl+M)
+                        SendLevel, 1                    ; the box's Mulligan button: a real Ctrl+M
+                        SendEvent, ^m
+                        SendLevel, 0
                     } else if (fd[1] = "e") {
                         HandleBoxKeyDown("Right")       ; no FN: Aim Right = Enter
                         HandleBoxKeyUp("Right")
@@ -2316,6 +2318,7 @@ ReliefShotSmoke:
                     while (!(ReliefLastAct = act && ReliefLastActTick) && A_TickCount - t2 < 5000)
                         Sleep, 20
                     pressed := (ReliefLastAct = act) ? 1 : 0
+                    pressMs := A_TickCount - t2
                     ; GSPro still shows the list ...
                     FadeBmp := ShotScaled(afterBmp, sw, sh, sw, sh)
                     FadeMark := ReliefWatchConfirm, FadeSince := 0, FadeAt := 0
@@ -2351,7 +2354,7 @@ ReliefShotSmoke:
                     okR := up1 && pressed && goneMs <= 2500 && quiet && own
                     if (!okR)
                         fadeBad += 1
-                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
+                    fadeLog .= (fi > 1 ? "; " : "") . (fd[1] = "m" ? "Mulligan (Ctrl+M keystroke, pressed " . pressed . " after " . pressMs . " ms)" : (fd[1] = "e" ? "Enter" : "Rehit")) . ", list gone " . (fd[2] < 0 ? (-fd[2]) . " ms after the press" : fd[2] . " ms into the read") . ": sheet gone after " . goneMs . " ms" . (okR ? "" : " FAILED (list seen " . up1 . ", pressed " . pressed . ", quiet " . quiet . ", Aim Left own job " . own . ")")
                     if (ReliefWatchUp || CheatVisible) {
                         ; left standing by a failure: cleared for the next round
                         ReliefWatchSet(false)
