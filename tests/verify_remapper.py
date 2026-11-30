@@ -621,7 +621,7 @@ UiSmoke:
         Assert(MulliganPressTick > mulBefore, "... and the relief list's follow-up is looked for")
         ; (3) A box that sends its Ctrl+M over and over while the button
         ; is held: eight instant ones 40 ms apart are ONE press for GSPro.
-        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 8`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 40`n}`nExitApp`n", %A_ScriptDir%	ap3.ahk
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nLoop, 8`n{`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nSleep, 40`n}`nExitApp`n", %A_ScriptDir%\tap3.ahk
         Sleep, 400
         SendSecondaryKey("{F6}")
         Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap3.ahk", , , tapPid
