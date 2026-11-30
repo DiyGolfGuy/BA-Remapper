@@ -2530,6 +2530,17 @@ ReliefShotSmoke:
                 sh := A_ScreenHeight, sw := Round(sh * 3438 / 2137)
             if (j >= 5 && !tall)
                 sx := Min(170, A_ScreenWidth - sw), sy := Min(36, A_ScreenHeight - sh)
+            ; Shots 28 and 29 read the picture's bottom edge (SCOUT's bar,
+            ; the relief bar's RECENTER): the whole picture stands above
+            ; the taskbar.  (At 150% Windows scale the taskbar is 72 px
+            ; tall; with the picture at y 36 it lay over the bottom 48 px
+            ; and both bars were read as taskbar - check run 142120747046.)
+            if (scoutShot || courseShot) {
+                SysGet, shotWA, MonitorWorkArea
+                sx := 0, sy := 0
+                if (sh > shotWABottom)
+                    sh := shotWABottom, sw := Round(sh * 3438 / 2137)
+            }
             ; shrunk smoothly first (like GSPro drawing at this size), so
             ; the window shows clean text rather than a jagged resize
             reliefBmp := 0
