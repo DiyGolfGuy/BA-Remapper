@@ -265,7 +265,7 @@ UiSmoke:
         WinWait, GSPro BA Remapper regression target, , 10
         Assert(!ErrorLevel, "Key target started")
         LoadProfile("Basic Secondary")
-        RemapActive := true
+        TurnMappingOn()      ; (v5.4.1: the Mulligan hotkey follows the mapping)
         Loop, 2 {
             SwapIK := A_Index = 2
             HandleBoxKeyDown("a")
@@ -658,6 +658,35 @@ UiSmoke:
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
         Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A slower burst (six instant Ctrl+M 75 ms apart) is one normal press too, its M never without Ctrl: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
+        ; (5) v5.4.1: Button Mapping OFF gives Ctrl+M back to the keyboard.
+        ; One instant Ctrl+M from another process between F13 and F14:
+        ; GSPro's stand-in gets it as it was sent (M held a few ms, not
+        ; this program's 60 ms) - checked in Python.
+        Sleep, 400
+        Assert(RemapActive, "Mapping is ON before the mapping-OFF Ctrl+M test")
+        ToggleRemap()
+        SendSecondaryKey("{F13}")
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 600`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nExitApp`n", %A_ScriptDir%\tap5.ahk
+        mulBefore := MulliganPressTick
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap5.ahk", , , tapPid
+        Sleep, 1500
+        SendSecondaryKey("{F14}")
+        offOk := !RemapActive && MulliganPressTick = mulBefore
+        ToggleRemap()
+        Assert(offOk && RemapActive, "Mapping OFF: the Mulligan hotkey is off and no follow-up is looked for; mapping back ON")
+        ; (6) A custom tap key with Ctrl in it (Ctrl+M on Putt) goes out
+        ; as a normal press, not in one instant.
+        ProfPrimary["putt"] := "^m"
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        HandleBoxKeyDown("u")
+        HandleBoxKeyUp("u")
+        Sleep, 300
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        ProfPrimary.Delete("putt")
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A custom tap key with Ctrl in it (Ctrl+M on Putt) reaches GSPro as a normal press: M held [" . tp.list . "] ms, Ctrl down [" . tp.lead . "] ms before it, " . tp.n . " presses, " . tp.bare . " without Ctrl")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
@@ -765,14 +794,15 @@ UiSmoke:
         g5 := {found: true, header: true, opts: [{x: 58, y: 142, w: 110, h: 13, ax: 58, text: "LATERAL DROP"}, {x: 58, y: 252, w: 60, h: 13, ax: 58, text: "REHIT"}]}
         ng := ReliefFillGaps(g5, 796)
         Assert(ng = 1 && ReliefNote(g5) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT", "The same on a 1280 x 796 picture (" . ng . ": " . ReliefNote(g5) . ")")
-        RemapActive := false
+        ToggleRemap()        ; mapping OFF the way the button / Ctrl+F12 does it
         mulBefore := MulliganPressTick
         SendLevel, 1
         SendEvent, ^m
         SendLevel, 0
         Sleep, 150
-        RemapActive := true
-        Assert(MulliganPressTick = mulBefore, "Mapping OFF: Ctrl+M is not watched")
+        mapOff := !RemapActive
+        ToggleRemap()
+        Assert(mapOff && RemapActive && MulliganPressTick = mulBefore, "Mapping OFF: Ctrl+M is not watched")
         Gui, Main:Show
         WinActivate, ahk_id %MainHwnd%
         WinWaitActive, ahk_id %MainHwnd%, , 2
@@ -905,7 +935,8 @@ UiSmoke:
         okHostile := (FnButtonId = "resetaim") && !SecType.HasKey("heatmap") && !SecType.HasKey("putt") && !SecType.HasKey("flyover") && !SecType.HasKey("clubup") && !ProfPrimary.HasKey("teeleft") && SecValue["clubdown"] = "b"
         Assert(okHostile, "Hostile import keeps only the plain key")
         LoadProfile("Basic Secondary")
-        RemapActive := false
+        if (RemapActive)
+            ToggleRemap()
         Sleep, 300
         Process, Close, %sinkPid%
         ActiveProfile := "Regression Copy"
@@ -2470,7 +2501,8 @@ ReliefShotSmoke:
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
         LoadProfile("Basic Secondary")
-        RemapActive := true, ReliefAutoSheet := true, ReliefNoFn := true, ScrambleAutoPick := false
+        TurnMappingOn()
+        ReliefAutoSheet := true, ReliefNoFn := true, ScrambleAutoPick := false
         ScrambleNote(A_ScreenHeight >= 1000 ? "PASS" : "FAIL", "on screen: test screen " . A_ScreenWidth . "x" . A_ScreenHeight . " at " . Round(A_ScreenDPI * 100 / 96) . "% Windows scale (needs 1080 lines, like a bay)")
         if (A_ScreenHeight < 1000)
             fails += 1
@@ -4035,8 +4067,34 @@ def runtime_checks(source, ahk):
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
-        m_taps = [duration for key, duration in durations if key == 0x4D]
-        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game must be a normal press (40 ms or more): {m_taps}"
+        # v5.4.1: between F13 and F14 mapping was OFF: one Ctrl+M as the
+        # other process sent it (in one instant), not this program's press
+        all_downs = [i for i, (_, message, key) in enumerate(rows) if message in (0x100, 0x104)]
+        i13 = next((i for i in all_downs if rows[i][2] == 0x7C), None)
+        i14 = next((i for i in all_downs if rows[i][2] == 0x7D and i13 is not None and i > i13), None)
+        assert i13 is not None and i14 is not None, f"F13 / F14 markers around the Ctrl+M with mapping OFF: {rows}"
+        off_rows = rows[i13 + 1:i14]
+        off_downs, off_held, off_ctrl = {}, [], False
+        for tick, message, key in off_rows:
+            down, up = message in (0x100, 0x104), message in (0x101, 0x105)
+            if key == 0x11:
+                off_ctrl = True if down else (False if up else off_ctrl)
+            elif key == 0x4D and down:
+                off_downs[key] = (tick, off_ctrl)
+            elif key == 0x4D and up and key in off_downs:
+                off_held.append((tick - off_downs[key][0], off_downs.pop(key)[1]))
+        assert len(off_held) == 1 and off_held[0][1] and off_held[0][0] < 30, f"Mapping OFF: Ctrl+M reaches the game as the keyboard sent it (one M under Ctrl, held under 30 ms, not taken and sent again): {off_held}, {off_rows}"
+        print(f"PASS: with Button Mapping OFF Ctrl+M reached the game as it was sent (M held {off_held[0][0]} ms), not taken and given out again")
+        outside = rows[:i13] + rows[i14:]
+        o_downs, m_taps = {}, []
+        for tick, message, key in outside:
+            if key != 0x4D:
+                continue
+            if message in (0x100, 0x104):
+                o_downs.setdefault(key, tick)
+            elif key in o_downs:
+                m_taps.append(tick - o_downs.pop(key))
+        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game with mapping ON must be a normal press (40 ms or more): {m_taps}"
         print(f"PASS: the box's Ctrl+M reached the game as a normal press every time (M held {m_taps} ms); no number or Enter followed it without the relief list")
         assert 0x75 in downs and 0x76 in downs, f"F6 / F7 markers around the scramble take: {downs}"
         take = downs[downs.index(0x75) + 1:downs.index(0x76)]

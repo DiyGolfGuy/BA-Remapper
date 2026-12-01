@@ -23,6 +23,14 @@ DllCall("SetProcessDPIAware")
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
 ;
 ;  CHANGES IN THE NEXT UPDATE  (in preparation, not released)
+;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
+;    it even then and gave it out again (a quarter second late in
+;    another program; a second Ctrl+M within 0.3 s dropped).  The
+;    Mulligan hotkey is now switched off and on with the mapping.
+;  - A custom tap key with Ctrl, Alt or Shift in it (say Ctrl+M on
+;    Putt) goes out as a normal press, like every FN key: sent in one
+;    instant, GSPro can miss the modifier (the Mulligan lesson).
+;    Plain tap keys keep their quick tap.
 ;  - Basic Secondary (Bruce, Nov 30 2026, evening): FN + Tee Right =
 ;    Green Grid (G); FN + Heat Map = Club Throw (Shift+C), "a new
 ;    thing people want for fun" in GSPro - GSPro decides when a throw
@@ -2635,7 +2643,7 @@ HandleBoxKeyDown(keyName) {
         OcrTrace("key " . keyName . " (" . btnId . ") down, FN not held -> sent " . pk)
     if (pk != "") {
         GsproToFront()
-        Send, %pk%
+        SendTapKey(pk)
         ; v5.4.0: J opens GSPro's SCOUT - its bar is looked for now
         if (pk = "j")
             ScoutAskNow()
@@ -2662,7 +2670,7 @@ HandleBoxKeyUp(keyName) {
             pk := BoxTapKey(btnId)
             if (pk != "") {
                 GsproToFront()
-                Send, %pk%
+                SendTapKey(pk)
             }
         }
         FnIsDown := false
@@ -7706,6 +7714,7 @@ LaunchParentName() {
 ToggleRemap() {
     global RemapActive, FnIsDown, FnUsedAsModifier, FnLastDownTime, ActiveProfile, AppVersion
     RemapActive := !RemapActive
+    MulliganHotkeySync()
     if (!RemapActive) {
         FnIsDown := false
         FnUsedAsModifier := false
@@ -8474,6 +8483,17 @@ GsproIsFront() {
     return GsproIsGame(WinExist("A"))
 }
 
+; The Mulligan button's hotkey is on only while Button Mapping is ON
+; (v5.4.1).  Mapping OFF means a normal keyboard: Ctrl+M is then the
+; keyboard's own, at its own time, as before v5.4.0 - not taken and
+; given out again (v5.4.0 did, a quarter second late in another
+; program, and dropped a second Ctrl+M within 0.3 s).  A hotkey that
+; is switched off costs nothing at a key press: no #If question.
+MulliganHotkeySync() {
+    global RemapActive
+    Hotkey, $^m, % RemapActive ? "On" : "Off"
+}
+
 ; Every Ctrl+M while the Remapper runs.  The key itself was kept back
 ; (see MULLIGAN BUTTON): GSPro gets a whole, normal press instead.
 MulliganKey() {
@@ -8517,7 +8537,7 @@ MulliganKey() {
         SetTimer, MulliganUpCheck, 40
     }
     if (!RemapActive || !MulliganWatchWanted()) {
-        MulliganPlain()
+        SendNormalPress("^m")
     } else {
         at := MulliganPress()
         how := ((mHeld || cHeld) ? "still held after 250 ms" : "let go after " . held . " ms") . (dropped ? "; " . dropped . " more Ctrl+M with it were dropped" : "")
@@ -8582,14 +8602,31 @@ MulliganPress() {
     return at
 }
 
-; Mapping OFF, no GSPro, or the Remapper's own window: Ctrl+M goes on
-; to whatever is in front, as the same normal press.
-MulliganPlain() {
+; A normal press of keys (Ctrl / Alt / Shift down, the key held 60 ms,
+; both up) into whatever is in front - the press SendSecondaryKey gives
+; GSPro, without bringing GSPro forward.  The Mulligan button when
+; GSPro is not there or the Remapper's own window is in front, and a
+; tap key with a modifier in it (SendTapKey).
+SendNormalPress(keys) {
     oldDelay := A_KeyDelay
     oldDuration := A_KeyDuration
     SetKeyDelay, 15, 60
-    SendEvent, ^m
+    SendEvent, %keys%
     SetKeyDelay, %oldDelay%, %oldDuration%
+}
+
+; A box button's own key (its tap).  A plain key keeps the quick tap
+; it has had since v5.0 (field-proven; the aim arrows repeat with it
+; when held).  A key with Ctrl, Alt or Shift in it - a custom tap key
+; such as Ctrl+M or Shift+C - goes out as a normal press (v5.4.1): GSPro
+; looks at the modifier while it handles the key, and a combo sent in
+; one instant can come and go between two of its frames (the Mulligan
+; button, Bruce's bay, Nov 30 2026).
+SendTapKey(pk) {
+    if (RegExMatch(pk, "^[\^!+]"))
+        SendNormalPress(pk)
+    else
+        Send, %pk%
 }
 
 ; For support: an M without Ctrl that Ctrl joins within 40 ms came
@@ -9122,8 +9159,10 @@ Return
 ;  program cannot answer while it copies the screen.  Whether that
 ;  cost the box its key was not shown - a test's key waits for that
 ;  answer, a box's does not - but nothing on this key waits now.
-;    Mapping OFF, no GSPro, or the Remapper's own window in front:
-;  the key goes on to whatever is in front, as the same normal press.
+;    Mapping OFF (v5.4.1): the hotkey is switched off with the
+;  mapping (MulliganHotkeySync) - Ctrl+M is the keyboard's own.
+;    No GSPro, or the Remapper's own window in front: the key goes on
+;  to whatever is in front, as the same normal press.
 ;    Another program in front (v5.3.0, a video on another screen):
 ;  GSPro is brought forward and gets the press; that program does not.
 ;    For support: the trace says how long the box held its keys, and
