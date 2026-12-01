@@ -765,34 +765,34 @@ UiSmoke:
         ; (7) Bruce (2026-11-30): his box sends the Windows key with Shot
         ; Cam and Pause after Putt's U.  With mapping ON both are
         ; swallowed (LWin / RWin / Pause hotkeys, there since the first
-        ; version), and the box's J and U must still reach this
-        ; program's own key handling.  Shot Cam and Putt get custom taps
-        ; F19 / F20 here, so the stand-in shows whether this program
-        ; handled the key (F19 / F20) or the key went past it (J / U).
-        ; Real keystrokes from another process: Win+J, U then Pause, J
-        ; then a Win tap, and Win held around a 60 ms J.
-        ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}"
-        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x84, 0], [0x84, 2]])`nSleep, 50`nKeys([[0x5B, 1], [0x4A, 0], [0x4A, 2], [0x5B, 3]])`nSleep, 300`nKeys([[0x85, 0], [0x85, 2]])`nSleep, 50`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 300`nKeys([[0x86, 0], [0x86, 2]])`nSleep, 50`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 1], [0x5B, 3]])`nSleep, 300`nKeys([[0x87, 0], [0x87, 2]])`nSleep, 50`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
+        ; version), and the box's keys must still reach this program's
+        ; own handling.  Custom taps here (Shot Cam F19, Putt F20, Reset
+        ; Aim F17; FN + Club Down F18) show on GSPro's stand-in whether
+        ; this program handled a key; a J, U, A or K there went past it.
+        ; Real keystrokes from another process, each after a marker:
+        ;   F21 J down and up at once     F22 J held 60 ms
+        ;   F23 Win held round a 60 ms J  F24 U, Pause at once (Putt)
+        ;   F15 FN tapped (80 ms)         F16 FN held, Club Down 60 ms
+        ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}", ProfPrimary["resetaim"] := "{F17}"
+        SecType["clubdown"] := "key", SecValue["clubdown"] := "{F18}"
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x84, 0], [0x84, 2]])`nSleep, 50`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 700`nKeys([[0x85, 0], [0x85, 2]])`nSleep, 50`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 700`nKeys([[0x86, 0], [0x86, 2]])`nSleep, 50`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nSleep, 700`nKeys([[0x87, 0], [0x87, 2]])`nSleep, 50`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 700`nKeys([[0x7E, 0], [0x7E, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 80`nKeys([[0x41, 2]])`nSleep, 700`nKeys([[0x7F, 0], [0x7F, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 50`nKeys([[0x4B, 0]])`nSleep, 60`nKeys([[0x4B, 2]])`nSleep, 80`nKeys([[0x41, 2]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
         Sleep, 400
+        FileGetSize, trace7At, % ConfigDir . "\ocr_trace.txt"
         SendSecondaryKey("{F6}")
+        f6Note := "F6 sent at " . A_Hour . ":" . A_Min . ":" . A_Sec . "." . A_MSec
         Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap7.ahk", , , tapPid
-        Sleep, 3000
+        Sleep, 6800
+        fnStuck := FnIsDown
         SendSecondaryKey("{F2}")
         Sleep, 200
-        ProfPrimary.Delete("shotcam")
-        ProfPrimary.Delete("putt")
+        LoadProfile("Basic Secondary")
+        FnIsDown := false, FnUsedAsModifier := false, FnLastDownTime := 0
         kc := KeyDownCounts(A_ScriptDir . "\events.txt")
-        kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", J " . kc[74] . ", U " . kc[85] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19]
-        FileAppend, % "NOTE: the box's Windows key with Shot Cam and Pause after Putt (real keystrokes; F21 Win+J, F22 U Pause, F23 J then Win tap, F24 Win held round J): GSPro's stand-in got " . kcText . " - in order: " . KeyEventList(A_ScriptDir . "\events.txt") . "`n", % A_ScriptDir . "\checks.txt"
+        kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", F17 " . kc[128] . ", F18 " . kc[129] . ", J " . kc[74] . ", U " . kc[85] . ", A " . kc[65] . ", K " . kc[75] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19] . ", FN stuck " . fnStuck
+        FileAppend, % "NOTE: the box's keys as real keystrokes (F21 J at once, F22 J 60 ms, F23 Win round J, F24 U Pause at once, F15 FN tap, F16 FN + Club Down): GSPro's stand-in got key-downs " . kcText . " - in order (ms after F6): " . KeyEventList(A_ScriptDir . "\events.txt") . "`n", % A_ScriptDir . "\checks.txt"
         FileRead, trace7, % ConfigDir . "\ocr_trace.txt"
-        tr7 := ""
-        Loop, Parse, trace7, `n, `r
-        {
-            if (InStr(A_LoopField, "(shotcam)") || InStr(A_LoopField, "(putt)"))
-                tr7 .= A_LoopField . " | "
-        }
-        FileAppend, % "NOTE: the trace's Shot Cam / Putt lines: " . SubStr(tr7, -1500) . "`n", % A_ScriptDir . "\checks.txt"
-        Assert(kc[130] = 3 && kc[131] = 1 && !kc[74] && !kc[85] && !kc[91] && !kc[92] && !kc[19], "The box's Windows key with Shot Cam and Pause after Putt: this program still handles Shot Cam (three times) and Putt, and GSPro never gets the Windows key or Pause (" . kcText . ")")
+        FileAppend, % "NOTE: " . f6Note . "; the trace since: " . StrReplace(SubStr(trace7, trace7At + 1, 2500), "`n", " | ") . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(kc[130] = 3 && kc[131] = 1 && kc[128] = 1 && kc[129] = 1 && !kc[74] && !kc[85] && !kc[65] && !kc[75] && !kc[91] && !kc[92] && !kc[19] && !fnStuck, "The box's keys as real keystrokes, with the Windows key on Shot Cam and Pause after Putt: every press handled here once, nothing of the box's own gets past, FN not left down (" . kcText . ")")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
@@ -1178,7 +1178,7 @@ KeyDownCounts(file) {
 ; Every key event between the last F6 and the next F2, in order:
 ; "F19+ 12" = F19 down 12 ms after F6 ("-" up, "s" a system key).
 KeyEventList(file) {
-    static names := {130: "F19", 131: "F20", 132: "F21", 133: "F22", 134: "F23", 135: "F24", 74: "J", 85: "U", 91: "LWin", 92: "RWin", 19: "Pause", 17: "Ctrl", 162: "LCtrl", 163: "RCtrl", 255: "vkFF", 232: "vkE8"}
+    static names := {128: "F17", 129: "F18", 130: "F19", 131: "F20", 132: "F21", 133: "F22", 134: "F23", 135: "F24", 126: "F15", 127: "F16", 65: "A", 75: "K", 74: "J", 85: "U", 91: "LWin", 92: "RWin", 19: "Pause", 17: "Ctrl", 162: "LCtrl", 163: "RCtrl", 255: "vkFF", 232: "vkE8"}
     FileRead, klEvents, %file%
     out := "", on := false, t0 := 0
     Loop, Parse, klEvents, `n, `r
