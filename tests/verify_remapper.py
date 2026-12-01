@@ -277,6 +277,14 @@ UiSmoke:
         GuiControlGet, sgBtn, ScrGuide:Pos, ScrGuideCloseBtn
         Assert(sgPicW > 300 && Abs(sgPicW / sgPicH - 1.6) < 0.05 && sgPicY + sgPicH <= sgBtnY, "The relief picture keeps the guide's place and shape [" . sgPicW . "x" . sgPicH . " at y" . sgPicY . ", buttons at y" . sgBtnY . "]")
         CaptureWindow(ScrGuideHwnd, "screen-guide-relief")
+        noFnWas := ReliefNoFn
+        GuiControl, Main:, ReliefNoFnCheck, 0
+        Gosub, OnReliefNoFnToggle
+        GuiControlGet, sgOff, ScrGuide:, ScrGuideText
+        GuiControl, Main:, ReliefNoFnCheck, % noFnWas ? 1 : 0
+        Gosub, OnReliefNoFnToggle
+        GuiControlGet, sgOn, ScrGuide:, ScrGuideText
+        Assert(InStr(sgOff, "NOT IN USE NOW") && (!noFnWas || InStr(sgOn, "No FN needed")) && ReliefNoFn = noFnWas, "The Screen Guide says when 'buttons work without FN' is off, and follows the checkbox back")
         Gosub, ScrGuideClose
 
         ConfigButton("left", "AIM LEFT", "Left Arrow")

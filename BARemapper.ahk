@@ -8593,6 +8593,7 @@ OnReliefNoFnToggle:
     Gui, Main:Submit, NoHide
     ReliefNoFn := ReliefNoFnCheck ? true : false
     SaveSettings()
+    ScreenGuideRefresh()
 Return
 
 ; ------------------------------------------------------------
@@ -10691,7 +10692,7 @@ ScreenGuideText(scr) {
         , scramble: "WHEN IT COMES UP`nAfter each shot of a scramble GSPro shows a card for every player's ball (Select / USE). A card picked on the box shows where that ball is; the take button plays it. Auto-Pick (main window) takes the best ball by itself when its countdown ends - a card picked on the box wins."
         , scout: "WHEN IT COMES UP`nPress Shot Cam (J) during a round. GSPro shows a target on the hole and the SCOUT bar at the bottom (CANCEL, CLUBS, RESET, GO TO PIN, AIM HERE). The aim arrows move the target; Shot Cam (Aim Here) takes it and closes SCOUT. The cheat sheet comes up by itself."}
     t := when[scr] . "`n`n"
-    t .= "THE BUTTONS HERE NOW`nProfile " . ActiveProfile . ", " . (ScreenCustom(scr) ? "its own layout" : "Basic layout") . "." . (ReliefNoFn ? " No FN needed." : " Turned off on the main window ('There the buttons work without FN'): hold FN as usual.") . "`n"
+    t .= "THE BUTTONS HERE NOW`nProfile " . ActiveProfile . ", " . (ScreenCustom(scr) ? "its own layout" : "Basic layout") . "." . (ReliefNoFn ? " No FN needed." : " NOT IN USE NOW: 'There the buttons work without FN' is off on the main window, so the buttons keep their own keys and FN its FN jobs.") . "`n"
     n := 0
     for i, id in ["heatmap", "putt", "flyover", "clubup", "clubdown", "up", "down", "left", "right", "resetaim", "teeleft", "teeright", "shotcam"] {
         job := ScreenJob(scr, id)
@@ -10968,6 +10969,8 @@ YellowSecName(btnId, relief := false) {
 ; is open: subtitle, FN dropdown, and all button labels.
 RefreshBuilderIfOpen() {
     global BuilderWinTitle, ActiveProfile, FnButtonId, FnChoiceMap
+    ; the Screen Guide names the profile and its buttons too
+    ScreenGuideRefresh()
     if (!WinExist(BuilderWinTitle))
         return
     GuiControl, Builder:, BuilderSubtitle, Button Builder  -  Profile: %ActiveProfile%  (auto-saves)
