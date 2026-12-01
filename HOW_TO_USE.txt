@@ -100,6 +100,24 @@ from the Basic one); Use Basic Layout takes it back. Basic Secondary
 always uses the Basic layouts: choose Customize a Copy to change them.
 The layout check warns when a scramble layout cannot pick every card or
 take one, or a relief layout has no button for Enter.
+Step by step:
+  1. Main window: Customize a Copy (Basic Secondary itself is locked),
+     then Button Builder.
+  2. Under the box picture, choose the screen in SCREEN:. The Screen
+     Guide opens beside the Builder with that screen's picture, and the
+     yellow print under each button shows its job on that screen.
+  3. Click a button, pick its job: one of the screen's jobs, Own key
+     (its normal key) or Nothing on this screen. It saves at once.
+  4. Use Basic Layout puts the screen back. Play: tap and FN shows the
+     normal jobs again.
+Most people keep the Basic layout - nothing to set.
+
+SCREEN GUIDE: the Screen Guide... button on the main window (and Screen
+Guide in Button Builder) opens a window with a real GSPro picture of
+each of the three screens where the buttons change - the relief list,
+the scramble cards and SCOUT - when each comes up, and what each button
+does there right now for your profile. Pick the screen at the top.
+"Change it in Button Builder" opens the Builder on that screen.
 
 How Remapper knows the screen: a quick look at a few pixels of the
 GSPro picture about three times a second while the GSPro picture is on

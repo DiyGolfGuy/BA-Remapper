@@ -219,6 +219,19 @@ UiSmoke:
         GuiControlGet, scL3, Builder:, SecShotcam
         GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
         Assert(BuilderScreen = "scout" && scL1 = "TURN LEFT" && scL2 = "CANCEL" && scL3 = "AIM HERE" && !basicOn && !ScreenCustom("scout"), "The Builder shows the Basic SCOUT layout [" . BuilderScreen . "|" . scL1 . "|" . scL2 . "|" . scL3 . "|" . basicOn . "]")
+        ; the Screen Guide came up beside it with the real SCOUT picture
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        sgShown := ScrGuideHwnd && DllCall("IsWindowVisible", "Ptr", ScrGuideHwnd)
+        Assert(sgShown && FileExist(ScreenPicPath("scout")) && FileExist(ScreenPicPath("relief")) && FileExist(ScreenPicPath("scramble")) && InStr(sgText, "press Shot Cam (J)") && InStr(sgText, "Tee Left: Turn Left") && InStr(sgText, "Heat Map: Cancel") && InStr(sgText, "Basic layout"), "Choosing SCOUT in the Builder shows the Screen Guide: the SCOUT picture, when it comes up, its buttons now: " . SubStr(sgText, 1, 400))
+        GuiControlGet, sgPic, ScrGuide:Pos, ScrGuidePic
+        GuiControlGet, sgBtn, ScrGuide:Pos, ScrGuideCloseBtn
+        Assert(sgPicW > 300 && Abs(sgPicW / sgPicH - 1.6) < 0.05 && sgPicY + sgPicH <= sgBtnY, "The Screen Guide's picture keeps its place and shape [" . sgPicW . "x" . sgPicH . " at y" . sgPicY . ", buttons at y" . sgBtnY . "]")
+        WinGetPos, gX, gY, gW, gH, ahk_id %ScrGuideHwnd%
+        WinGetPos, bX, bY, bW, bH, ahk_id %BuilderHwnd%
+        SysGet, wa, MonitorWorkArea
+        sgRoom := (bX + bW + 6 + gW <= waRight)
+        Assert(gX >= waLeft - 10 && gY >= waTop - 10 && gX + gW <= waRight + 10 && gY + gH <= waBottom + 10 && (!sgRoom || gX >= bX + bW), "The Screen Guide is on the screen, beside the Builder when there is room [guide " . gX . "," . gY . " " . gW . "x" . gH . ", Builder " . bX . "," . bY . " " . bW . "x" . bH . ", work area " . waLeft . "-" . waRight . " x " . waTop . "-" . waBottom . ", room " . sgRoom . "]")
+        CaptureWindow(ScrGuideHwnd, "screen-guide-scout")
         okSet := ScreenJobSet("scout", "heatmap", "Clubs") && ScreenJobSet("scout", "flyover", "none") && !ScreenJobSet("scout", "putt", "RunAnything") && !ScreenJobSet("scout", "mulligan", "Grid")
         GuiControlGet, scL2, Builder:, SecHeatmap
         GuiControlGet, scL4, Builder:, SecFlyover
@@ -249,10 +262,22 @@ UiSmoke:
         }
         IniRead, gone, % ProfilesDir . "\Regression Copy.ini", Scout
         Assert(!ScreenCustom("scout") && !ScreenCustom("scramble") && !ScreenCustom("relief") && gone = "", "Use Basic Layout takes each screen back to the Basic layout and out of the file")
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        Assert(InStr(sgText, "after each shot of a scramble") || InStr(sgText, "lands in water"), "The Screen Guide follows the Builder's screen: " . SubStr(sgText, 1, 120))
         GuiControl, Builder:Choose, BuilderScreenChoice, 1
         Gosub, OnBuilderScreen
         GuiControlGet, plL, Builder:, SecClubup
-        Assert(BuilderScreen = "play" && plL = "CLEAR VIEW", "Back on Play the Builder shows the FN jobs again [" . plL . "]")
+        Assert(BuilderScreen = "play" && plL = "CLEAR VIEW" && !ScrGuideHwnd, "Back on Play the Builder shows the FN jobs again and the Screen Guide closes [" . plL . "]")
+        ; the main window's Screen Guide button, on the relief list
+        ScrGuideScreen := "relief"
+        Gosub, ShowScreenGuide
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        Assert(ScrGuideHwnd && InStr(sgText, "lands in water") && InStr(sgText, "Tee Left: Rehit + Enter") && InStr(sgText, "Mulligan: Mulligan + Enter"), "The main window's Screen Guide shows the relief list and its buttons: " . SubStr(sgText, 1, 400))
+        GuiControlGet, sgPic, ScrGuide:Pos, ScrGuidePic
+        GuiControlGet, sgBtn, ScrGuide:Pos, ScrGuideCloseBtn
+        Assert(sgPicW > 300 && Abs(sgPicW / sgPicH - 1.6) < 0.05 && sgPicY + sgPicH <= sgBtnY, "The relief picture keeps the guide's place and shape [" . sgPicW . "x" . sgPicH . " at y" . sgPicY . ", buttons at y" . sgBtnY . "]")
+        CaptureWindow(ScrGuideHwnd, "screen-guide-relief")
+        Gosub, ScrGuideClose
 
         ConfigButton("left", "AIM LEFT", "Left Arrow")
         GuiControlGet, enabled, Cfg:Enabled, CfgKeyChoice

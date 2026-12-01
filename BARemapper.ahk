@@ -48,6 +48,13 @@ DllCall("SetProcessDPIAware")
 ;    checked on load and import like every key; Use Basic Layout takes a
 ;    screen back.  Basic Secondary always has the Basic layouts.  See
 ;    SCREEN LAYOUTS.
+;  - SCREEN GUIDE (Bruce: "where each screen comes up include the
+;    screenshots"): a window with a real GSPro picture of each of the
+;    three screens (from the fixtures, fake player names), when it
+;    comes up, what each button does there now for this profile and how
+;    to change it.  Opened from the main window and the Builder, and by
+;    itself beside the Builder when a screen is chosen there.  In-app
+;    Help, HOW_TO_USE and README describe SCOUT and the layouts.
 ;  - Basic Secondary (Bruce, Nov 30 2026, evening): FN + Tee Right =
 ;    Green Grid (G); FN + Heat Map = Club Throw (Shift+C), "a new
 ;    thing people want for fun" in GSPro - GSPro decides when a throw
@@ -875,6 +882,9 @@ ScrambleBoxOkTick := 0       ; last small read that proved the cards are up ...
 ScrambleBoxOkId := ""        ; ... and for which cards
 GdipToken := 0               ; GDI+ (built into Windows) for the sheet's picture
 BoxPicPath := ConfigDir . "\box-v25.jpg"
+ScreenPicDir := ConfigDir    ; v5.4.1: the Screen Guide's pictures (screen-*.jpg)
+ScrGuideHwnd := 0
+ScrGuideScreen := "scout"
 BoxPicBmp := 0
 BuilderTestMode := false
 TestFnDown := false
@@ -931,6 +941,7 @@ launchHidden := (LaunchHow = "startup" || LaunchHow = "program")
 ; ============================================================
 InitConfigPaths()
 BoxPicInstall()
+ScreenPicsInstall()
 
 ; Unconditional launch log - answers "did Windows even run us
 ; at boot" from a file instead of a guess.  Newest entries at
@@ -1702,6 +1713,35 @@ CheatHideNow(force := false) {
 ; v5.3.0: the control-box picture the sheet shows - a top-down V2.5
 ; made from Bruce's product photo.  Written next to the settings at
 ; every start, so the sheet never depends on another file.
+; v5.4.1: the Screen Guide's three pictures - real GSPro screenshots
+; from tests/fixtures/gspro (the scramble players' names are made up),
+; 690 x 431 so they stay sharp at 150% (shown at 460 x 287).  The temp
+; folder when the settings folder is not writable, as for the box
+; picture.
+ScreenPicsInstall() {
+    global ScreenPicDir
+    try {
+        FileInstall, assets\screen-relief.jpg, %ScreenPicDir%\screen-relief.jpg, 1
+        FileInstall, assets\screen-scramble.jpg, %ScreenPicDir%\screen-scramble.jpg, 1
+        FileInstall, assets\screen-scout.jpg, %ScreenPicDir%\screen-scout.jpg, 1
+    } catch e {
+    }
+    if (!FileExist(ScreenPicDir . "\screen-scout.jpg")) {
+        ScreenPicDir := A_Temp
+        try {
+            FileInstall, assets\screen-relief.jpg, %A_Temp%\screen-relief.jpg, 1
+            FileInstall, assets\screen-scramble.jpg, %A_Temp%\screen-scramble.jpg, 1
+            FileInstall, assets\screen-scout.jpg, %A_Temp%\screen-scout.jpg, 1
+        } catch e {
+        }
+    }
+}
+
+ScreenPicPath(scr) {
+    global ScreenPicDir
+    return ScreenPicDir . "\screen-" . scr . ".jpg"
+}
+
 BoxPicInstall() {
     global BoxPicPath
     FileInstall, assets\box-v25.jpg, %BoxPicPath%, 1
@@ -8135,9 +8175,12 @@ Gui, Main:Add, Button, x355 y575 w180 h28 gOnCheatAdjust, Size and Place...
 Gui, Main:Font, s10 cCCCCCC Normal, Segoe UI
 ; v5.3.0: the screen watch (relief list and scramble cards)
 autoSheetChecked := ReliefAutoSheet ? 1 : 0
-Gui, Main:Add, Checkbox, x25 y612 w510 vReliefSheetCheck gOnReliefSheetToggle Checked%autoSheetChecked%, Show it by itself on the relief list (water / OB) and scramble cards
+Gui, Main:Add, Checkbox, x25 y612 w510 vReliefSheetCheck gOnReliefSheetToggle Checked%autoSheetChecked%, Show it by itself on the relief list, scramble cards and SCOUT
 noFnChecked := ReliefNoFn ? 1 : 0
-Gui, Main:Add, Checkbox, x25 y644 w510 vReliefNoFnCheck gOnReliefNoFnToggle Checked%noFnChecked%, On those screens the buttons work without FN (FN + Club = Clear View)
+Gui, Main:Add, Checkbox, x25 y644 w320 vReliefNoFnCheck gOnReliefNoFnToggle Checked%noFnChecked%, There the buttons work without FN
+Gui, Main:Font, s9 c000000 Normal, Segoe UI
+Gui, Main:Add, Button, x355 y639 w180 h28 gShowScreenGuide, Screen Guide...
+Gui, Main:Font, s10 cCCCCCC Normal, Segoe UI
 Gui, Main:Add, Text, x25 y676 w510 0x10
 Gui, Main:Font, s9 c999999 Normal, Segoe UI
 Gui, Main:Add, Text, x25 y688 w510, Files are saved at:
@@ -9595,6 +9638,31 @@ ShowHelp:
       takes it; Auto-Pick takes the box's card at zero.  FN +
       Club is still Clear View.  A quick pixel look finds the
       screen (no screen reading until it shows up).
+    SCOUT (press Shot Cam / J in GSPro): GSPro's SCOUT bar works
+      from the box WITHOUT FN.  Tee Left / Right turn (Q / E),
+      Club Up / Down zoom (mouse wheel), Putt goes to the pin
+      (W), Flyover = Grid (G), Heat Map = Cancel (Esc), Reset
+      Aim = Reset (A), Shot Cam = Aim Here (J), the arrows move
+      the target.  Hold FN and the buttons do their FN jobs.
+
+    SCREEN GUIDE (main window button, or the Builder)
+    Shows a real GSPro picture of each screen the box follows
+    (relief list, scramble cards, SCOUT), when it comes up and
+    what each button does there right now.  Most people keep
+    the Basic layout - nothing to set.
+
+    YOUR OWN LAYOUT PER SCREEN (Customize a Copy first)
+    In the Builder pick a screen in SCREEN: under the box
+      picture.  The Screen Guide opens beside it with that
+      screen's picture.  Click a button and pick its job there
+      from the list, "Own key" to send its normal key, or
+      "Nothing on this screen".
+    Use Basic Layout puts that screen back to the Basic layout.
+    Back on "Play: tap and FN" the Builder shows the normal
+      tap and FN jobs again.
+    The layout check warns if a screen loses something it
+      needs (a scramble card, taking the card, Enter on the
+      relief list).  Export / Import Profile carries screens.
 
     BUILT-IN PRESET: "Basic Secondary"
     QUICK START: pick "Basic Secondary" in the profile dropdown and the
@@ -9984,8 +10052,9 @@ ShowBuilder:
     Gui, Builder:Add, DropDownList, x152 y659 w250 vBuilderScreenChoice gOnBuilderScreen, % BuilderScreenList()
     GuiControl, Builder:Choose, BuilderScreenChoice, 1
     Gui, Builder:Add, Button, x410 y658 w150 h26 vBuilderScreenBasic gOnBuilderScreenBasic, Use Basic Layout
+    Gui, Builder:Add, Button, x568 y658 w120 h26 gShowScreenGuide, Screen Guide
     Gui, Builder:Font, s8 cAAAAAA Normal, Segoe UI
-    Gui, Builder:Add, Text, x570 y657 w390 h28 vBuilderScreenHint, % BuilderScreenHintText()
+    Gui, Builder:Add, Text, x696 y657 w270 h30 vBuilderScreenHint, % BuilderScreenHintText()
 
     ; Bottom action buttons
     Gui, Builder:Font, s10 c000000 Bold, Segoe UI
@@ -10016,6 +10085,11 @@ OnBuilderScreen:
     UpdateBuilderLabels()
     RefreshBuilderPresetControls()
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+    ; the screen itself, so it is clear where this layout comes up
+    if (BuilderScreen != "play")
+        ScreenGuideShow(BuilderScreen)
+    else if (ScrGuideHwnd)
+        Gosub, ScrGuideClose
 Return
 
 OnBuilderScreenBasic:
@@ -10542,11 +10616,155 @@ UpdateOneLabel(btnIdVal, ctrlName, secCtrl, dispName, priKey) {
     GuiControl, Builder:, %secCtrl%, %sec%
 }
 
+; ============================================================
+;  SCREEN GUIDE  (v5.4.1)
+;
+;  Bruce, 2026-11-30: "good instructions and how to and how it works
+;  and how to set different functions and where each screen comes up
+;  include the screenshots so people can see what screen there custom
+;  mapping would come up on ... I think most people will want the base
+;  layout though".  One window: the screen's real picture, when GSPro
+;  shows it, what each button does there now (this profile's layout)
+;  and how to change it.  Opened from the main window (Screen Guide)
+;  and by itself when a screen is chosen in Button Builder.
+; ============================================================
+ScreenGuideShow(scr := "", activate := false) {
+    global ScrGuideHwnd, ScrGuideScreen, ScrGuideChoice, ScrGuidePic, ScrGuideText, ScrGuideCloseBtn, BuilderHwnd, MainHwnd
+    if (scr = "")
+        scr := ScrGuideScreen
+    ScrGuideScreen := scr
+    fresh := false
+    if (!ScrGuideHwnd || !DllCall("IsWindow", "Ptr", ScrGuideHwnd)) {
+        fresh := true
+        ; Picture left, words right: 856 x 420 fits beside the Builder
+        ; on a 1920-wide screen; smaller screens scroll (ShowSettingsWindow).
+        Gui, ScrGuide:New, +AlwaysOnTop +HwndScrGuideHwnd +Resize +MinSize360x240 +0x300000, BA Remapper - Screen Guide
+        Gui, ScrGuide:Color, 1a1a2e
+        Gui, ScrGuide:Font, s12 cWhite Bold, Segoe UI
+        Gui, ScrGuide:Add, Text, x20 y12 w816, Where the box's buttons change: three GSPro screens
+        Gui, ScrGuide:Font, s10 c000000 Normal, Segoe UI
+        Gui, ScrGuide:Add, DropDownList, x20 y44 w300 vScrGuideChoice gOnScrGuideChoice, % BuilderScreenList(false)
+        Gui, ScrGuide:Add, Picture, x20 y80 w460 h287 vScrGuidePic, % ScreenPicPath(scr)
+        Gui, ScrGuide:Font, s9 c000000 Normal, Segoe UI
+        Gui, ScrGuide:Add, Edit, x496 y44 w340 h364 ReadOnly -WantReturn vScrGuideText
+        Gui, ScrGuide:Font, s10 c000000 Normal, Segoe UI
+        Gui, ScrGuide:Add, Button, x20 y378 w250 h30 gScrGuideBuilder, Change it in Button Builder
+        Gui, ScrGuide:Add, Button, x330 y378 w150 h30 vScrGuideCloseBtn gScrGuideClose, Close
+    }
+    GuiControl, ScrGuide:ChooseString, ScrGuideChoice, % ScreenTitle(scr)
+    ; no *w / *h: the picture is fitted to the control's own size
+    GuiControl, ScrGuide:, ScrGuidePic, % ScreenPicPath(scr)
+    GuiControl, ScrGuide:, ScrGuideText, % ScreenGuideText(scr)
+    if (fresh) {
+        ; beside the Builder when there is room, else at the bottom right
+        ; of its screen (least in the way); from the main window, centred
+        scale := A_ScreenDPI / 96
+        gw := Round(856 * scale) + 20, gh := Round(420 * scale) + 44
+        if (BuilderHwnd && DllCall("IsWindow", "Ptr", BuilderHwnd) && DllCall("IsWindowVisible", "Ptr", BuilderHwnd)) {
+            WinGetPos, bx, by, bw, bh, ahk_id %BuilderHwnd%
+            SettingsWorkArea(left, top, right, bottom, bx + bw // 2, by + bh // 2)
+            if (bx + bw + 6 + gw <= right)
+                gx := bx + bw + 6, gy := Max(top, Min(by, bottom - gh))
+            else if (bx - 6 - gw >= left)
+                gx := bx - 6 - gw, gy := Max(top, Min(by, bottom - gh))
+            else
+                gx := Max(left, right - gw - 8), gy := Max(top, bottom - gh - 8)
+        } else {
+            WinGetPos, mx, my, mw, mh, ahk_id %MainHwnd%
+            SettingsWorkArea(left, top, right, bottom, mx + mw // 2, my + mh // 2)
+            gx := left + Max(0, (right - left - gw) // 2), gy := top + Max(0, (bottom - top - gh) // 2)
+        }
+        ShowSettingsWindow("ScrGuide", ScrGuideHwnd, 856, 420, true, gx, gy)
+    }
+    if (activate)
+        Gui, ScrGuide:Show
+    else
+        Gui, ScrGuide:Show, NoActivate
+}
+
+; The words for one screen: when it comes up, its buttons now (this
+; profile's layout), how to change it.
+ScreenGuideText(scr) {
+    global ActiveProfile, AllBtnIds, BtnNames, ReliefNoFn
+    static when := {relief: "WHEN IT COMES UP`nYour ball lands in water, a penalty area or out of bounds. GSPro shows RELIEF OPTIONS (or YOUR OPTIONS) at the top left: numbered choices; the highlighted one is taken with Enter. The cheat sheet comes up by itself and names the choice each button takes."
+        , scramble: "WHEN IT COMES UP`nAfter each shot of a scramble GSPro shows a card for every player's ball (Select / USE). A card picked on the box shows where that ball is; the take button plays it. Auto-Pick (main window) takes the best ball by itself when its countdown ends - a card picked on the box wins."
+        , scout: "WHEN IT COMES UP`nPress Shot Cam (J) during a round. GSPro shows a target on the hole and the SCOUT bar at the bottom (CANCEL, CLUBS, RESET, GO TO PIN, AIM HERE). The aim arrows move the target; Shot Cam (Aim Here) takes it and closes SCOUT. The cheat sheet comes up by itself."}
+    t := when[scr] . "`n`n"
+    t .= "THE BUTTONS HERE NOW`nProfile " . ActiveProfile . ", " . (ScreenCustom(scr) ? "its own layout" : "Basic layout") . "." . (ReliefNoFn ? " No FN needed." : " Turned off on the main window ('There the buttons work without FN'): hold FN as usual.") . "`n"
+    n := 0
+    for i, id in ["heatmap", "putt", "flyover", "clubup", "clubdown", "up", "down", "left", "right", "resetaim", "teeleft", "teeright", "shotcam"] {
+        job := ScreenJob(scr, id)
+        w := (job = "own" || job = "none") ? BuilderScreenLabel(scr, id) : ScreenJobText(scr, job)
+        if (w = "" || w = "NOTHING")
+            continue
+        StringLower, w, w, T
+        k := ""
+        if (scr = "scout") {
+            j := (job = "own") ? "" : ScreenJobInfo(scr, job)
+            k := IsObject(j) ? j[3] : BoxTapKey(id)
+            k := InStr(k, "@wheel") ? (k = "@wheelup" ? "mouse wheel up" : "mouse wheel down") : (k = "{Esc}" ? "Esc" : k)
+            StringUpper, k1, k
+            k := " (" . (StrLen(k) = 1 ? k1 : k) . ")"
+        }
+        t .= "  " . BtnNames[id] . ": " . w . k . "`n"
+        n++
+    }
+    if (scr = "relief") {
+        t .= "  Mulligan: Mulligan + Enter (when Mulligan is a choice)`n"
+        n++
+    }
+    if (scr = "scout")
+        t .= "  Aim arrows: move the target`n"
+    t .= (n ? "" : "  (no button has a job here)`n") . "Every other button keeps its own key; FN keeps your FN jobs.`n`n"
+    t .= "TO CHANGE IT`nMost people keep the Basic layout - nothing to set. To change it: open Button Builder (button below), choose Customize a Copy if the profile is Basic Secondary (that one is locked), choose this screen under SCREEN, click a button on the box picture and pick its job here. Use Basic Layout puts the screen back."
+    return t
+}
+
+OnScrGuideChoice:
+    Gui, ScrGuide:Submit, NoHide
+    ScreenGuideShow(BuilderScreenFromChoice(ScrGuideChoice))
+Return
+
+ScrGuideBuilder:
+    sgScr := ScrGuideScreen
+    Gosub, ShowBuilder
+    if (BuilderHwnd && DllCall("IsWindow", "Ptr", BuilderHwnd)) {
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, % ScreenTitle(sgScr)
+        Gosub, OnBuilderScreen
+    }
+Return
+
+; The guide's words follow a change in the Builder.
+ScreenGuideRefresh() {
+    global ScrGuideHwnd, ScrGuideScreen
+    if (ScrGuideHwnd && DllCall("IsWindow", "Ptr", ScrGuideHwnd))
+        GuiControl, ScrGuide:, ScrGuideText, % ScreenGuideText(ScrGuideScreen)
+}
+
+ScrGuideClose:
+ScrGuideGuiClose:
+ScrGuideGuiEscape:
+    ScrollViews.Delete(ScrGuideHwnd)
+    Gui, ScrGuide:Destroy
+    ScrGuideHwnd := 0
+Return
+
+ScrGuideGuiSize:
+    if (A_EventInfo != 1)
+        UpdateSettingsScroll(ScrGuideHwnd)
+Return
+
+; The main window's and the Builder's Screen Guide button: the Builder's
+; own screen when one is chosen there.
+ShowScreenGuide:
+    ScreenGuideShow((A_Gui = "Builder" && BuilderScreen != "" && BuilderScreen != "play") ? BuilderScreen : ScrGuideScreen, true)
+Return
+
 ; ---- v5.4.1: screens in the Builder ----
-BuilderScreenList() {
-    out := "Play: tap and FN"
+BuilderScreenList(withPlay := true) {
+    out := withPlay ? "Play: tap and FN" : ""
     for i, scr in ScreenIds()
-        out .= "|" . ScreenTitle(scr)
+        out .= (out = "" ? "" : "|") . ScreenTitle(scr)
     return out
 }
 
@@ -10561,10 +10779,10 @@ BuilderScreenFromChoice(choice) {
 BuilderScreenHintText() {
     global BuilderScreen, ActiveProfile
     if (BuilderScreen = "play")
-        return "Click a button to set its tap and FN jobs. GSPro hotkeys go to the GSPro window."
+        return "Click a button to set its tap and FN jobs."
     if (IsPresetProfile(ActiveProfile))
-        return "The Basic layout - choose Customize a Copy to change what each button does on this screen."
-    return "Click a button to choose its job on this screen. " . (ScreenCustom(BuilderScreen) ? "This profile's own layout." : "Basic layout.")
+        return "Basic layout (locked): Customize a Copy to change it."
+    return "Click a button to pick its job here. " . (ScreenCustom(BuilderScreen) ? "Own layout." : "Basic layout.")
 }
 
 ; The yellow print under a button on a screen: its job there.
@@ -10633,6 +10851,7 @@ ScreenJobSet(scr, btnId, job) {
     GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - " . ScreenJobText(scr, job) . "  (saved)"
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
     BuilderScreenBasicSync()
+    ScreenGuideRefresh()
     return true
 }
 
@@ -10655,6 +10874,7 @@ ScreenUseBasic(scr) {
     UpdateBuilderLabels()
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
     BuilderScreenBasicSync()
+    ScreenGuideRefresh()
     return true
 }
 
@@ -10807,6 +11027,8 @@ BuilderGuiClose:
     BuilderTestMode := false
     TestFnDown := false
     Gui, Builder:Destroy
+    if (ScrGuideHwnd)
+        Gosub, ScrGuideClose
 Return
 
 ; ============================================================
