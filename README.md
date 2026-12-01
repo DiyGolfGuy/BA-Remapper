@@ -35,7 +35,7 @@ The installer puts BA Remapper in Program Files, adds it to the Start Menu and *
 2. **Button Mapping** turns ON by itself every time BA Remapper opens (Ctrl+F12 or the button turns it off to type). Tap for a white function; hold Reset Aim (A) and tap another button for its yellow function. FN + either club button sends Camera Clip / Clear View (B).
 3. To change a function, choose **Customize a Copy**, give it a name, open the Builder, click a button, choose the action, and **Save**. The original preset and Windows Startup Profile stay unchanged. **New Blank** starts without secondary actions.
 4. Optional: choose **Use Current Profile at Windows Startup**, then check **Start with Windows**.
-5. Hold FN in GSPro to see the **cheat sheet**, a picture of your box with each button's job. On GSPro 4's water / OB relief list and on the scramble cards it comes up **by itself** and the buttons work **without FN** (FN + Club is still Clear View). **Size and Place...** on the main window sets its size and spot.
+5. Hold FN in GSPro to see the **cheat sheet**, a picture of your box with each button's job. On GSPro 4's water / OB relief list, the scramble cards and SCOUT it comes up **by itself** and the buttons work **without FN** (FN + Club is still Clear View). **Size and Place...** on the main window sets its size and spot. **Screen Guide...** shows those three screens and what each button does there.
 
 **Button Mapping and Scramble Auto-Pick have separate status indicators.** Turning mapping off with Ctrl+F12 does not turn Auto-Pick off; use its own checkbox.
 
@@ -62,7 +62,40 @@ Five relief actions are built in: **Move Forward, Move Back, Next Option, Drop B
 
 **No FN needed on GSPro 4's screens (5.3.0).** A light screen watch spots the relief list and the scramble cards; the cheat sheet comes up by itself and the buttons do that screen's jobs without FN (see the how-to guide).
 
-**GSPro's SCOUT bar (5.4.0).** Shot Cam (J) now opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, **Putt** = Go to pin, **Flyover** = Grid, **Tee Left** = Clubs, **Tee Right** = Cancel, and **FN + the aim arrows** turn and zoom the view. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
+**GSPro's SCOUT bar.** Shot Cam (J) opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, with no FN needed: **Tee Left / Tee Right** turn the view, **Club Up / Club Down** zoom, **Putt** = Go to pin, **Flyover** = Grid, **Heat Map** = Cancel. FN keeps your FN functions. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
+
+**Your own layout per screen.** In Button Builder, choose a screen under the box (Relief list, Scramble cards or SCOUT) and click a button to pick its job there: one of that screen's jobs, its own key, or nothing. The first change gives your profile its own layout for that screen, starting from the Basic one; **Use Basic Layout** takes it back. Basic Secondary always uses the Basic layouts (use Customize a Copy to change them).
+
+### Where the buttons change: three GSPro screens
+Most people keep the Basic layout: nothing to set. These are the only three screens where the box's buttons do something other than their printed job, and each comes up by itself in GSPro. The **Screen Guide** button on the main window (and in the Button Builder) shows the same pictures with what each button does there for your profile right now.
+
+**Relief list** — your ball lands in water, a penalty area or out of bounds. GSPro 4 shows RELIEF OPTIONS (or YOUR OPTIONS) at the top left.
+
+![GSPro 4 relief list: RELIEF OPTIONS at the top left](assets/screen-relief.jpg)
+
+Basic layout: Aim Right = Enter (takes the highlighted choice), Aim Left = next choice, Tee Left = Rehit + Enter, Aim Up / Aim Down = closer / further back on a Flag Line drop, Mulligan = Mulligan + Enter when Mulligan is a choice.
+
+**Scramble cards** — after each shot of a scramble, a card for every player's ball.
+
+![GSPro scramble cards, one per player (example names)](assets/screen-scramble.jpg)
+
+Basic layout: Reset Aim (tap) = card 1, Tee Left = card 2, Tee Right = card 3, Shot Cam = card 4 (GSPro shows where that ball is), Aim Right = take the picked card.
+
+**SCOUT** — press Shot Cam (J) during a round: a target on the hole and the SCOUT bar at the bottom.
+
+![GSPro SCOUT: the target and the SCOUT bar at the bottom](assets/screen-scout.jpg)
+
+Basic layout, no FN needed: Tee Left / Tee Right = turn (Q / E), Club Up / Club Down = zoom (mouse wheel), Putt = Go to pin (W), Flyover = Grid (G), Heat Map = Cancel (Esc), Reset Aim = Reset (A), Shot Cam = Aim Here (J), aim arrows = move the target.
+
+**To change a screen's layout:**
+1. On the main window choose **Customize a Copy** (Basic Secondary itself is locked), then open the **Button Builder**.
+2. Under the box picture, choose the screen in **SCREEN:**. The Screen Guide opens beside the Builder with that screen's picture, and the yellow print under each button now shows its job on that screen.
+3. Click a button and pick its job from the list: one of that screen's jobs, **Own key** (its normal key) or **Nothing on this screen**. It saves at once.
+4. **Use Basic Layout** puts that screen back. Choose **Play: tap and FN** to see the normal jobs again.
+
+The layout check at the bottom of the Builder warns if a screen loses something it needs (a scramble card, taking the card, Enter on the relief list). Export / Import Profile carries the screen layouts too.
+
+**Your own labels.** The cheat sheet names each job by itself. To use your own words (up to 17 letters): for an FN job, type it in **Label on the cheat sheet** in the button's window; on a screen, click the button and pick **Label on the sheet ...** at the bottom of the list. Leave it empty for the automatic name. A label only names the job; what is sent stays the same.
 
 ### Your own layout (v5.2.0)
 **Customize a Copy**, open the **Button Builder** and click any button:
@@ -87,6 +120,8 @@ Select **Basic Secondary** from the profile dropdown and the yellow print on the
 | AIM DOWN | Move Back |
 | AIM LEFT | Next Option |
 | AIM RIGHT | Drop Ball / Rehit |
+| TEE RIGHT | Green Grid (G) — not printed on the box; shown on the cheat sheet |
+| HEAT MAP | Club Throw (Shift+C) — not printed on the box; shown on the cheat sheet |
 
 The preset is locked so it always matches the print — it can't be edited, reset, or renamed. Its **Restore** button restores that preset only. To customize, use **Customize a Copy** to keep its working functions in an editable profile; **New Blank** starts with no secondaries.
 
@@ -169,6 +204,8 @@ The main window, Builder and action editor can be resized and scrolled when they
 ---
 
 ## Version History
+
+**v5.4.1** — Fixed, from the bay with 5.4.0: on an out-of-bounds list over GSPro's red tint the cheat sheet did not come up until the view moved. Not reproduced with the screenshot of that list (the sheet comes up within a second on 5.4.0 too); the likeliest cause - the red ground's shadows looking like panel paint, read in vain before the list came up, then a wait - is ruled out: GSPro's own list colours appearing are now read at once, and the trace says what a read saw when it found no list. Recenter is read once more, larger, when it was missed. Button Mapping OFF gives Ctrl+M back to the keyboard. A custom tap key with Ctrl, Alt or Shift goes out as a normal press. New: SCOUT without FN (Tee Left / Right turn, Club Up / Down zoom, Putt = Go to pin, Flyover = Grid, Heat Map = Cancel); Basic Secondary's FN + Tee Right = Green Grid and FN + Heat Map = Club Throw; your own layout per screen (relief list, scramble cards, SCOUT); your own labels; the Screen Guide with a real picture of each screen. Export carries screen layouts and labels.
 
 **v5.4.0** — New: GSPro's SCOUT bar works from the box (Putt = Go to pin, Flyover = Grid, Tee Left = Clubs, Tee Right = Cancel, FN + aim arrows turn and zoom), with the cheat sheet coming up by itself. Fixed, from the bay with 5.3.1: the relief sheet could still stay up over the next shot after Mulligan or Enter, with the aim buttons on their relief jobs (GSPro does not take the list away the instant of the press, and a read made as it closed remembered the wrong picture). Every press on the relief list is quicker (the highlighted choice is read from one screen copy instead of 20 single reads), the Mulligan button's Ctrl+M (which the box sends in one instant) now reaches GSPro as a normal key press, M held 60 ms under Ctrl (reported from the bay: the button had to be held or pressed several times while Remapper ran; not yet confirmed there), and on the relief list the button goes by the list the screen watch already has. On a 1280-wide picture LATERAL DROP could be read as DROP and the choices below it moved up one number: fixed. DROP ZONE is printed by name. `ocr_trace.txt` now records the Mulligan button's press and keys, and a full trace is kept as `ocr_trace_old.txt`.
 

@@ -1,9 +1,9 @@
-BA REMAPPER 5.4.0 - HOW TO USE
+BA REMAPPER 5.4.1 - HOW TO USE
 BA Custom Products LLC | bacustomproducts.com
 
 1. INSTALL OR UPDATE
 
-Download BARemapper_Setup_v5.4.0.zip from the BA website or:
+Download BARemapper_Setup_v5.4.1.zip from the BA website or:
 https://github.com/DiyGolfGuy/BA-Remapper/releases/latest
 
 Extract the ZIP. If Remapper is running, right-click its green BA tray
@@ -31,6 +31,11 @@ FN + Aim Up:               Move Forward
 FN + Aim Down:             Move Back
 FN + Aim Left:             Next Option
 FN + Aim Right:            Drop Ball / Rehit
+FN + Tee Right:            Green Grid (G)
+FN + Heat Map:             Club Throw (Shift+C)
+The last two are not printed on the box; the cheat sheet shows them.
+GSPro decides when a club throw is allowed; when it is not, nothing
+happens.
 
 These Smart Click actions work on GSPro 4's relief list (5.3.0 is for
 GSPro 4; the older GSPro relief menu is no longer read).
@@ -71,21 +76,55 @@ going and takes the card picked on the box at zero.
 On the scramble cards the sheet shows at the top right, clear of the
 cards; everywhere else it is where you placed it (Size and Place).
 
-SCOUT FROM THE BOX (5.4.0): in GSPro, Shot Cam (J) now opens SCOUT - a
-target on the hole and a bar at the bottom of the screen (CANCEL, CLUBS,
-RESET, GO TO PIN, AIM HERE). While that bar is up:
-  Aim arrows:        move the target, as always
-  Shot Cam:          AIM HERE - takes the target and closes SCOUT
-  Reset Aim (tap):   RESET
-  Putt:              GO TO PIN
-  Flyover:           GRID (GSPro's Green Grid)
-  Tee Left:          CLUBS (the club distance lines)
-  Tee Right:         CANCEL - closes SCOUT
-  FN + Aim Left / Right:  turn the view
-  FN + Aim Up / Down:     zoom in / out
-Mulligan, Heat Map and Club Up / Down keep their own jobs. The sheet
-shows these at the top right while the bar is up. When SCOUT closes,
-every button is back to normal.
+SCOUT FROM THE BOX: in GSPro, Shot Cam (J) opens SCOUT - a target on the
+hole and a bar at the bottom of the screen (CANCEL, CLUBS, RESET, GO TO
+PIN, AIM HERE). While that bar is up, no FN needed:
+  Aim arrows:            move the target, as always
+  Shot Cam:              AIM HERE - takes the target and closes SCOUT
+  Reset Aim (tap):       RESET
+  Tee Left / Tee Right:  turn the view left / right
+  Club Up / Club Down:   zoom in / out
+  Putt:                  GO TO PIN
+  Flyover:               GRID (GSPro's Green Grid)
+  Heat Map:              CANCEL - closes SCOUT
+Mulligan keeps its own job; FN keeps your FN functions. The sheet shows
+these at the top right while the bar is up. When SCOUT closes, every
+button is back to normal. (CLUBS is not on a button in this layout; it
+is in the list when you build your own - see YOUR OWN LAYOUT PER SCREEN.)
+
+YOUR OWN LAYOUT PER SCREEN: in Button Builder, choose a screen under the
+box - Relief list, Scramble cards or SCOUT - and click a button to pick
+its job there: one of that screen's jobs, its own key, or nothing. The
+first change gives your profile its own layout for that screen (starting
+from the Basic one); Use Basic Layout takes it back. Basic Secondary
+always uses the Basic layouts: choose Customize a Copy to change them.
+The layout check warns when a scramble layout cannot pick every card or
+take one, or a relief layout has no button for Enter.
+Step by step:
+  1. Main window: Customize a Copy (Basic Secondary itself is locked),
+     then Button Builder.
+  2. Under the box picture, choose the screen in SCREEN:. The Screen
+     Guide opens beside the Builder with that screen's picture, and the
+     yellow print under each button shows its job on that screen.
+  3. Click a button, pick its job: one of the screen's jobs, Own key
+     (its normal key) or Nothing on this screen. It saves at once.
+  4. Use Basic Layout puts the screen back. Play: tap and FN shows the
+     normal jobs again.
+Most people keep the Basic layout - nothing to set.
+
+YOUR OWN LABELS: the cheat sheet names each job by itself. To use your
+own words (up to 17 letters): for an FN job, type it in "Label on the
+cheat sheet" in the button's window; on a screen, click the button and
+pick "Label on the sheet ..." at the bottom of the list. Empty = the
+automatic name again. A label only names the job - what is sent stays
+the same. A new job for the button takes its old label off.
+
+SCREEN GUIDE: the Screen Guide... button on the main window (and Screen
+Guide in Button Builder) opens a window with a real GSPro picture of
+each of the three screens where the buttons change - the relief list,
+the scramble cards and SCOUT - when each comes up, and what each button
+does there right now for your profile. Pick the screen at the top.
+"Change it in Button Builder" opens the Builder on that screen.
 
 How Remapper knows the screen: a quick look at a few pixels of the
 GSPro picture about three times a second while the GSPro picture is on

@@ -211,6 +211,119 @@ UiSmoke:
         Assert(presetBefore = presetAfter, "Preset file remains untouched")
         GuiControlGet, editable, Builder:Enabled, FnChoice
         Assert(editable, "Copied profile enables editing")
+        ; ---- v5.4.1: screen layouts in the Builder ----
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, SCOUT (Shot Cam)
+        Gosub, OnBuilderScreen
+        GuiControlGet, scL1, Builder:, SecTeeleft
+        GuiControlGet, scL2, Builder:, SecHeatmap
+        GuiControlGet, scL3, Builder:, SecShotcam
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        Assert(BuilderScreen = "scout" && scL1 = "TURN LEFT" && scL2 = "CANCEL" && scL3 = "AIM HERE" && !basicOn && !ScreenCustom("scout"), "The Builder shows the Basic SCOUT layout [" . BuilderScreen . "|" . scL1 . "|" . scL2 . "|" . scL3 . "|" . basicOn . "]")
+        ; the Screen Guide came up beside it with the real SCOUT picture
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        sgShown := ScrGuideHwnd && DllCall("IsWindowVisible", "Ptr", ScrGuideHwnd)
+        Assert(sgShown && FileExist(ScreenPicPath("scout")) && FileExist(ScreenPicPath("relief")) && FileExist(ScreenPicPath("scramble")) && InStr(sgText, "press Shot Cam (J)") && InStr(sgText, "Tee Left: Turn Left") && InStr(sgText, "Heat Map: Cancel") && InStr(sgText, "Basic layout"), "Choosing SCOUT in the Builder shows the Screen Guide: the SCOUT picture, when it comes up, its buttons now: " . SubStr(sgText, 1, 400))
+        GuiControlGet, sgPic, ScrGuide:Pos, ScrGuidePic
+        GuiControlGet, sgBtn, ScrGuide:Pos, ScrGuideCloseBtn
+        Assert(sgPicW > 300 && Abs(sgPicW / sgPicH - 1.6) < 0.05 && sgPicY + sgPicH <= sgBtnY, "The Screen Guide's picture keeps its place and shape [" . sgPicW . "x" . sgPicH . " at y" . sgPicY . ", buttons at y" . sgBtnY . "]")
+        WinGetPos, gX, gY, gW, gH, ahk_id %ScrGuideHwnd%
+        WinGetPos, bX, bY, bW, bH, ahk_id %BuilderHwnd%
+        SysGet, wa, MonitorWorkArea
+        sgRoom := (bX + bW + 6 + gW <= waRight)
+        Assert(gX >= waLeft - 10 && gY >= waTop - 10 && gX + gW <= waRight + 10 && gY + gH <= waBottom + 10 && (!sgRoom || gX >= bX + bW), "The Screen Guide is on the screen, beside the Builder when there is room [guide " . gX . "," . gY . " " . gW . "x" . gH . ", Builder " . bX . "," . bY . " " . bW . "x" . bH . ", work area " . waLeft . "-" . waRight . " x " . waTop . "-" . waBottom . ", room " . sgRoom . "]")
+        CaptureWindow(ScrGuideHwnd, "screen-guide-scout")
+        okSet := ScreenJobSet("scout", "heatmap", "Clubs") && ScreenJobSet("scout", "flyover", "none") && !ScreenJobSet("scout", "putt", "RunAnything") && !ScreenJobSet("scout", "mulligan", "Grid")
+        GuiControlGet, scL2, Builder:, SecHeatmap
+        GuiControlGet, scL4, Builder:, SecFlyover
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        IniRead, savedHm, % ProfilesDir . "\Regression Copy.ini", Scout, heatmap, x
+        IniRead, savedPt, % ProfilesDir . "\Regression Copy.ini", Scout, putt, x
+        Assert(okSet && ScreenCustom("scout") && scL2 = "CLUBS" && scL4 = "NOTHING" && basicOn && savedHm = "Clubs" && savedPt = "GoToPin", "A job picked in the Builder makes SCOUT this profile's own layout, starting from the Basic one, and is saved; unknown jobs and the Mulligan button are refused [" . scL2 . "|" . scL4 . "|" . savedHm . "|" . savedPt . "]")
+        CaptureWindow(BuilderHwnd, "builder-scout")
+        LoadProfile("Regression Copy")
+        Assert(ScreenJob("scout", "heatmap") = "Clubs" && ScreenJob("scout", "flyover") = "none" && ScreenJob("scout", "teeleft") = "TurnLeft" && !ScreenCustom("relief"), "The saved SCOUT layout loads back with the profile")
+        Assert(ScreenJobSet("scramble", "putt", "Card1") && ScreenJobSet("scramble", "resetaim", "own") && ScreenJob("scramble", "putt") = "Card1" && ScreenCardHint() = "Putt 1, Tee Left 2, Tee Right 3, Shot Cam 4", "Scramble layout: card 1 on Putt, Reset Aim keeps its own key (" . ScreenCardHint() . ")")
+        ScreenJobSet("scramble", "right", "own")
+        chk := ""
+        for i, n in ProfileCheck()
+            chk .= n . " | "
+        Assert(InStr(chk, "Scramble cards: no button takes the picked card") && !InStr(chk, "no button picks card"), "The layout check notes a scramble layout that cannot take a card: " . chk)
+        Assert(ScreenJobSet("relief", "clubup", "ReliefMulligan") && ScreenJob("relief", "clubup") = "ReliefMulligan" && ScreenJob("relief", "right") = "DropRehit" && ScreenJob("relief", "teeleft") = "Rehit", "Relief layout: starts from the FN Smart Clicks; Mulligan added on Club Up")
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, Relief list (water / OB)
+        Gosub, OnBuilderScreen
+        GuiControlGet, rlL1, Builder:, SecClubup
+        GuiControlGet, rlL2, Builder:, SecTeeleft
+        Assert(rlL1 = "MULLIGAN" && rlL2 = "REHIT + ENTER", "The Builder shows the relief layout [" . rlL1 . "|" . rlL2 . "]")
+        CaptureWindow(BuilderHwnd, "builder-relief")
+        for i, scr in ["scout", "scramble", "relief"] {
+            GuiControl, Builder:ChooseString, BuilderScreenChoice, % ScreenTitle(scr)
+            Gosub, OnBuilderScreen
+            Gosub, OnBuilderScreenBasic
+        }
+        IniRead, gone, % ProfilesDir . "\Regression Copy.ini", Scout
+        Assert(!ScreenCustom("scout") && !ScreenCustom("scramble") && !ScreenCustom("relief") && gone = "", "Use Basic Layout takes each screen back to the Basic layout and out of the file")
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        Assert(InStr(sgText, "after each shot of a scramble") || InStr(sgText, "lands in water"), "The Screen Guide follows the Builder's screen: " . SubStr(sgText, 1, 120))
+        GuiControl, Builder:Choose, BuilderScreenChoice, 1
+        Gosub, OnBuilderScreen
+        GuiControlGet, plL, Builder:, SecClubup
+        Assert(BuilderScreen = "play" && plL = "CLEAR VIEW" && !ScrGuideHwnd, "Back on Play the Builder shows the FN jobs again and the Screen Guide closes [" . plL . "]")
+        ; the main window's Screen Guide button, on the relief list
+        ScrGuideScreen := "relief"
+        Gosub, ShowScreenGuide
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        Assert(ScrGuideHwnd && InStr(sgText, "lands in water") && InStr(sgText, "Tee Left: Rehit + Enter") && InStr(sgText, "Mulligan: Mulligan + Enter"), "The main window's Screen Guide shows the relief list and its buttons: " . SubStr(sgText, 1, 400))
+        GuiControlGet, sgPic, ScrGuide:Pos, ScrGuidePic
+        GuiControlGet, sgBtn, ScrGuide:Pos, ScrGuideCloseBtn
+        Assert(sgPicW > 300 && Abs(sgPicW / sgPicH - 1.6) < 0.05 && sgPicY + sgPicH <= sgBtnY, "The relief picture keeps the guide's place and shape [" . sgPicW . "x" . sgPicH . " at y" . sgPicY . ", buttons at y" . sgBtnY . "]")
+        CaptureWindow(ScrGuideHwnd, "screen-guide-relief")
+        noFnWas := ReliefNoFn
+        GuiControl, Main:, ReliefNoFnCheck, 0
+        Gosub, OnReliefNoFnToggle
+        GuiControlGet, sgOff, ScrGuide:, ScrGuideText
+        GuiControl, Main:, ReliefNoFnCheck, % noFnWas ? 1 : 0
+        Gosub, OnReliefNoFnToggle
+        GuiControlGet, sgOn, ScrGuide:, ScrGuideText
+        Assert(InStr(sgOff, "NOT IN USE NOW") && (!noFnWas || InStr(sgOn, "No FN needed")) && ReliefNoFn = noFnWas, "The Screen Guide says when 'buttons work without FN' is off, and follows the checkbox back")
+        Gosub, ScrGuideClose
+
+        ; ---- v5.4.1: own labels (Bruce: "add new labels to each button") ----
+        Assert(LabelClean("  My   Grid  ") = "My Grid" && LabelClean("ABCDEFGHIJKLMNOPQRSTUVWXYZ") = "ABCDEFGHIJKLMNOPQ" && LabelClean("Tab`there`n") = "Tabhere" && LabelSet("play", "mulligan", "X") = "" && LabelSet("nowhere", "putt", "X") = "", "Labels: plain text, 17 letters at most; not for Mulligan or an unknown screen")
+        ; the FN job's label, from the button dialog
+        ConfigButton("teeright", "TEE RIGHT", "V")
+        GuiControl, Cfg:, CfgLabel, My  Grid
+        Gosub, CfgOK
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, play_teeright, x
+        GuiControlGet, ltr, Builder:, SecTeeright
+        Assert(LabelGet("play", "teeright") = "My Grid" && YellowSecName("teeright") = "My Grid" && ltr = "My Grid" && svLab = "My Grid" && SecType["teeright"] = "key" && SecValue["teeright"] = "g", "An FN job's own label shows in the Builder and on the sheet and is saved; the key sent stays G [" . LabelGet("play", "teeright") . "|" . ltr . "|" . svLab . "|" . SecValue["teeright"] . "]")
+        ConfigButton("teeright", "TEE RIGHT", "V")
+        GuiControlGet, lbBox, Cfg:, CfgLabel
+        GuiControl, Cfg:, CfgLabel,
+        Gosub, CfgOK
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, play_teeright, gone
+        Assert(lbBox = "My Grid" && LabelGet("play", "teeright") = "" && YellowSecName("teeright") = "GREEN GRID" && svLab = "gone", "The dialog shows the label; emptied, the automatic name is back and the label is out of the file [" . lbBox . "|" . svLab . "]")
+        ; a screen job's label, from the Builder
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, SCOUT (Shot Cam)
+        Gosub, OnBuilderScreen
+        okLab := ScreenLabelSet("scout", "heatmap", "Back out")
+        GuiControlGet, slb, Builder:, SecHeatmap
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        shLab := ""
+        for i, m in CheatScoutLabels(CheatModel())
+            shLab .= (m.id = "heatmap" || m.id = "putt") ? m.id . "=" . m.text . " " : ""
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, scout_heatmap, x
+        Assert(okLab && slb = "Back out" && InStr(sgText, "Heat Map: Cancel (Esc) - label Back out") && InStr(shLab, "heatmap=Back out ") && InStr(shLab, "putt=GO TO PIN ") && basicOn && !ScreenCustom("scout") && svLab = "Back out", "A SCOUT job's own label shows in the Builder, the Screen Guide and on the sheet, without changing the Basic layout; Use Basic Layout can take it off [" . slb . "|" . shLab . "|" . basicOn . "]")
+        CaptureWindow(BuilderHwnd, "builder-scout-label")
+        Assert(ScreenJobSet("scout", "heatmap", "Clubs") && LabelGet("scout", "heatmap") = "" && ScreenJobSet("scout", "flyover", "none") && !ScreenLabelSet("scout", "flyover", "X") && !ScreenLabelSet("play", "putt", "X"), "A new job takes the old job's label off; no label for a button that does nothing there, or through the screen menu for Play")
+        Assert(ScreenLabelSet("scout", "putt", "Pin") && ScreenLabelSet("scramble", "teeleft", "Al's ball") && BuilderScreenLabel("scramble", "teeleft") = "Al's ball", "Labels on SCOUT and the scramble cards")
+        Gosub, OnBuilderScreenBasic
+        Assert(!ScreenCustom("scout") && LabelGet("scout", "putt") = "" && LabelGet("scramble", "teeleft") = "Al's ball", "Use Basic Layout takes the screen's labels off too, only that screen's")
+        ScreenLabelSet("scramble", "teeleft", "")
+        GuiControl, Builder:Choose, BuilderScreenChoice, 1
+        Gosub, OnBuilderScreen
+        IniRead, labSec, % ProfilesDir . "\Regression Copy.ini", Labels
+        Assert(labSec = "" || labSec = "ERROR", "No labels left: no [Labels] section in the profile [" . labSec . "]")
 
         ConfigButton("left", "AIM LEFT", "Left Arrow")
         GuiControlGet, enabled, Cfg:Enabled, CfgKeyChoice
@@ -265,7 +378,7 @@ UiSmoke:
         WinWait, GSPro BA Remapper regression target, , 10
         Assert(!ErrorLevel, "Key target started")
         LoadProfile("Basic Secondary")
-        RemapActive := true
+        TurnMappingOn()      ; (v5.4.1: the Mulligan hotkey follows the mapping)
         Loop, 2 {
             SwapIK := A_Index = 2
             HandleBoxKeyDown("a")
@@ -277,6 +390,21 @@ UiSmoke:
             HandleBoxKeyUp("k")
             HandleBoxKeyUp("a")
         }
+        ; v5.4.1 (Bruce): FN + Heat Map = Club Throw (Shift+C), FN + Tee
+        ; Right = Green Grid (G) - each a normal press, between the
+        ; F11 / F12 markers (checked in Python: one C under Shift
+        ; and one G, each held 40 ms or more; no Y, V or A of the box).
+        SwapIK := false
+        Assert(SecType["heatmap"] = "key" && SecValue["heatmap"] = "+c" && SecType["teeright"] = "key" && SecValue["teeright"] = "g" && SecValue["clubup"] = "b" && SecValue["clubdown"] = "b", "Basic Secondary: Club Throw on Heat Map, Green Grid on Tee Right, Clear View still on both club buttons")
+        Assert(YellowSecName("heatmap") = "CLUB THROW" && YellowSecName("teeright") = "GREEN GRID" && SecondaryLongName("heatmap") = "Club Throw (Shift+C)" && KeyValid("+c"), "The sheet prints CLUB THROW and GREEN GRID (" . YellowSecName("heatmap") . " / " . YellowSecName("teeright") . " / " . SecondaryLongName("heatmap") . ")")
+        SendSecondaryKey("{F11}")
+        HandleBoxKeyDown("a")
+        HandleBoxKeyDown("y")
+        HandleBoxKeyUp("y")
+        HandleBoxKeyDown("v")
+        HandleBoxKeyUp("v")
+        HandleBoxKeyUp("a")
+        SendSecondaryKey("{F12}")
         Assert(!FnIsDown, "FN released without stale state")
         Assert(SendSecondaryKey("{Right}"), "Arrow hotkey sent")
         Assert(SendSecondaryKey("^m"), "Compound Ctrl+M hotkey sent")
@@ -643,6 +771,75 @@ UiSmoke:
         Sleep, 200
         tp := TapParse(A_ScriptDir . "\events.txt")
         Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A slower burst (six instant Ctrl+M 75 ms apart) is one normal press too, its M never without Ctrl: M held [" . tp.list . "] ms, " . tp.n . " presses, " . tp.bare . " without Ctrl, Ctrl down [" . tp.lead . "] ms before M")
+        ; (5) v5.4.1: Button Mapping OFF gives Ctrl+M back to the keyboard.
+        ; One instant Ctrl+M from another process between F13 and F14:
+        ; GSPro's stand-in gets it as it was sent (M held a few ms, not
+        ; this program's 60 ms) - checked in Python.
+        Sleep, 400
+        Assert(RemapActive, "Mapping is ON before the mapping-OFF Ctrl+M test")
+        ToggleRemap()
+        SendSecondaryKey("{F13}")
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 600`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * 4, 0)`nfor i, k in [[0x11, 0], [0x4D, 0], [0x4D, 2], [0x11, 2]]`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", 4, ""Ptr"", &inp, ""Int"", sz)`nExitApp`n", %A_ScriptDir%\tap5.ahk
+        mulBefore := MulliganPressTick
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap5.ahk", , , tapPid
+        Sleep, 1500
+        SendSecondaryKey("{F14}")
+        offOk := !RemapActive && MulliganPressTick = mulBefore
+        ToggleRemap()
+        Assert(offOk && RemapActive, "Mapping OFF: the Mulligan hotkey is off and no follow-up is looked for; mapping back ON")
+        ; (6) A custom tap key with Ctrl in it (Ctrl+M on Putt) goes out
+        ; as a normal press, not in one instant.
+        ProfPrimary["putt"] := "^m"
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        HandleBoxKeyDown("u")
+        HandleBoxKeyUp("u")
+        Sleep, 300
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        ProfPrimary.Delete("putt")
+        tp := TapParse(A_ScriptDir . "\events.txt")
+        Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A custom tap key with Ctrl in it (Ctrl+M on Putt) reaches GSPro as a normal press: M held [" . tp.list . "] ms, Ctrl down [" . tp.lead . "] ms before it, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        ; (7) Bruce (2026-11-30): his box sends the Windows key with Shot
+        ; Cam and Pause after Putt's U.  With mapping ON both are
+        ; swallowed (LWin / RWin / Pause hotkeys, there since the first
+        ; version), and the box's keys must still reach this program's
+        ; own handling.  Custom taps here (Shot Cam F19, Putt F20, Reset
+        ; Aim F17; FN + Club Down F18) show on GSPro's stand-in whether
+        ; this program handled a key; a J, U, A or K there went past it.
+        ; Real keystrokes from another process, each after a marker:
+        ;   F21 J down and up at once     F22 J held 60 ms
+        ;   F23 Win held round a 60 ms J  F24 U, Pause at once (Putt)
+        ;   F15 FN tapped (80 ms)         F16 FN held, Club Down 60 ms
+        keep7 := {cdT: SecType["clubdown"], cdV: SecValue["clubdown"]}
+        for i, b7 in ["shotcam", "putt", "resetaim"]
+            keep7[b7] := ProfPrimary.HasKey(b7) ? ProfPrimary[b7] : ""
+        ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}", ProfPrimary["resetaim"] := "{F17}"
+        SecType["clubdown"] := "key", SecValue["clubdown"] := "{F18}"
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x84, 0], [0x84, 2]])`nSleep, 50`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 700`nKeys([[0x85, 0], [0x85, 2]])`nSleep, 50`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 700`nKeys([[0x86, 0], [0x86, 2]])`nSleep, 50`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nSleep, 700`nKeys([[0x87, 0], [0x87, 2]])`nSleep, 50`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 700`nKeys([[0x7E, 0], [0x7E, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 80`nKeys([[0x41, 2]])`nSleep, 700`nKeys([[0x7F, 0], [0x7F, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 50`nKeys([[0x4B, 0]])`nSleep, 60`nKeys([[0x4B, 2]])`nSleep, 80`nKeys([[0x41, 2]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
+        Sleep, 400
+        FileGetSize, trace7At, % ConfigDir . "\ocr_trace.txt"
+        SendSecondaryKey("{F6}")
+        f6Note := "F6 sent at " . A_Hour . ":" . A_Min . ":" . A_Sec . "." . A_MSec
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap7.ahk", , , tapPid
+        Sleep, 6800
+        fnStuck := FnIsDown
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        SecType["clubdown"] := keep7.cdT, SecValue["clubdown"] := keep7.cdV
+        for i, b7 in ["shotcam", "putt", "resetaim"] {
+            if (keep7[b7] = "")
+                ProfPrimary.Delete(b7)
+            else
+                ProfPrimary[b7] := keep7[b7]
+        }
+        FnIsDown := false, FnUsedAsModifier := false, FnLastDownTime := 0
+        kc := KeyDownCounts(A_ScriptDir . "\events.txt")
+        kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", F17 " . kc[128] . ", F18 " . kc[129] . ", J " . kc[74] . ", U " . kc[85] . ", A " . kc[65] . ", K " . kc[75] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19] . ", FN stuck " . fnStuck
+        FileAppend, % "NOTE: the box's keys as real keystrokes (F21 J at once, F22 J 60 ms, F23 Win round J, F24 U Pause at once, F15 FN tap, F16 FN + Club Down): GSPro's stand-in got key-downs " . kcText . " - in order (ms after F6): " . KeyEventList(A_ScriptDir . "\events.txt") . "`n", % A_ScriptDir . "\checks.txt"
+        FileRead, trace7, % ConfigDir . "\ocr_trace.txt"
+        FileAppend, % "NOTE: " . f6Note . "; the trace since: " . StrReplace(SubStr(trace7, trace7At + 1, 2500), "`n", " | ") . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(kc[130] = 3 && kc[131] = 1 && kc[128] = 1 && kc[129] = 1 && !kc[74] && !kc[85] && !kc[65] && !kc[75] && !kc[91] && !kc[92] && !kc[19] && !fnStuck, "The box's keys as real keystrokes, with the Windows key on Shot Cam and Pause after Putt: every press handled here once, nothing of the box's own gets past, FN not left down (" . kcText . ")")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
@@ -750,14 +947,17 @@ UiSmoke:
         g5 := {found: true, header: true, opts: [{x: 58, y: 142, w: 110, h: 13, ax: 58, text: "LATERAL DROP"}, {x: 58, y: 252, w: 60, h: 13, ax: 58, text: "REHIT"}]}
         ng := ReliefFillGaps(g5, 796)
         Assert(ng = 1 && ReliefNote(g5) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT", "The same on a 1280 x 796 picture (" . ng . ": " . ReliefNote(g5) . ")")
-        RemapActive := false
+        ToggleRemap()        ; mapping OFF the way the button / Ctrl+F12 does it
+        SendSecondaryKey("{F13}")     ; (v5.4.1: the key is the keyboard's own - checked in Python)
         mulBefore := MulliganPressTick
         SendLevel, 1
         SendEvent, ^m
         SendLevel, 0
         Sleep, 150
-        RemapActive := true
-        Assert(MulliganPressTick = mulBefore, "Mapping OFF: Ctrl+M is not watched")
+        mapOff := !RemapActive
+        SendSecondaryKey("{F14}")
+        ToggleRemap()
+        Assert(mapOff && RemapActive && MulliganPressTick = mulBefore, "Mapping OFF: Ctrl+M is not watched")
         Gui, Main:Show
         WinActivate, ahk_id %MainHwnd%
         WinWaitActive, ahk_id %MainHwnd%, , 2
@@ -889,8 +1089,38 @@ UiSmoke:
         LoadProfile(imp2.name)
         okHostile := (FnButtonId = "resetaim") && !SecType.HasKey("heatmap") && !SecType.HasKey("putt") && !SecType.HasKey("flyover") && !SecType.HasKey("clubup") && !ProfPrimary.HasKey("teeleft") && SecValue["clubdown"] = "b"
         Assert(okHostile, "Hostile import keeps only the plain key")
+        ; v5.4.1: screen layouts in an import are checked the same way
+        scrImp := A_ScriptDir . "\screens.baprofile"
+        if FileExist(scrImp)
+            FileDelete, %scrImp%
+        FileAppend, % "[BA Remapper]`nName=Screens Test`n[Profile]`nFnButtonId=resetaim`n[Scout]`nputt=Grid`nheatmap=RunAnything`nevil=Grid`nflyover={Click 1 1}`nteeleft=none`n[Scramble]`nputt=Card1`nright=Take`n[Labels]`nscout_putt=My Pin`nscout_evil=X`nfoo=bar`nplay_heatmap=ABCDEFGHIJKLMNOPQRSTUVWXYZ`nplay_mulligan=X`n", %scrImp%
+        imp3 := ImportProfileFile(scrImp)
+        nb := 0
+        for i, n in imp3.notes
+            nb += InStr(n, "SCOUT") ? 1 : 0
+        LoadProfile(imp3.name)
+        okScr := ScreenCustom("scout") && ScreenJob("scout", "putt") = "Grid" && ScreenJob("scout", "heatmap") = "own" && ScreenJob("scout", "flyover") = "own" && ScreenJob("scout", "teeleft") = "none"
+            && ScreenCustom("scramble") && ScreenJob("scramble", "putt") = "Card1" && ScreenJob("scramble", "resetaim") = "own" && !ScreenCustom("relief") && nb = 3
+        Assert(okScr, "Imported screen layouts keep only known buttons and jobs (" . nb . " SCOUT lines left out: " . imp3.notes.MaxIndex() . " notes)")
+        nl := 0
+        for i, n in imp3.notes
+            nl += InStr(n, "Labels") ? 1 : 0
+        Assert(LabelGet("scout", "putt") = "My Pin" && LabelGet("play", "heatmap") = "ABCDEFGHIJKLMNOPQ" && LabelGet("play", "mulligan") = "" && nl = 3, "Imported labels: plain text, 17 letters, known buttons only (" . nl . " lines left out)")
+        ; Export carries the screen layouts and the labels (5.4.0's
+        ; export left screen sections out - there were none then)
+        expFile := A_ScriptDir . "\screens-export.baprofile"
+        if FileExist(expFile)
+            FileDelete, %expFile%
+        expOk := ExportProfile(imp3.name, expFile)
+        IniRead, exScout, %expFile%, Scout, putt, x
+        IniRead, exScr, %expFile%, Scramble, putt, x
+        IniRead, exLab, %expFile%, Labels, scout_putt, x
+        Assert(expOk && exScout = "Grid" && exScr = "Card1" && exLab = "My Pin", "Export carries the screen layouts and the labels [" . exScout . "|" . exScr . "|" . exLab . "]")
         LoadProfile("Basic Secondary")
-        RemapActive := false
+        Assert(!ScreenCustom("scout") && ScreenJob("scout", "putt") = "GoToPin", "Basic Secondary always has the Basic layouts")
+        LoadProfile("Basic Secondary")
+        if (RemapActive)
+            ToggleRemap()
         Sleep, 300
         Process, Close, %sinkPid%
         ActiveProfile := "Regression Copy"
@@ -985,6 +1215,55 @@ RecenterTestPix(y0, y1, x, y) {
 ; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
 ; and the F2 after it: {n, min, list (ms each M was held), bare (M
 ; presses without Ctrl down), lead (ms Ctrl was down before each M)}.
+; Key-down counts by key code between the last F6 and the next F2 of
+; GSPro's stand-in.
+KeyDownCounts(file) {
+    FileRead, kdEvents, %file%
+    c := {}, on := false
+    Loop, Parse, kdEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260)
+        if (ev[3] = 117 && dn)
+            c := {}, on := true
+        else if (ev[3] = 113)
+            on := false
+        else if (on && dn)
+            c[ev[3] + 0] := (c.HasKey(ev[3] + 0) ? c[ev[3] + 0] : 0) + 1
+    }
+    return c
+}
+
+; Every key event between the last F6 and the next F2, in order:
+; "F19+ 12" = F19 down 12 ms after F6 ("-" up, "s" a system key).
+KeyEventList(file) {
+    static names := {128: "F17", 129: "F18", 130: "F19", 131: "F20", 132: "F21", 133: "F22", 134: "F23", 135: "F24", 126: "F15", 127: "F16", 65: "A", 75: "K", 74: "J", 85: "U", 91: "LWin", 92: "RWin", 19: "Pause", 17: "Ctrl", 162: "LCtrl", 163: "RCtrl", 255: "vkFF", 232: "vkE8"}
+    FileRead, klEvents, %file%
+    out := "", on := false, t0 := 0
+    Loop, Parse, klEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260)
+        if (ev[3] = 117 && dn) {
+            out := "", on := true, t0 := ev[1]
+            continue
+        }
+        if (ev[3] = 113) {
+            on := false
+            continue
+        }
+        if (!on)
+            continue
+        k := ev[3] + 0
+        out .= (names.HasKey(k) ? names[k] : "vk" . k) . (dn ? "+" : "-") . ((ev[2] = 260 || ev[2] = 261) ? "s" : "") . " " . (ev[1] - t0) . ", "
+    }
+    return out
+}
+
 TapParse(file) {
     FileRead, tapEvents, %file%
     res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
@@ -1739,7 +2018,8 @@ ReliefShotSmoke:
             , ["relief-penalty-mulligan.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1565, 2033, 1]
             , ["relief-preview-lateral.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 0, 0, 1]
             , ["relief-preview-flagline.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 2, "3 {Enter}", "3", "f", "b", 0, 0, 1]
-            , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]]
+            , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]
+            , ["relief-ob-red.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1566, 2031, 1]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -1754,6 +2034,7 @@ ReliefShotSmoke:
         for i, f in ["relief-penalty-lateral.jpg", "relief-penalty-flagline.jpg", "relief-penalty-rehit.jpg", "relief-penalty-mulligan.jpg", "relief-preview-lateral.jpg", "relief-preview-flagline.jpg"]
             more[f] := more["relief-water-mulligan.jpg"]
         more["relief-ob-mulligan.jpg"] := "1 {Enter}|2 {Enter}||||2 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
+        more["relief-ob-red.jpg"] := more["relief-ob-mulligan.jpg"]
         ; v5.2.1 cheat sheet labels [Drop Ball, Next Option, Move Forward, Move Back, OB Rehit] and the Mulligan button's follow-up
         labels := {}
         labels["relief-water-lateral.jpg"] := "ENTER: LATERAL|NEXT: 2 FLAG LINE|||REHIT + ENTER|mulligan:"
@@ -1773,6 +2054,7 @@ ReliefShotSmoke:
         labels["relief-preview-lateral.jpg"] := labels["relief-penalty-lateral.jpg"]
         labels["relief-preview-flagline.jpg"] := labels["relief-penalty-flagline.jpg"]
         labels["relief-ob-mulligan.jpg"] := "ENTER: REHIT|NEXT: 2 MULLIGAN|||REHIT + ENTER|mulligan:2 {Enter}"
+        labels["relief-ob-red.jpg"] := labels["relief-ob-mulligan.jpg"]
         for i, s in shots {
             src := LoadPicture(dir . "\" . s[1])
             VarSetCapacity(bm, 32, 0)
@@ -2332,10 +2614,18 @@ ReliefShotSmoke:
         ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT bar words: the bar is known (" . sp.n . " of its words, " . sp.boxes.Length() . " lines), also with SCOUT misread (" . sp2.found . ": " . sp2.hits . "); the relief list's bottom bar (" . sp3.found . "), a Cancel / Reset / Clubs dialog (" . sp4.found . ") and the word SCOUT alone (" . sp5.found . ") are not it")
         if (!ok)
             fails += 1
-        sj := ScoutJobs(), sf := ScoutFnJobs()
-        ok := sj.putt.key = "w" && sj.flyover.key = "g" && sj.teeleft.key = "m" && sj.teeright.key = "{Esc}" && sf.left.key = "q" && sf.right.key = "e" && sf.up.key = "@wheelup" && sf.down.key = "@wheeldown"
-            && !sj.HasKey("up") && !sj.HasKey("left") && !sj.HasKey("shotcam") && !sj.HasKey("resetaim") && !sj.HasKey("heatmap") && !sj.HasKey("mulligan") && !sj.HasKey("clubup")
-        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT jobs: Putt W, Flyover G, Tee Left M, Tee Right Esc; FN + aim arrows Q / E / wheel; the aim arrows, Shot Cam, Reset Aim, Heat Map, Mulligan and the club buttons keep their own jobs")
+        ; v5.4.1: the Basic screen layouts (SCOUT = Bruce's option 2)
+        LoadProfile("Basic Secondary")
+        sjs := ""
+        for i, id in ["putt", "flyover", "heatmap", "teeleft", "teeright", "clubup", "clubdown", "up", "left", "shotcam", "resetaim"]
+            sjs .= id . ":" . ScreenJob("scout", id) . " "
+        ok := (sjs = "putt:GoToPin flyover:Grid heatmap:Cancel teeleft:TurnLeft teeright:TurnRight clubup:ZoomIn clubdown:ZoomOut up:own left:own shotcam:own resetaim:own ")
+            && ScreenJobInfo("scout", "TurnLeft")[3] = "q" && ScreenJobInfo("scout", "TurnRight")[3] = "e" && ScreenJobInfo("scout", "ZoomIn")[3] = "@wheelup" && ScreenJobInfo("scout", "ZoomOut")[3] = "@wheeldown"
+            && ScreenJobInfo("scout", "GoToPin")[3] = "w" && ScreenJobInfo("scout", "Grid")[3] = "g" && ScreenJobInfo("scout", "Cancel")[3] = "{Esc}" && ScreenJobInfo("scout", "Clubs")[3] = "m"
+            && ScreenJob("scramble", "resetaim") = "Card1" && ScreenJob("scramble", "teeleft") = "Card2" && ScreenJob("scramble", "teeright") = "Card3" && ScreenJob("scramble", "shotcam") = "Card4" && ScreenJob("scramble", "right") = "Take" && ScreenJob("scramble", "putt") = "own"
+            && ScreenJob("relief", "teeleft") = "Rehit" && ScreenJob("relief", "right") = "DropRehit" && ScreenJob("relief", "left") = "NextOption" && ScreenJob("relief", "up") = "MoveForward" && ScreenJob("relief", "down") = "MoveBack" && ScreenJob("relief", "clubup") = "own"
+            && !ScreenCustom("scout") && !ScreenCustom("relief") && !ScreenCustom("scramble") && ScreenCardHint() = "Reset Aim 1, Tee Left 2, Tee Right 3, Shot Cam 4"
+        ScrambleNote(ok ? "PASS" : "FAIL", "Basic screen layouts: SCOUT [" . sjs . "] (no FN needed: Tee Left / Right turn Q / E, Club Up / Down zoom, Putt W, Flyover G, Heat Map Esc); scramble cards 1-4 on the bottom row, Aim Right takes; relief = the FN Smart Clicks")
         if (!ok)
             fails += 1
         ; No SCOUT bar on any of Bruce's real screenshots (rounds, cards,
@@ -2455,7 +2745,8 @@ ReliefShotSmoke:
         ; The whole thing on screen, timer running as in the program:
         ; a screenshot in a window named like GSPro.
         LoadProfile("Basic Secondary")
-        RemapActive := true, ReliefAutoSheet := true, ReliefNoFn := true, ScrambleAutoPick := false
+        TurnMappingOn()
+        ReliefAutoSheet := true, ReliefNoFn := true, ScrambleAutoPick := false
         ScrambleNote(A_ScreenHeight >= 1000 ? "PASS" : "FAIL", "on screen: test screen " . A_ScreenWidth . "x" . A_ScreenHeight . " at " . Round(A_ScreenDPI * 100 / 96) . "% Windows scale (needs 1080 lines, like a bay)")
         if (A_ScreenHeight < 1000)
             fails += 1
@@ -2674,9 +2965,9 @@ ReliefShotSmoke:
                 shown := CheatShownText
                 WinGetPos, shX, shY, shW, shH, ahk_id %CheatHwnd%
                 topRight := (shX != "" && shX + shW // 2 > sx + sw // 2 && shY + shH // 2 < sy + sh // 2) ? 1 : 0
-                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
+                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=TURN LEFT") && InStr(shown, "teeright=TURN RIGHT") && InStr(shown, "clubup=ZOOM IN") && InStr(shown, "clubdown=ZOOM OUT") && InStr(shown, "heatmap=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
                 jobsOk := 1, jobsLog := ""
-                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:m"]] {
+                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:q"], ["v", "teeright:e"], ["i", "clubup:@wheelup"], ["k", "clubdown:@wheeldown"]] {
                     ScoutLastJob := ""
                     HandleBoxKeyDown(pair[1])
                     HandleBoxKeyUp(pair[1])
@@ -2690,27 +2981,26 @@ ReliefShotSmoke:
                 HandleBoxKeyDown("Left")
                 HandleBoxKeyUp("Left")
                 arrowOwn := (ScoutLastJob = "" && ScoutUp) ? 1 : 0
-                ; FN held (Reset Aim): the arrows turn and zoom
+                ; FN held (Reset Aim): the profile's FN jobs (v5.4.1) - FN +
+                ; Club Up is Clear View, not a SCOUT job
+                ScoutLastJob := ""
                 HandleBoxKeyDown("a")
                 Sleep, 1100
                 fnShown := CheatShownText
-                HandleBoxKeyDown("Left")
-                HandleBoxKeyUp("Left")
+                HandleBoxKeyDown("i")
+                HandleBoxKeyUp("i")
                 fnJob1 := ScoutLastJob
-                Sleep, 150
-                HandleBoxKeyDown("Up")
-                HandleBoxKeyUp("Up")
-                fnJob2 := ScoutLastJob
+                fnJob2 := ""
                 HandleBoxKeyUp("a")
-                okFn := (InStr(fnShown, "FN HELD") && InStr(fnShown, "left=TURN LEFT") && InStr(fnShown, "right=TURN RIGHT") && InStr(fnShown, "up=ZOOM IN") && InStr(fnShown, "down=ZOOM OUT") && fnJob1 = "left:q" && fnJob2 = "up:@wheelup") ? 1 : 0
+                okFn := (InStr(fnShown, "HOLD FN + BUTTON") && InStr(fnShown, "clubup=CLEAR VIEW") && InStr(fnShown, "heatmap=CLUB THROW") && InStr(fnShown, "teeright=GREEN GRID") && fnJob1 = "") ? 1 : 0
                 Sleep, 700
                 backShown := CheatShownText
                 okBack := (ScoutUp && InStr(backShown, "NO FN NEEDED") && InStr(backShown, "putt=GO TO PIN")) ? 1 : 0
-                ; Tee Right = CANCEL: GSPro closes SCOUT
+                ; Heat Map = CANCEL: GSPro closes SCOUT
                 ScoutLastJob := ""
-                HandleBoxKeyDown("v")
-                HandleBoxKeyUp("v")
-                cancelOk := (ScoutLastJob = "teeright:{Esc}") ? 1 : 0
+                HandleBoxKeyDown("y")
+                HandleBoxKeyUp("y")
+                cancelOk := (ScoutLastJob = "heatmap:{Esc}") ? 1 : 0
                 rb := ScoutPicture(sw, sh, false)
                 GuiControl, Shot:, Static1, HBITMAP:%rb%
                 t2 := A_TickCount
@@ -2723,7 +3013,7 @@ ReliefShotSmoke:
                 HandleBoxKeyUp("u")
                 own1 := (ScoutLastJob = "" && !ScoutUp && !CheatVisible) ? 1 : 0
                 ok := quiet0 && own0 && okSheet && seenMs <= 2500 && jobsOk && arrowOwn && okFn && okBack && cancelOk && goneMs <= 1500 && own1
-                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: sheet and jobs [" . fnJob1 . " " . fnJob2 . "] (" . okFn . "), FN let go: back (" . okBack . "); Tee Right ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left / Right, Club Up / Down ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: the profile's FN sheet, FN + Club Up no SCOUT job [" . fnJob1 . "] (" . okFn . "), FN let go: back (" . okBack . "); Heat Map ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
                 if (!ok)
                     fails += 1
                 ; SCOUT opened another way (the mouse): no Shot Cam press -
@@ -2770,7 +3060,9 @@ ReliefShotSmoke:
                     upMs := A_TickCount - t5
                     Sleep, 500
                     shown := CheatShownText
-                    upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
+                    if (k = 1 && CheatVisible)
+                        RenderShot("render-4-scout", sx, sy, sw, sh)
+                    upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=TURN LEFT") && InStr(shown, "teeright=TURN RIGHT") && InStr(shown, "clubup=ZOOM IN") && InStr(shown, "clubdown=ZOOM OUT") && InStr(shown, "heatmap=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
                     hits := IsObject(ScoutLast) ? ScoutLast.hits : ""
                     Sleep, 1500
                     stayOk := (ScoutUp && CheatVisible) ? 1 : 0
@@ -2788,6 +3080,19 @@ ReliefShotSmoke:
                 ScrambleNote(realBad ? "FAIL" : "PASS", "on screen " . sw . "x" . sh . ", Bruce's real SCOUT screenshots: " . realLog)
                 if (realBad)
                     fails += 1
+                ; For Bruce: the sheet with FN held over the round's view
+                ; (Basic Secondary's FN jobs).  No Reset Aim tap at release.
+                HandleBoxKeyDown("a")
+                t7 := A_TickCount
+                while (!CheatVisible && A_TickCount - t7 < 3000)
+                    Sleep, 50
+                Sleep, 400
+                if (CheatVisible)
+                    RenderShot("render-1-fn", sx, sy, sw, sh)
+                ScrambleNote("NOTE", "the sheet with FN held over the round's view [" . CheatShownText . "]")
+                FnUsedAsModifier := true
+                HandleBoxKeyUp("a")
+                Sleep, 500
             } else if (courseShot) {
                 Sleep, 2500
                 quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
@@ -2799,7 +3104,7 @@ ReliefShotSmoke:
                 ; picture's width and 1.2% of its height of the word's
                 ; middle; the button is 7.8% wide and 4.4% tall)
                 for ci, cs in [["relief-penalty-lateral.jpg", "right=ENTER: LATERAL", 0.45802, 0.95480], ["relief-penalty-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-penalty-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-penalty-rehit.jpg", "right=ENTER: REHIT", 0.45688, 0.95260], ["relief-preview-lateral.jpg", "right=ENTER: LATERAL"]
-                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"]] {
+                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-ob-red.jpg", "right=ENTER: REHIT", 0.45800, 0.95500]] {
                     src := LoadPicture(dir . "\" . cs[1])
                     VarSetCapacity(bm, 32, 0)
                     DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
@@ -2838,6 +3143,48 @@ ReliefShotSmoke:
                     crsLog .= cs[1] . ": sheet up in " . upMs . " ms (" . upOk . ")" . upText . rcNote . ", gone in " . goneMs . " ms; "
                     Sleep, 1200
                 }
+                ; Bruce on the bay, 2026-12-01 (v5.4.0): out of bounds in a
+                ; neighbourhood, GSPro's red tint over the OB ground - "the
+                ; cheat sheet did not come up. i moved left a littel and it
+                ; came up".  The red scene alone has dark flat paint in the
+                ; corner (a third of the samples asked on his screenshot),
+                ; so the watch reads it while GSPro flies to the ball and
+                ; finds no list, and every read in vain made it wait
+                ; longer.  Here: the red scene without the list, moving for
+                ; 2.8 s (8 views, as GSPro's camera settles), then the list
+                ; - the sheet must be up within 2.5 s.
+                src := LoadPicture(dir . "\relief-ob-red-nolist.jpg")
+                VarSetCapacity(bm, 32, 0)
+                DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                rW := NumGet(bm, 4, "Int"), rH := NumGet(bm, 8, "Int")
+                FileGetSize, redTraceAt, % ConfigDir . "\ocr_trace.txt"
+                Loop, 8 {
+                    fb := ShotScaledFrom(src, (8 - A_Index) * 30, (8 - A_Index) * 18, rW - 240, rH - 144, sw, sh)
+                    GuiControl, Shot:, Static1, HBITMAP:%fb%
+                    Sleep, 350
+                }
+                DllCall("DeleteObject", "Ptr", src)
+                holdLeft := Round(Max(ReliefWatchHold - A_TickCount, 0) / 1000, 1), retryLeft := Round(Max(ReliefWatchRetry - A_TickCount, 0) / 1000, 1)
+                src := LoadPicture(dir . "\relief-ob-red.jpg")
+                lb := ShotScaled(src, rW, rH, sw, sh)
+                DllCall("DeleteObject", "Ptr", src)
+                GuiControl, Shot:, Static1, HBITMAP:%lb%
+                t1 := A_TickCount
+                while (!(ReliefWatchUp && CheatVisible && InStr(CheatShownText, "right=ENTER: REHIT")) && A_TickCount - t1 < 15000)
+                    Sleep, 50
+                redMs := A_TickCount - t1
+                redOk := (ReliefWatchUp && CheatVisible && redMs <= 2500) ? 1 : 0
+                FileRead, redTrace, % ConfigDir . "\ocr_trace.txt"
+                redTrace := SubStr(redTrace, redTraceAt + 1)
+                StrReplace(redTrace, "the corner was read, no list", "", redReads)
+                rv := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                GuiControl, Shot:, Static1, HBITMAP:%rv%
+                t2 := A_TickCount
+                while ((ReliefWatchUp || CheatVisible) && A_TickCount - t2 < 8000)
+                    Sleep, 50
+                if (!redOk)
+                    crsBad += 1
+                crsLog .= "OB with the red tint after 2.8 s of the red scene moving (" . redReads . " reads in vain, the next read was " . holdLeft . " s / " . retryLeft . " s away): sheet up in " . redMs . " ms (" . redOk . "), gone in " . (A_TickCount - t2) . " ms; "
                 ok := quiet && !crsBad
                 ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ", Bruce's relief lists of 2026-11-30 (other courses and holes), the round's view in between (quiet first: " . quiet . "): " . crsLog)
                 if (!ok)
@@ -3243,18 +3590,31 @@ ReliefShotSmoke:
                     awayWin := (tc1 - tc0) * 1000 / tcf / 50
                     if (IsObject(ReliefLast))
                         ReliefLast.readAt := A_TickCount     ; (the 8 s check read is not part of this figure)
-                    DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
-                    DllCall("QueryPerformanceCounter", "Int64*", tc0)
-                    Loop, 20 {
-                        w5 := ReliefWatchWin()
-                        ReliefLook(w5)
-                        ScrambleBoxLook(w5)
+                    ; Three rounds of 20 looks, the cheapest counts, under
+                    ; Critical: the program's own timers (the screen watch
+                    ; with its reads) must not run inside the figure - two
+                    ; runs at 150% scale failed at 12.5 / 13.3 ms where the
+                    ; same build measured 2.3 ms (check runs 142136241896,
+                    ; 142136096550, 142147722328).
+                    awayCpu := 9999, awayRounds := ""
+                    Critical, On
+                    Loop, 3 {
+                        DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k0, "Int64*", u0)
+                        DllCall("QueryPerformanceCounter", "Int64*", tc0)
+                        Loop, 20 {
+                            w5 := ReliefWatchWin()
+                            ReliefLook(w5)
+                            ScrambleBoxLook(w5)
+                        }
+                        DllCall("QueryPerformanceCounter", "Int64*", tc1)
+                        DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k1, "Int64*", u1)
+                        roundCpu := ((k1 - k0) + (u1 - u0)) / 10000 / 20
+                        awayRounds .= Round(roundCpu, 2) . " "
+                        awayCpu := Min(awayCpu, roundCpu)
                     }
-                    DllCall("QueryPerformanceCounter", "Int64*", tc1)
-                    DllCall("GetProcessTimes", "Ptr", -1, "Int64*", cr, "Int64*", ex, "Int64*", k1, "Int64*", u1)
-                    awayCpu := ((k1 - k0) + (u1 - u0)) / 10000 / 20
+                    Critical, Off
                     ok := awayWin < 3 && awayCpu < 12
-                    ScrambleNote(ok ? "PASS" : "FAIL", "watch cost with another program in front: window + cover check " . Round(awayWin, 3) . " ms; " . Round((tc1 - tc0) * 1000 / tcf / 20, 2) . " ms wall / " . Round(awayCpu, 2) . " ms CPU per look (the same looks as with GSPro in front)")
+                    ScrambleNote(ok ? "PASS" : "FAIL", "watch cost with another program in front: window + cover check " . Round(awayWin, 3) . " ms; " . Round((tc1 - tc0) * 1000 / tcf / 20, 2) . " ms wall / " . Round(awayCpu, 2) . " ms CPU per look, cheapest of three rounds [" . awayRounds . "] (the same looks as with GSPro in front)")
                     if (!ok)
                         fails += 1
                     ; the first press: GSPro forward, then the list's job
@@ -3351,6 +3711,8 @@ ReliefShotSmoke:
                         ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . " at " . sx . "," . sy . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick off: the " . nCards . " scramble cards (Select) seen in " . seenMs . " ms, CARD 1-" . nCards . " on the sheet (reads " . readHow . "; top right: " . okSpot . " at " . chx . "," . chy . " " . chw . "x" . chh . "); name clicks " . nameNote . "[" . CheatShownText . "]")
                         if (!ok)
                             fails += 1
+                        if (j = 6 && CheatVisible)
+                            RenderShot("render-2-scramble", sx, sy, sw, sh)
                     }
                 }
             } else if (j = 1) {
@@ -3360,8 +3722,10 @@ ReliefShotSmoke:
                 ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ": the water list was seen in " . (A_TickCount - t0) . " ms and the sheet came up by itself [" . CheatShownText . "]")
                 if (!ok)
                     fails += 1
-                if (CheatVisible)
+                if (CheatVisible) {
                     CheatPixels(CheatHwnd, "relief")
+                    RenderShot("render-3-relief", sx, sy, sw, sh)
+                }
                 ; What the watch costs: the window check and both looks,
                 ; 60 times, on this 1080p screen.
                 tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
@@ -3837,6 +4201,26 @@ ShotScaled(src, W, H, tw, th) {
     return out
 }
 
+; A part of a picture (X0, Y0, SW x SH) stretched to tw x th: a view
+; that moves (GSPro's camera settling).
+ShotScaledFrom(src, X0, Y0, SW, SH, tw, th) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    sdc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    old1 := DllCall("SelectObject", "Ptr", sdc, "Ptr", src, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    ddc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    old2 := DllCall("SelectObject", "Ptr", ddc, "Ptr", out, "Ptr")
+    DllCall("SetStretchBltMode", "Ptr", ddc, "Int", 4)
+    DllCall("SetBrushOrgEx", "Ptr", ddc, "Int", 0, "Int", 0, "Ptr", 0)
+    DllCall("StretchBlt", "Ptr", ddc, "Int", 0, "Int", 0, "Int", tw, "Int", th, "Ptr", sdc, "Int", X0, "Int", Y0, "Int", SW, "Int", SH, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", ddc, "Ptr", old2, "Ptr")
+    DllCall("DeleteDC", "Ptr", ddc)
+    DllCall("SelectObject", "Ptr", sdc, "Ptr", old1, "Ptr")
+    DllCall("DeleteDC", "Ptr", sdc)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    return out
+}
+
 ; ReliefRead's reader on a picture: the same region, enlarged by
 ; `scale` exactly like OcrRegionScaled, boxes mapped back.
 ShotRead(hbm, x, y, w, h, scale) {
@@ -3883,6 +4267,33 @@ ShotPixel(hbm, x, y) {
     DllCall("SelectObject", "Ptr", dc, "Ptr", old, "Ptr")
     DllCall("DeleteDC", "Ptr", dc)
     return c
+}
+
+; For Bruce (2026-11-30): what the screen looks like with the sheet on
+; it - the shot window and the sheet together.  The sheet is left out of
+; screen captures (so the reads see GSPro); it is let in for this one
+; copy and left out again.
+RenderShot(name, x, y, w, h) {
+    global CheatHwnd
+    if (CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0)
+    DllCall("dwmapi\DwmFlush")
+    Sleep, 200
+    dc := DllCall("GetDC", "Ptr", 0, "Ptr")
+    memory := DllCall("CreateCompatibleDC", "Ptr", dc, "Ptr")
+    VarSetCapacity(info, 40, 0)
+    NumPut(40, info, 0, "UInt"), NumPut(w, info, 4, "Int"), NumPut(-h, info, 8, "Int")
+    NumPut(1, info, 12, "UShort"), NumPut(32, info, 14, "UShort")
+    bitmap := DllCall("CreateDIBSection", "Ptr", dc, "Ptr", &info, "UInt", 0, "Ptr*", pixels, "Ptr", 0, "UInt", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", memory, "Ptr", bitmap, "Ptr")
+    DllCall("BitBlt", "Ptr", memory, "Int", 0, "Int", 0, "Int", w, "Int", h, "Ptr", dc, "Int", x, "Int", y, "UInt", 0x40CC0020)
+    SaveDibBmp(A_ScriptDir . "\" . name . ".bmp", pixels, w, h)
+    DllCall("SelectObject", "Ptr", memory, "Ptr", old)
+    DllCall("DeleteObject", "Ptr", bitmap)
+    DllCall("DeleteDC", "Ptr", memory)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", dc)
+    if (CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0x11)
 }
 '''
 
@@ -3985,13 +4396,81 @@ def runtime_checks(source, ahk):
         assert not any(key in (0x41, 0x49, 0x4B) for _, _, key in rows), f"Unexpected FN/club key leak: {rows}"
         assert any(key == 0x27 for _, _, key in rows), "Arrow was not received"
         assert any(key == 0x11 for _, _, key in rows) and any(key == 0x4D for _, _, key in rows), "Ctrl+M was not received"
-        assert not any(key in (0x43, 0x25) for _, _, key in rows), f"FN + Tee Left / Aim Left leaked their own keys: {rows}"
+        # v5.4.1: FN + Heat Map = Club Throw (Shift+C), FN + Tee Right =
+        # Green Grid (G), between the F11 / F12 markers
+        key_downs = [i for i, (_, message, key) in enumerate(rows) if message in (0x100, 0x104)]
+        i7 = next((i for i in key_downs if rows[i][2] == 0x7A), None)
+        i9 = next((i for i in key_downs if rows[i][2] == 0x7B and i7 is not None and i > i7), None)
+        assert i7 is not None and i9 is not None, f"F11 / F12 markers around Club Throw and Green Grid: {rows}"
+        seg = rows[i7 + 1:i9]
+        shift_down, shift_at, c_down, g_down = False, 0, None, None
+        c_presses, g_presses = [], []
+        for tick, message, key in seg:
+            down, up = message in (0x100, 0x104), message in (0x101, 0x105)
+            if key in (0x10, 0xA0, 0xA1):
+                if down and not shift_down:
+                    shift_at = tick
+                shift_down = True if down else (False if up else shift_down)
+            elif key == 0x43 and down and c_down is None:
+                c_down = (tick, shift_down, tick - shift_at)
+            elif key == 0x43 and up and c_down is not None:
+                c_presses.append((tick - c_down[0], c_down[1], c_down[2]))
+                c_down = None
+            elif key == 0x47 and down and g_down is None:
+                g_down = tick
+            elif key == 0x47 and up and g_down is not None:
+                g_presses.append(tick - g_down)
+                g_down = None
+        assert len(c_presses) == 1 and c_presses[0][1] and c_presses[0][0] >= 40, f"Club Throw: one C under Shift, held 40 ms or more: {c_presses}, {seg}"
+        assert len(g_presses) == 1 and g_presses[0] >= 40, f"Green Grid: one G held 40 ms or more: {g_presses}, {seg}"
+        assert not any(key in (0x41, 0x56, 0x59) for _, _, key in seg), f"FN + Heat Map / Tee Right leaked the box's own A, V or Y: {seg}"
+        print(f"PASS: FN + Heat Map gave GSPro Shift+C as a normal press (C held {c_presses[0][0]} ms, Shift down {c_presses[0][2]} ms before it); FN + Tee Right gave G (held {g_presses[0]} ms)")
+        rest = rows[:i7] + rows[i9:]
+        assert not any(key in (0x43, 0x25) for _, _, key in rest), f"FN + Tee Left / Aim Left leaked their own keys: {rows}"
         downs = [key for _, message, key in rows if message in (0x100, 0x104)]
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
-        m_taps = [duration for key, duration in durations if key == 0x4D]
-        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game must be a normal press (40 ms or more): {m_taps}"
+        # v5.4.1: between each F13 and F14 mapping was OFF: every Ctrl+M
+        # there reached the game as it was sent (not this program's 60 ms
+        # press); the one from another process in one instant is there.
+        off_pairs, i13 = [], None
+        for i, (_, message, key) in enumerate(rows):
+            if message not in (0x100, 0x104):
+                continue
+            if key == 0x7C and i13 is None:
+                i13 = i
+            elif key == 0x7D and i13 is not None:
+                off_pairs.append((i13, i))
+                i13 = None
+        assert len(off_pairs) >= 2, f"F13 / F14 markers around the Ctrl+M presses with mapping OFF: {off_pairs}"
+        off_segments, outside, last = [], [], 0
+        for a13, a14 in off_pairs:
+            outside += rows[last:a13]
+            last = a14 + 1
+            seg_held, seg_downs, seg_ctrl = [], {}, False
+            for tick, message, key in rows[a13 + 1:a14]:
+                down, up = message in (0x100, 0x104), message in (0x101, 0x105)
+                if key == 0x11:
+                    seg_ctrl = True if down else (False if up else seg_ctrl)
+                elif key == 0x4D and down:
+                    seg_downs[key] = (tick, seg_ctrl)
+                elif key == 0x4D and up and key in seg_downs:
+                    seg_held.append((tick - seg_downs[key][0], seg_downs.pop(key)[1]))
+            off_segments.append(seg_held)
+        outside += rows[last:]
+        off_all = [h for seg in off_segments for h in seg]
+        assert any(len(seg) == 1 for seg in off_segments) and all(ctrl and held < 30 for held, ctrl in off_all), f"Mapping OFF: Ctrl+M reaches the game as the keyboard sent it (M under Ctrl, held under 30 ms, not taken and sent again): {off_segments}"
+        print(f"PASS: with Button Mapping OFF Ctrl+M reached the game as it was sent (M held {[h for h, _ in off_all]} ms), not taken and given out again")
+        o_downs, m_taps = {}, []
+        for tick, message, key in outside:
+            if key != 0x4D:
+                continue
+            if message in (0x100, 0x104):
+                o_downs.setdefault(key, tick)
+            elif key in o_downs:
+                m_taps.append(tick - o_downs.pop(key))
+        assert m_taps and all(duration >= 40 for duration in m_taps), f"Every M that reached the game with mapping ON must be a normal press (40 ms or more): {m_taps}"
         print(f"PASS: the box's Ctrl+M reached the game as a normal press every time (M held {m_taps} ms); no number or Enter followed it without the relief list")
         assert 0x75 in downs and 0x76 in downs, f"F6 / F7 markers around the scramble take: {downs}"
         take = downs[downs.index(0x75) + 1:downs.index(0x76)]
@@ -4122,6 +4601,9 @@ def runtime_checks(source, ahk):
             except subprocess.TimeoutExpired:
                 returncode, output = -1, "timed out"
             notes = (work / "scramble-checks.txt").read_text(encoding="utf-8-sig") if (work / "scramble-checks.txt").exists() else "No relief reads recorded"
+            (ROOT / "verification").mkdir(exist_ok=True)
+            for render in work.glob("render-*.bmp"):
+                shutil.copy2(render, ROOT / "verification" / render.name)
             print(notes)
             annotate("notice", "GSPro 4 relief screenshots", notes)
             report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"

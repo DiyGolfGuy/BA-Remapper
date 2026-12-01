@@ -13,6 +13,8 @@
   - `relief-ob-mulligan.jpg`: out of bounds with two choices (1 REHIT, 2 MULLIGAN), headed YOUR OPTIONS.
   - `scout-fairway.jpg`, `scout-clubs.jpg`, `scout-green-grid.jpg`: GSPro's SCOUT screen (opened by J): the plain bar, with CLUBS' distance arcs, and at the green after GO TO PIN with the grid on. The player's name on the red banner (top left) is painted over with the banner's red; nothing else is changed.
   ReliefShotSmoke reads the relief ones as captured and shrunk to 2560, 1920 and 1280 wide, and shows them on screen (shot 29); the SCOUT ones are read as captured and at six sizes down to 1024 wide, and shown on screen (shot 28).
+- `relief-ob-red.jpg`: Bruce's own screenshot of 2026-12-01 (3417 x 2125, PNG saved as JPEG quality 92 without colour subsampling - with it the panel's navy shifts enough to change the look): out of bounds among houses, GSPro's red tint over the OB ground, two choices (1 REHIT, 2 MULLIGAN). On v5.4.0 the sheet did not come up on this screen until he aimed left. No names on it.
+- `relief-ob-red-nolist.jpg`: the same screenshot with the list's box filled with the scene just right of it (same rows) - the red view before the list comes up. Edited, made for shot 29's fly-in.
 - Not in this folder on purpose: Bruce's scramble screenshots of 2026-11-30, which show other players' names. Do not add them without the names replaced.
 
 `tests/verify_remapper.py` (RealShotSmoke) reads every file with the real Windows reader and checks the card count, the pick and the highlight frame against the card edges.
