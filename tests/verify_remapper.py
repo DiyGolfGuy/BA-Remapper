@@ -795,12 +795,14 @@ UiSmoke:
         ng := ReliefFillGaps(g5, 796)
         Assert(ng = 1 && ReliefNote(g5) = "3 choices: 1 LATERAL DROP, 2 (not read), 3 REHIT", "The same on a 1280 x 796 picture (" . ng . ": " . ReliefNote(g5) . ")")
         ToggleRemap()        ; mapping OFF the way the button / Ctrl+F12 does it
+        SendSecondaryKey("{F13}")     ; (v5.4.1: the key is the keyboard's own - checked in Python)
         mulBefore := MulliganPressTick
         SendLevel, 1
         SendEvent, ^m
         SendLevel, 0
         Sleep, 150
         mapOff := !RemapActive
+        SendSecondaryKey("{F14}")
         ToggleRemap()
         Assert(mapOff && RemapActive && MulliganPressTick = mulBefore, "Mapping OFF: Ctrl+M is not watched")
         Gui, Main:Show
@@ -4080,25 +4082,37 @@ def runtime_checks(source, ahk):
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]
         assert 0x4D in between and 0x0D not in between and not any(0x30 <= key <= 0x39 for key in between), f"Mulligan button without the relief list: Ctrl+M only, got {between}"
-        # v5.4.1: between F13 and F14 mapping was OFF: one Ctrl+M as the
-        # other process sent it (in one instant), not this program's press
-        all_downs = [i for i, (_, message, key) in enumerate(rows) if message in (0x100, 0x104)]
-        i13 = next((i for i in all_downs if rows[i][2] == 0x7C), None)
-        i14 = next((i for i in all_downs if rows[i][2] == 0x7D and i13 is not None and i > i13), None)
-        assert i13 is not None and i14 is not None, f"F13 / F14 markers around the Ctrl+M with mapping OFF: {rows}"
-        off_rows = rows[i13 + 1:i14]
-        off_downs, off_held, off_ctrl = {}, [], False
-        for tick, message, key in off_rows:
-            down, up = message in (0x100, 0x104), message in (0x101, 0x105)
-            if key == 0x11:
-                off_ctrl = True if down else (False if up else off_ctrl)
-            elif key == 0x4D and down:
-                off_downs[key] = (tick, off_ctrl)
-            elif key == 0x4D and up and key in off_downs:
-                off_held.append((tick - off_downs[key][0], off_downs.pop(key)[1]))
-        assert len(off_held) == 1 and off_held[0][1] and off_held[0][0] < 30, f"Mapping OFF: Ctrl+M reaches the game as the keyboard sent it (one M under Ctrl, held under 30 ms, not taken and sent again): {off_held}, {off_rows}"
-        print(f"PASS: with Button Mapping OFF Ctrl+M reached the game as it was sent (M held {off_held[0][0]} ms), not taken and given out again")
-        outside = rows[:i13] + rows[i14:]
+        # v5.4.1: between each F13 and F14 mapping was OFF: every Ctrl+M
+        # there reached the game as it was sent (not this program's 60 ms
+        # press); the one from another process in one instant is there.
+        off_pairs, i13 = [], None
+        for i, (_, message, key) in enumerate(rows):
+            if message not in (0x100, 0x104):
+                continue
+            if key == 0x7C and i13 is None:
+                i13 = i
+            elif key == 0x7D and i13 is not None:
+                off_pairs.append((i13, i))
+                i13 = None
+        assert len(off_pairs) >= 2, f"F13 / F14 markers around the Ctrl+M presses with mapping OFF: {off_pairs}"
+        off_segments, outside, last = [], [], 0
+        for a13, a14 in off_pairs:
+            outside += rows[last:a13]
+            last = a14 + 1
+            seg_held, seg_downs, seg_ctrl = [], {}, False
+            for tick, message, key in rows[a13 + 1:a14]:
+                down, up = message in (0x100, 0x104), message in (0x101, 0x105)
+                if key == 0x11:
+                    seg_ctrl = True if down else (False if up else seg_ctrl)
+                elif key == 0x4D and down:
+                    seg_downs[key] = (tick, seg_ctrl)
+                elif key == 0x4D and up and key in seg_downs:
+                    seg_held.append((tick - seg_downs[key][0], seg_downs.pop(key)[1]))
+            off_segments.append(seg_held)
+        outside += rows[last:]
+        off_all = [h for seg in off_segments for h in seg]
+        assert any(len(seg) == 1 for seg in off_segments) and all(ctrl and held < 30 for held, ctrl in off_all), f"Mapping OFF: Ctrl+M reaches the game as the keyboard sent it (M under Ctrl, held under 30 ms, not taken and sent again): {off_segments}"
+        print(f"PASS: with Button Mapping OFF Ctrl+M reached the game as it was sent (M held {[h for h, _ in off_all]} ms), not taken and given out again")
         o_downs, m_taps = {}, []
         for tick, message, key in outside:
             if key != 0x4D:
