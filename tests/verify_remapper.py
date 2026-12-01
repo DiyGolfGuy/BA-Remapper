@@ -772,18 +772,26 @@ UiSmoke:
         ; Real keystrokes from another process: Win+J, U then Pause, J
         ; then a Win tap, and Win held around a 60 ms J.
         ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}"
-        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x5B, 1], [0x4A, 0], [0x4A, 2], [0x5B, 3]])`nSleep, 300`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 300`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 1], [0x5B, 3]])`nSleep, 300`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x84, 0], [0x84, 2]])`nSleep, 50`nKeys([[0x5B, 1], [0x4A, 0], [0x4A, 2], [0x5B, 3]])`nSleep, 300`nKeys([[0x85, 0], [0x85, 2]])`nSleep, 50`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 300`nKeys([[0x86, 0], [0x86, 2]])`nSleep, 50`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 1], [0x5B, 3]])`nSleep, 300`nKeys([[0x87, 0], [0x87, 2]])`nSleep, 50`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
         Sleep, 400
         SendSecondaryKey("{F6}")
         Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap7.ahk", , , tapPid
-        Sleep, 2600
+        Sleep, 3000
         SendSecondaryKey("{F2}")
         Sleep, 200
         ProfPrimary.Delete("shotcam")
         ProfPrimary.Delete("putt")
         kc := KeyDownCounts(A_ScriptDir . "\events.txt")
         kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", J " . kc[74] . ", U " . kc[85] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19]
-        FileAppend, % "NOTE: the box's Windows key with Shot Cam and Pause after Putt (real keystrokes): GSPro's stand-in got " . kcText . "`n", % A_ScriptDir . "\checks.txt"
+        FileAppend, % "NOTE: the box's Windows key with Shot Cam and Pause after Putt (real keystrokes; F21 Win+J, F22 U Pause, F23 J then Win tap, F24 Win held round J): GSPro's stand-in got " . kcText . " - in order: " . KeyEventList(A_ScriptDir . "\events.txt") . "`n", % A_ScriptDir . "\checks.txt"
+        FileRead, trace7, % ConfigDir . "\ocr_trace.txt"
+        tr7 := ""
+        Loop, Parse, trace7, `n, `r
+        {
+            if (InStr(A_LoopField, "(shotcam)") || InStr(A_LoopField, "(putt)"))
+                tr7 .= A_LoopField . " | "
+        }
+        FileAppend, % "NOTE: the trace's Shot Cam / Putt lines: " . SubStr(tr7, -1500) . "`n", % A_ScriptDir . "\checks.txt"
         Assert(kc[130] = 3 && kc[131] = 1 && !kc[74] && !kc[85] && !kc[91] && !kc[92] && !kc[19], "The box's Windows key with Shot Cam and Pause after Putt: this program still handles Shot Cam (three times) and Putt, and GSPro never gets the Windows key or Pause (" . kcText . ")")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
@@ -1165,6 +1173,34 @@ KeyDownCounts(file) {
             c[ev[3] + 0] := (c.HasKey(ev[3] + 0) ? c[ev[3] + 0] : 0) + 1
     }
     return c
+}
+
+; Every key event between the last F6 and the next F2, in order:
+; "F19+ 12" = F19 down 12 ms after F6 ("-" up, "s" a system key).
+KeyEventList(file) {
+    static names := {130: "F19", 131: "F20", 132: "F21", 133: "F22", 134: "F23", 135: "F24", 74: "J", 85: "U", 91: "LWin", 92: "RWin", 19: "Pause", 17: "Ctrl", 162: "LCtrl", 163: "RCtrl", 255: "vkFF", 232: "vkE8"}
+    FileRead, klEvents, %file%
+    out := "", on := false, t0 := 0
+    Loop, Parse, klEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260)
+        if (ev[3] = 117 && dn) {
+            out := "", on := true, t0 := ev[1]
+            continue
+        }
+        if (ev[3] = 113) {
+            on := false
+            continue
+        }
+        if (!on)
+            continue
+        k := ev[3] + 0
+        out .= (names.HasKey(k) ? names[k] : "vk" . k) . (dn ? "+" : "-") . ((ev[2] = 260 || ev[2] = 261) ? "s" : "") . " " . (ev[1] - t0) . ", "
+    }
+    return out
 }
 
 TapParse(file) {
