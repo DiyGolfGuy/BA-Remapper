@@ -2,7 +2,7 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.4.0.md](WEBSITE-UPDATE-5.4.0.md). Nothing here asks for emails, payments or any other change. Written 2026-12-01 by the Claude Code session that built 5.4.1.
 
-**Status: STAGED, NOT RELEASED.** Built and tested on PR #16 (head `6ad5276`: tests passed at 100% and 150% Windows scale, and the release build with publishing off passed, including the upgrade over 5.0.9), held for Bruce's word (he may add more fixes first). Do not change the store for 5.4.1 until this line says RELEASED and the release facts below are filled in from the published files.
+**Status: RELEASED 2026-12-01** on Bruce's word ("Let's get that new one out ... So I can sync it from my website", 14:58). Source: squash commit `5cdfbfbe788ee2e36aace4ebbaee12931b28d667` (PR #16); release workflow run 46743844713 passed (tests, installer, upgrade over 5.0.9, packages). The public files below were downloaded again after publication and match their published SHA-256; the app inside says 5.4.1.
 
 ## Do this, in order (after the release)
 
@@ -11,15 +11,15 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 3. **Anything that shows a version, date, file size or checksum** takes its value from the table.
 4. **No email** goes out for this update unless Bruce asks for one.
 
-## Release facts (filled in at release)
+## Release facts
 
 | | |
 |---|---|
 | Version | **5.4.1** |
-| Released | not yet |
-| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.1 (not live yet) |
-| Setup | `BARemapper_Setup_v5.4.1.zip` - size and SHA-256 at release |
-| Portable | `BARemapper_v5.4.1_portable.zip` - size and SHA-256 at release |
+| Released | 2026-12-01 (21:11 UTC, 3:11 pm Central) |
+| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.1 (marked latest) |
+| Setup | `BARemapper_Setup_v5.4.1.zip`, 1,384,022 bytes, SHA-256 `e88c9046fc6bca5555e5ee8f6c766d5e741f52c0293ebe911864a074327d79b6` |
+| Portable | `BARemapper_v5.4.1_portable.zip`, 1,438,306 bytes, SHA-256 `5550b4b77adaf63de3d013aa7b0dde11b27e11359322763ea1b93a03d4bccd36` |
 | Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
 | Upgrade | Run the new setup over the old version; profiles and settings are kept. |
 
@@ -53,7 +53,7 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 ## Keep the claims accurate
 
-- Tested by the AI on Windows CI (run ids added at release), with Bruce's own GSPro screenshots in a window that stands in for GSPro. That is not a bay: do not write that anything new in 5.4.1 was tested on a bay until Bruce says so.
+- Tested by the AI on Windows CI (PR check 142837722500; release run 46743844713), with Bruce's own GSPro screenshots in a window that stands in for GSPro. That is not a bay: do not write that anything new in 5.4.1 was tested on a bay until Bruce says so.
 - The red-tint change is tested on Bruce's screenshot of that list, with a moving red view drawn from it before the list. The bay problem itself was not reproduced; do not call it fixed until Bruce says so.
 - SCOUT's turn and zoom directions follow GSPro's own keys (Q / E, mouse wheel); not yet confirmed on a bay.
 - Club Throw is GSPro's Shift+C. GSPro decides when a throw is allowed; do not promise it works on every shot.
