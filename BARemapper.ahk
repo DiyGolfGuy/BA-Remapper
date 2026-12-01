@@ -10632,7 +10632,16 @@ ScreenJobSet(scr, btnId, job) {
     UpdateBuilderLabels()
     GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - " . ScreenJobText(scr, job) . "  (saved)"
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+    BuilderScreenBasicSync()
     return true
+}
+
+; "Use Basic Layout" can be pressed when the screen shown is this
+; profile's own layout.
+BuilderScreenBasicSync() {
+    global BuilderScreen, ActiveProfile
+    basicOk := (!IsPresetProfile(ActiveProfile) && BuilderScreen != "" && BuilderScreen != "play" && ScreenCustom(BuilderScreen)) ? 1 : 0
+    GuiControl, Builder:Enable%basicOk%, BuilderScreenBasic
 }
 
 ; A screen back to its Basic layout.
@@ -10645,6 +10654,7 @@ ScreenUseBasic(scr) {
     SaveProfile(ActiveProfile)
     UpdateBuilderLabels()
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+    BuilderScreenBasicSync()
     return true
 }
 
@@ -10755,9 +10765,7 @@ RefreshBuilderPresetControls() {
     editable := !IsPresetProfile(ActiveProfile)
     GuiControl, Builder:Enable%editable%, FnChoice
     GuiControl, Builder:Enable%editable%, BuilderResetBtn
-    global BuilderScreen
-    basicOk := editable && BuilderScreen != "play" && ScreenCustom(BuilderScreen)
-    GuiControl, Builder:Enable%basicOk%, BuilderScreenBasic
+    BuilderScreenBasicSync()
     controls := "BtnHeatmap|BtnPutt|BtnFlyover|BtnClubup|BtnClubdown|BtnLeft|BtnRight|BtnUp|BtnDown|BtnResetaim|BtnTeeleft|BtnTeeright|BtnShotcam"
     Loop, Parse, controls, |
         GuiControl, Builder:Enable%editable%, %A_LoopField%
