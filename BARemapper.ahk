@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.4.0
+;@Ahk2Exe-SetVersion 5.4.1
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -19,10 +19,10 @@ CoordMode, Mouse, Screen
 DllCall("SetProcessDPIAware")
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.0
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.1
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
 ;
-;  CHANGES IN THE NEXT UPDATE  (in preparation, not released)
+;  CHANGES IN v5.4.1  (staged Dec 1 2026; released only on Bruce's word)
 ;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
 ;    it even then and gave it out again (a quarter second late in
 ;    another program; a second Ctrl+M within 0.3 s dropped).  The
@@ -516,7 +516,7 @@ DllCall("SetProcessDPIAware")
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.4.0"
+AppVersion := "5.4.1"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
