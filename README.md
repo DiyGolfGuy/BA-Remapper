@@ -87,6 +87,8 @@ Select **Basic Secondary** from the profile dropdown and the yellow print on the
 | AIM DOWN | Move Back |
 | AIM LEFT | Next Option |
 | AIM RIGHT | Drop Ball / Rehit |
+| TEE RIGHT | Green Grid (G) — not printed on the box; shown on the cheat sheet |
+| HEAT MAP | Club Throw (Shift+C) — not printed on the box; shown on the cheat sheet |
 
 The preset is locked so it always matches the print — it can't be edited, reset, or renamed. Its **Restore** button restores that preset only. To customize, use **Customize a Copy** to keep its working functions in an editable profile; **New Blank** starts with no secondaries.
 

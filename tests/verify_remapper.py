@@ -277,6 +277,21 @@ UiSmoke:
             HandleBoxKeyUp("k")
             HandleBoxKeyUp("a")
         }
+        ; v5.4.1 (Bruce): FN + Heat Map = Club Throw (Shift+C), FN + Tee
+        ; Right = Green Grid (G) - each a normal press, between the
+        ; F11 / F12 markers (checked in Python: one C under Shift
+        ; and one G, each held 40 ms or more; no Y, V or A of the box).
+        SwapIK := false
+        Assert(SecType["heatmap"] = "key" && SecValue["heatmap"] = "+c" && SecType["teeright"] = "key" && SecValue["teeright"] = "g" && SecValue["clubup"] = "b" && SecValue["clubdown"] = "b", "Basic Secondary: Club Throw on Heat Map, Green Grid on Tee Right, Clear View still on both club buttons")
+        Assert(YellowSecName("heatmap") = "CLUB THROW" && YellowSecName("teeright") = "GREEN GRID" && SecondaryLongName("heatmap") = "Club Throw (Shift+C)" && KeyValid("+c"), "The sheet prints CLUB THROW and GREEN GRID (" . YellowSecName("heatmap") . " / " . YellowSecName("teeright") . " / " . SecondaryLongName("heatmap") . ")")
+        SendSecondaryKey("{F11}")
+        HandleBoxKeyDown("a")
+        HandleBoxKeyDown("y")
+        HandleBoxKeyUp("y")
+        HandleBoxKeyDown("v")
+        HandleBoxKeyUp("v")
+        HandleBoxKeyUp("a")
+        SendSecondaryKey("{F12}")
         Assert(!FnIsDown, "FN released without stale state")
         Assert(SendSecondaryKey("{Right}"), "Arrow hotkey sent")
         Assert(SendSecondaryKey("^m"), "Compound Ctrl+M hotkey sent")
@@ -3985,7 +4000,37 @@ def runtime_checks(source, ahk):
         assert not any(key in (0x41, 0x49, 0x4B) for _, _, key in rows), f"Unexpected FN/club key leak: {rows}"
         assert any(key == 0x27 for _, _, key in rows), "Arrow was not received"
         assert any(key == 0x11 for _, _, key in rows) and any(key == 0x4D for _, _, key in rows), "Ctrl+M was not received"
-        assert not any(key in (0x43, 0x25) for _, _, key in rows), f"FN + Tee Left / Aim Left leaked their own keys: {rows}"
+        # v5.4.1: FN + Heat Map = Club Throw (Shift+C), FN + Tee Right =
+        # Green Grid (G), between the F11 / F12 markers
+        key_downs = [i for i, (_, message, key) in enumerate(rows) if message in (0x100, 0x104)]
+        i7 = next((i for i in key_downs if rows[i][2] == 0x7A), None)
+        i9 = next((i for i in key_downs if rows[i][2] == 0x7B and i7 is not None and i > i7), None)
+        assert i7 is not None and i9 is not None, f"F11 / F12 markers around Club Throw and Green Grid: {rows}"
+        seg = rows[i7 + 1:i9]
+        shift_down, shift_at, c_down, g_down = False, 0, None, None
+        c_presses, g_presses = [], []
+        for tick, message, key in seg:
+            down, up = message in (0x100, 0x104), message in (0x101, 0x105)
+            if key in (0x10, 0xA0, 0xA1):
+                if down and not shift_down:
+                    shift_at = tick
+                shift_down = True if down else (False if up else shift_down)
+            elif key == 0x43 and down and c_down is None:
+                c_down = (tick, shift_down, tick - shift_at)
+            elif key == 0x43 and up and c_down is not None:
+                c_presses.append((tick - c_down[0], c_down[1], c_down[2]))
+                c_down = None
+            elif key == 0x47 and down and g_down is None:
+                g_down = tick
+            elif key == 0x47 and up and g_down is not None:
+                g_presses.append(tick - g_down)
+                g_down = None
+        assert len(c_presses) == 1 and c_presses[0][1] and c_presses[0][0] >= 40, f"Club Throw: one C under Shift, held 40 ms or more: {c_presses}, {seg}"
+        assert len(g_presses) == 1 and g_presses[0] >= 40, f"Green Grid: one G held 40 ms or more: {g_presses}, {seg}"
+        assert not any(key in (0x41, 0x56, 0x59) for _, _, key in seg), f"FN + Heat Map / Tee Right leaked the box's own A, V or Y: {seg}"
+        print(f"PASS: FN + Heat Map gave GSPro Shift+C as a normal press (C held {c_presses[0][0]} ms, Shift down {c_presses[0][2]} ms before it); FN + Tee Right gave G (held {g_presses[0]} ms)")
+        rest = rows[:i7] + rows[i9:]
+        assert not any(key in (0x43, 0x25) for _, _, key in rest), f"FN + Tee Left / Aim Left leaked their own keys: {rows}"
         downs = [key for _, message, key in rows if message in (0x100, 0x104)]
         assert 0x77 in downs and 0x78 in downs, f"F8 / F9 markers around the Mulligan press: {downs}"
         between = downs[downs.index(0x77) + 1:downs.index(0x78)]

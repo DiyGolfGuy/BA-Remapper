@@ -22,6 +22,15 @@ DllCall("SetProcessDPIAware")
 ;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.0
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
 ;
+;  CHANGES IN THE NEXT UPDATE  (in preparation, not released)
+;  - Basic Secondary (Bruce, Nov 30 2026, evening): FN + Tee Right =
+;    Green Grid (G); FN + Heat Map = Club Throw (Shift+C), "a new
+;    thing people want for fun" in GSPro - GSPro decides when a throw
+;    is allowed.  Not on a club button: Clear View stays on both club
+;    buttons (v5.0.9, his bays' boxes send I and K the other way
+;    round).  Neither is printed on the box; the cheat sheet shows
+;    both.  Each goes out as a normal press (Shift down, then C).
+;
 ;  CHANGES IN v5.4.0  (Bruce on the bay, Nov 30 2026)
 ;  - The relief sheet still stayed up over the tee after Mulligan or
 ;    Enter.  GSPro does not take the list away in the instant of the
@@ -539,7 +548,7 @@ GSProActions := "None|"
     . "8 - Go To Ball (practice)|9 - Previous Hole (practice)|0 - Next Hole (practice)|"
     . "F1 - Clear Tracer|F3 - Aimpoint|F5 - Free Look|"
     . "F8 - Console (short)|F9 - Console (tall)|F11 - Fullscreen|"
-    . "Tab - Shortcuts / Keyboard|Ctrl+M - Mulligan|Space - Fast Forward|"
+    . "Tab - Shortcuts / Keyboard|Ctrl+M - Mulligan|Shift+C - Club Throw|Space - Fast Forward|"
     . "Esc - Show UI|- (Minus) - Sound Off|= (Equals / Plus) - Sound On|"
     . "E - Rotate Map (relief list)|"
     . "Up Arrow|Down Arrow|Left Arrow|Right Arrow|"
@@ -591,6 +600,7 @@ GSProKeyMap["F3 - Aimpoint"]         := "{F3}"
 GSProKeyMap["F5 - Free Look"]        := "{F5}"
 GSProKeyMap["Tab - Shortcuts / Keyboard"] := "{Tab}"
 GSProKeyMap["Ctrl+M - Mulligan"]     := "^m"
+GSProKeyMap["Shift+C - Club Throw"]  := "+c"     ; GSPro, Nov 2026 (Bruce)
 GSProKeyMap["Space - Fast Forward"]  := "{Space}"
 GSProKeyMap["Up Arrow"]              := "{Up}"
 GSProKeyMap["Down Arrow"]            := "{Down}"
@@ -2312,6 +2322,11 @@ MigrateBlankDefault() {
 ;                           whichever way the box's club buttons
 ;                           are wired, Swap ticked or not)
 ;    FN + TEE LEFT (C)   -> OB Rehit          (Smart Click)
+;    FN + TEE RIGHT (V)  -> Green Grid (G)    (v5.4.1, Bruce)
+;    FN + HEAT MAP (Y)   -> Club Throw (Shift+C)  (v5.4.1, Bruce:
+;                           "a new thing people want for fun";
+;                           not on a club button, so Clear View
+;                           stays on both of them - see v5.0.9)
 ;    FN + AIM UP         -> Move Forward      (Smart Click)
 ;    FN + AIM DOWN       -> Move Back         (Smart Click)
 ;    FN + AIM LEFT       -> Next Option       (Smart Click)
@@ -2340,6 +2355,10 @@ SeedPresetProfiles() {
         st := "none", sv := ""
         if (id = "clubdown" || id = "clubup") {
             st := "key",  sv := "b"
+        } else if (id = "teeright") {
+            st := "key",  sv := "g"
+        } else if (id = "heatmap") {
+            st := "key",  sv := "+c"
         } else if (id = "teeleft") {
             st := "ocr",  sv := "Rehit"
         } else if (id = "up") {
@@ -9250,7 +9269,9 @@ ShowHelp:
     yellow print on your control box just works - zero
     programming: Clear View on Club Down (and Club Up), OB
     Rehit on Tee Left, Move Forward/Back on Aim Up/Down, Next Option on
-    Aim Left, Drop Ball / Rehit on Aim Right.
+    Aim Left, Drop Ball / Rehit on Aim Right.  Not printed on the
+    box, shown on the cheat sheet: Green Grid on Tee Right and
+    Club Throw (Shift+C) on Heat Map.
     Basic Secondary is locked - it cannot be edited, reset,
     or renamed, so it always works exactly like the print on
     the box. To customize, choose Customize a Copy. This keeps
