@@ -2018,7 +2018,8 @@ ReliefShotSmoke:
             , ["relief-penalty-mulligan.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 4, "3 {Enter}", "1", "", "", 1565, 2033, 1]
             , ["relief-preview-lateral.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 0, 0, 1]
             , ["relief-preview-flagline.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 2, "3 {Enter}", "3", "f", "b", 0, 0, 1]
-            , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]]
+            , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]
+            , ["relief-ob-red.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1566, 2031, 1]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -2033,6 +2034,7 @@ ReliefShotSmoke:
         for i, f in ["relief-penalty-lateral.jpg", "relief-penalty-flagline.jpg", "relief-penalty-rehit.jpg", "relief-penalty-mulligan.jpg", "relief-preview-lateral.jpg", "relief-preview-flagline.jpg"]
             more[f] := more["relief-water-mulligan.jpg"]
         more["relief-ob-mulligan.jpg"] := "1 {Enter}|2 {Enter}||||2 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
+        more["relief-ob-red.jpg"] := more["relief-ob-mulligan.jpg"]
         ; v5.2.1 cheat sheet labels [Drop Ball, Next Option, Move Forward, Move Back, OB Rehit] and the Mulligan button's follow-up
         labels := {}
         labels["relief-water-lateral.jpg"] := "ENTER: LATERAL|NEXT: 2 FLAG LINE|||REHIT + ENTER|mulligan:"
@@ -2052,6 +2054,7 @@ ReliefShotSmoke:
         labels["relief-preview-lateral.jpg"] := labels["relief-penalty-lateral.jpg"]
         labels["relief-preview-flagline.jpg"] := labels["relief-penalty-flagline.jpg"]
         labels["relief-ob-mulligan.jpg"] := "ENTER: REHIT|NEXT: 2 MULLIGAN|||REHIT + ENTER|mulligan:2 {Enter}"
+        labels["relief-ob-red.jpg"] := labels["relief-ob-mulligan.jpg"]
         for i, s in shots {
             src := LoadPicture(dir . "\" . s[1])
             VarSetCapacity(bm, 32, 0)
@@ -3101,7 +3104,7 @@ ReliefShotSmoke:
                 ; picture's width and 1.2% of its height of the word's
                 ; middle; the button is 7.8% wide and 4.4% tall)
                 for ci, cs in [["relief-penalty-lateral.jpg", "right=ENTER: LATERAL", 0.45802, 0.95480], ["relief-penalty-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-penalty-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-penalty-rehit.jpg", "right=ENTER: REHIT", 0.45688, 0.95260], ["relief-preview-lateral.jpg", "right=ENTER: LATERAL"]
-                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"]] {
+                    , ["relief-preview-flagline.jpg", "right=ENTER: FLAG LINE"], ["relief-ob-mulligan.jpg", "right=ENTER: REHIT", 0.45768, 0.95267], ["relief-dropzone.jpg", "right=ENTER: DROP ZONE"], ["relief-dropzone-mulligan.jpg", "right=ENTER: MULLIGAN"], ["relief-ob-red.jpg", "right=ENTER: REHIT", 0.45800, 0.95500]] {
                     src := LoadPicture(dir . "\" . cs[1])
                     VarSetCapacity(bm, 32, 0)
                     DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
@@ -3140,6 +3143,48 @@ ReliefShotSmoke:
                     crsLog .= cs[1] . ": sheet up in " . upMs . " ms (" . upOk . ")" . upText . rcNote . ", gone in " . goneMs . " ms; "
                     Sleep, 1200
                 }
+                ; Bruce on the bay, 2026-12-01 (v5.4.0): out of bounds in a
+                ; neighbourhood, GSPro's red tint over the OB ground - "the
+                ; cheat sheet did not come up. i moved left a littel and it
+                ; came up".  The red scene alone has dark flat paint in the
+                ; corner (a third of the samples asked on his screenshot),
+                ; so the watch reads it while GSPro flies to the ball and
+                ; finds no list, and every read in vain made it wait
+                ; longer.  Here: the red scene without the list, moving for
+                ; 2.8 s (8 views, as GSPro's camera settles), then the list
+                ; - the sheet must be up within 2.5 s.
+                src := LoadPicture(dir . "\relief-ob-red-nolist.jpg")
+                VarSetCapacity(bm, 32, 0)
+                DllCall("GetObject", "Ptr", src, "Int", A_PtrSize = 8 ? 32 : 24, "Ptr", &bm)
+                rW := NumGet(bm, 4, "Int"), rH := NumGet(bm, 8, "Int")
+                FileGetSize, redTraceAt, % ConfigDir . "\ocr_trace.txt"
+                Loop, 8 {
+                    fb := ShotScaledFrom(src, (8 - A_Index) * 30, (8 - A_Index) * 18, rW - 240, rH - 144, sw, sh)
+                    GuiControl, Shot:, Static1, HBITMAP:%fb%
+                    Sleep, 350
+                }
+                DllCall("DeleteObject", "Ptr", src)
+                holdLeft := Round(Max(ReliefWatchHold - A_TickCount, 0) / 1000, 1), retryLeft := Round(Max(ReliefWatchRetry - A_TickCount, 0) / 1000, 1)
+                src := LoadPicture(dir . "\relief-ob-red.jpg")
+                lb := ShotScaled(src, rW, rH, sw, sh)
+                DllCall("DeleteObject", "Ptr", src)
+                GuiControl, Shot:, Static1, HBITMAP:%lb%
+                t1 := A_TickCount
+                while (!(ReliefWatchUp && CheatVisible && InStr(CheatShownText, "right=ENTER: REHIT")) && A_TickCount - t1 < 15000)
+                    Sleep, 50
+                redMs := A_TickCount - t1
+                redOk := (ReliefWatchUp && CheatVisible && redMs <= 2500) ? 1 : 0
+                FileRead, redTrace, % ConfigDir . "\ocr_trace.txt"
+                redTrace := SubStr(redTrace, redTraceAt + 1)
+                StrReplace(redTrace, "the corner was read, no list", "", redReads)
+                rv := G4Picture(sw, sh, [], [], 0, 8, false).hbm
+                GuiControl, Shot:, Static1, HBITMAP:%rv%
+                t2 := A_TickCount
+                while ((ReliefWatchUp || CheatVisible) && A_TickCount - t2 < 8000)
+                    Sleep, 50
+                if (!redOk)
+                    crsBad += 1
+                crsLog .= "OB with the red tint after 2.8 s of the red scene moving (" . redReads . " reads in vain, the next read was " . holdLeft . " s / " . retryLeft . " s away): sheet up in " . redMs . " ms (" . redOk . "), gone in " . (A_TickCount - t2) . " ms; "
                 ok := quiet && !crsBad
                 ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ", Bruce's relief lists of 2026-11-30 (other courses and holes), the round's view in between (quiet first: " . quiet . "): " . crsLog)
                 if (!ok)
@@ -4148,6 +4193,26 @@ ShotScaled(src, W, H, tw, th) {
     DllCall("SetStretchBltMode", "Ptr", ddc, "Int", 4)
     DllCall("SetBrushOrgEx", "Ptr", ddc, "Int", 0, "Int", 0, "Ptr", 0)
     DllCall("StretchBlt", "Ptr", ddc, "Int", 0, "Int", 0, "Int", tw, "Int", th, "Ptr", sdc, "Int", 0, "Int", 0, "Int", W, "Int", H, "UInt", 0x00CC0020)
+    DllCall("SelectObject", "Ptr", ddc, "Ptr", old2, "Ptr")
+    DllCall("DeleteDC", "Ptr", ddc)
+    DllCall("SelectObject", "Ptr", sdc, "Ptr", old1, "Ptr")
+    DllCall("DeleteDC", "Ptr", sdc)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", scr)
+    return out
+}
+
+; A part of a picture (X0, Y0, SW x SH) stretched to tw x th: a view
+; that moves (GSPro's camera settling).
+ShotScaledFrom(src, X0, Y0, SW, SH, tw, th) {
+    scr := DllCall("GetDC", "Ptr", 0, "Ptr")
+    sdc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    old1 := DllCall("SelectObject", "Ptr", sdc, "Ptr", src, "Ptr")
+    out := DllCall("CreateCompatibleBitmap", "Ptr", scr, "Int", tw, "Int", th, "Ptr")
+    ddc := DllCall("CreateCompatibleDC", "Ptr", scr, "Ptr")
+    old2 := DllCall("SelectObject", "Ptr", ddc, "Ptr", out, "Ptr")
+    DllCall("SetStretchBltMode", "Ptr", ddc, "Int", 4)
+    DllCall("SetBrushOrgEx", "Ptr", ddc, "Int", 0, "Int", 0, "Ptr", 0)
+    DllCall("StretchBlt", "Ptr", ddc, "Int", 0, "Int", 0, "Int", tw, "Int", th, "Ptr", sdc, "Int", X0, "Int", Y0, "Int", SW, "Int", SH, "UInt", 0x00CC0020)
     DllCall("SelectObject", "Ptr", ddc, "Ptr", old2, "Ptr")
     DllCall("DeleteDC", "Ptr", ddc)
     DllCall("SelectObject", "Ptr", sdc, "Ptr", old1, "Ptr")
