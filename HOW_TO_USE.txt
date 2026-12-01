@@ -76,21 +76,30 @@ going and takes the card picked on the box at zero.
 On the scramble cards the sheet shows at the top right, clear of the
 cards; everywhere else it is where you placed it (Size and Place).
 
-SCOUT FROM THE BOX (5.4.0): in GSPro, Shot Cam (J) now opens SCOUT - a
-target on the hole and a bar at the bottom of the screen (CANCEL, CLUBS,
-RESET, GO TO PIN, AIM HERE). While that bar is up:
-  Aim arrows:        move the target, as always
-  Shot Cam:          AIM HERE - takes the target and closes SCOUT
-  Reset Aim (tap):   RESET
-  Putt:              GO TO PIN
-  Flyover:           GRID (GSPro's Green Grid)
-  Tee Left:          CLUBS (the club distance lines)
-  Tee Right:         CANCEL - closes SCOUT
-  FN + Aim Left / Right:  turn the view
-  FN + Aim Up / Down:     zoom in / out
-Mulligan, Heat Map and Club Up / Down keep their own jobs. The sheet
-shows these at the top right while the bar is up. When SCOUT closes,
-every button is back to normal.
+SCOUT FROM THE BOX: in GSPro, Shot Cam (J) opens SCOUT - a target on the
+hole and a bar at the bottom of the screen (CANCEL, CLUBS, RESET, GO TO
+PIN, AIM HERE). While that bar is up, no FN needed:
+  Aim arrows:            move the target, as always
+  Shot Cam:              AIM HERE - takes the target and closes SCOUT
+  Reset Aim (tap):       RESET
+  Tee Left / Tee Right:  turn the view left / right
+  Club Up / Club Down:   zoom in / out
+  Putt:                  GO TO PIN
+  Flyover:               GRID (GSPro's Green Grid)
+  Heat Map:              CANCEL - closes SCOUT
+Mulligan keeps its own job; FN keeps your FN functions. The sheet shows
+these at the top right while the bar is up. When SCOUT closes, every
+button is back to normal. (CLUBS is not on a button in this layout; it
+is in the list when you build your own - see YOUR OWN LAYOUT PER SCREEN.)
+
+YOUR OWN LAYOUT PER SCREEN: in Button Builder, choose a screen under the
+box - Relief list, Scramble cards or SCOUT - and click a button to pick
+its job there: one of that screen's jobs, its own key, or nothing. The
+first change gives your profile its own layout for that screen (starting
+from the Basic one); Use Basic Layout takes it back. Basic Secondary
+always uses the Basic layouts: choose Customize a Copy to change them.
+The layout check warns when a scramble layout cannot pick every card or
+take one, or a relief layout has no button for Enter.
 
 How Remapper knows the screen: a quick look at a few pixels of the
 GSPro picture about three times a second while the GSPro picture is on

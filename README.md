@@ -62,7 +62,9 @@ Five relief actions are built in: **Move Forward, Move Back, Next Option, Drop B
 
 **No FN needed on GSPro 4's screens (5.3.0).** A light screen watch spots the relief list and the scramble cards; the cheat sheet comes up by itself and the buttons do that screen's jobs without FN (see the how-to guide).
 
-**GSPro's SCOUT bar (5.4.0).** Shot Cam (J) now opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, **Putt** = Go to pin, **Flyover** = Grid, **Tee Left** = Clubs, **Tee Right** = Cancel, and **FN + the aim arrows** turn and zoom the view. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
+**GSPro's SCOUT bar.** Shot Cam (J) opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, with no FN needed: **Tee Left / Tee Right** turn the view, **Club Up / Club Down** zoom, **Putt** = Go to pin, **Flyover** = Grid, **Heat Map** = Cancel. FN keeps your FN functions. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
+
+**Your own layout per screen.** In Button Builder, choose a screen under the box (Relief list, Scramble cards or SCOUT) and click a button to pick its job there: one of that screen's jobs, its own key, or nothing. The first change gives your profile its own layout for that screen, starting from the Basic one; **Use Basic Layout** takes it back. Basic Secondary always uses the Basic layouts (use Customize a Copy to change them).
 
 ### Your own layout (v5.2.0)
 **Customize a Copy**, open the **Button Builder** and click any button:

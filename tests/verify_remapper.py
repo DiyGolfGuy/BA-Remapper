@@ -211,6 +211,48 @@ UiSmoke:
         Assert(presetBefore = presetAfter, "Preset file remains untouched")
         GuiControlGet, editable, Builder:Enabled, FnChoice
         Assert(editable, "Copied profile enables editing")
+        ; ---- v5.4.1: screen layouts in the Builder ----
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, SCOUT (Shot Cam)
+        Gosub, OnBuilderScreen
+        GuiControlGet, scL1, Builder:, SecTeeleft
+        GuiControlGet, scL2, Builder:, SecHeatmap
+        GuiControlGet, scL3, Builder:, SecShotcam
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        Assert(BuilderScreen = "scout" && scL1 = "TURN LEFT" && scL2 = "CANCEL" && scL3 = "AIM HERE" && !basicOn && !ScreenCustom("scout"), "The Builder shows the Basic SCOUT layout [" . BuilderScreen . "|" . scL1 . "|" . scL2 . "|" . scL3 . "|" . basicOn . "]")
+        okSet := ScreenJobSet("scout", "heatmap", "Clubs") && ScreenJobSet("scout", "flyover", "none") && !ScreenJobSet("scout", "putt", "RunAnything") && !ScreenJobSet("scout", "mulligan", "Grid")
+        GuiControlGet, scL2, Builder:, SecHeatmap
+        GuiControlGet, scL4, Builder:, SecFlyover
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        IniRead, savedHm, % ProfilesDir . "\Regression Copy.ini", Scout, heatmap, x
+        IniRead, savedPt, % ProfilesDir . "\Regression Copy.ini", Scout, putt, x
+        Assert(okSet && ScreenCustom("scout") && scL2 = "CLUBS" && scL4 = "NOTHING" && basicOn && savedHm = "Clubs" && savedPt = "GoToPin", "A job picked in the Builder makes SCOUT this profile's own layout, starting from the Basic one, and is saved; unknown jobs and the Mulligan button are refused [" . scL2 . "|" . scL4 . "|" . savedHm . "|" . savedPt . "]")
+        CaptureWindow(BuilderHwnd, "builder-scout")
+        LoadProfile("Regression Copy")
+        Assert(ScreenJob("scout", "heatmap") = "Clubs" && ScreenJob("scout", "flyover") = "none" && ScreenJob("scout", "teeleft") = "TurnLeft" && !ScreenCustom("relief"), "The saved SCOUT layout loads back with the profile")
+        Assert(ScreenJobSet("scramble", "putt", "Card1") && ScreenJobSet("scramble", "resetaim", "own") && ScreenJob("scramble", "putt") = "Card1" && ScreenCardHint() = "Putt 1, Tee Left 2, Tee Right 3, Shot Cam 4", "Scramble layout: card 1 on Putt, Reset Aim keeps its own key (" . ScreenCardHint() . ")")
+        ScreenJobSet("scramble", "right", "own")
+        chk := ""
+        for i, n in ProfileCheck()
+            chk .= n . " | "
+        Assert(InStr(chk, "Scramble cards: no button takes the picked card") && !InStr(chk, "no button picks card"), "The layout check notes a scramble layout that cannot take a card: " . chk)
+        Assert(ScreenJobSet("relief", "clubup", "ReliefMulligan") && ScreenJob("relief", "clubup") = "ReliefMulligan" && ScreenJob("relief", "right") = "DropRehit" && ScreenJob("relief", "teeleft") = "Rehit", "Relief layout: starts from the FN Smart Clicks; Mulligan added on Club Up")
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, Relief list (water / OB)
+        Gosub, OnBuilderScreen
+        GuiControlGet, rlL1, Builder:, SecClubup
+        GuiControlGet, rlL2, Builder:, SecTeeleft
+        Assert(rlL1 = "MULLIGAN" && rlL2 = "REHIT + ENTER", "The Builder shows the relief layout [" . rlL1 . "|" . rlL2 . "]")
+        CaptureWindow(BuilderHwnd, "builder-relief")
+        for i, scr in ["scout", "scramble", "relief"] {
+            GuiControl, Builder:ChooseString, BuilderScreenChoice, % ScreenTitle(scr)
+            Gosub, OnBuilderScreen
+            Gosub, OnBuilderScreenBasic
+        }
+        IniRead, gone, % ProfilesDir . "\Regression Copy.ini", Scout
+        Assert(!ScreenCustom("scout") && !ScreenCustom("scramble") && !ScreenCustom("relief") && gone = "", "Use Basic Layout takes each screen back to the Basic layout and out of the file")
+        GuiControl, Builder:Choose, BuilderScreenChoice, 1
+        Gosub, OnBuilderScreen
+        GuiControlGet, plL, Builder:, SecClubup
+        Assert(BuilderScreen = "play" && plL = "CLEAR VIEW", "Back on Play the Builder shows the FN jobs again [" . plL . "]")
 
         ConfigButton("left", "AIM LEFT", "Left Arrow")
         GuiControlGet, enabled, Cfg:Enabled, CfgKeyChoice
@@ -936,6 +978,21 @@ UiSmoke:
         LoadProfile(imp2.name)
         okHostile := (FnButtonId = "resetaim") && !SecType.HasKey("heatmap") && !SecType.HasKey("putt") && !SecType.HasKey("flyover") && !SecType.HasKey("clubup") && !ProfPrimary.HasKey("teeleft") && SecValue["clubdown"] = "b"
         Assert(okHostile, "Hostile import keeps only the plain key")
+        ; v5.4.1: screen layouts in an import are checked the same way
+        scrImp := A_ScriptDir . "\screens.baprofile"
+        if FileExist(scrImp)
+            FileDelete, %scrImp%
+        FileAppend, % "[BA Remapper]`nName=Screens Test`n[Profile]`nFnButtonId=resetaim`n[Scout]`nputt=Grid`nheatmap=RunAnything`nevil=Grid`nflyover={Click 1 1}`nteeleft=none`n[Scramble]`nputt=Card1`nright=Take`n", %scrImp%
+        imp3 := ImportProfileFile(scrImp)
+        nb := 0
+        for i, n in imp3.notes
+            nb += InStr(n, "SCOUT") ? 1 : 0
+        LoadProfile(imp3.name)
+        okScr := ScreenCustom("scout") && ScreenJob("scout", "putt") = "Grid" && ScreenJob("scout", "heatmap") = "own" && ScreenJob("scout", "flyover") = "own" && ScreenJob("scout", "teeleft") = "none"
+            && ScreenCustom("scramble") && ScreenJob("scramble", "putt") = "Card1" && ScreenJob("scramble", "resetaim") = "own" && !ScreenCustom("relief") && nb = 3
+        Assert(okScr, "Imported screen layouts keep only known buttons and jobs (" . nb . " SCOUT lines left out: " . imp3.notes.MaxIndex() . " notes)")
+        LoadProfile("Basic Secondary")
+        Assert(!ScreenCustom("scout") && ScreenJob("scout", "putt") = "GoToPin", "Basic Secondary always has the Basic layouts")
         LoadProfile("Basic Secondary")
         if (RemapActive)
             ToggleRemap()
@@ -2380,10 +2437,18 @@ ReliefShotSmoke:
         ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT bar words: the bar is known (" . sp.n . " of its words, " . sp.boxes.Length() . " lines), also with SCOUT misread (" . sp2.found . ": " . sp2.hits . "); the relief list's bottom bar (" . sp3.found . "), a Cancel / Reset / Clubs dialog (" . sp4.found . ") and the word SCOUT alone (" . sp5.found . ") are not it")
         if (!ok)
             fails += 1
-        sj := ScoutJobs(), sf := ScoutFnJobs()
-        ok := sj.putt.key = "w" && sj.flyover.key = "g" && sj.teeleft.key = "m" && sj.teeright.key = "{Esc}" && sf.left.key = "q" && sf.right.key = "e" && sf.up.key = "@wheelup" && sf.down.key = "@wheeldown"
-            && !sj.HasKey("up") && !sj.HasKey("left") && !sj.HasKey("shotcam") && !sj.HasKey("resetaim") && !sj.HasKey("heatmap") && !sj.HasKey("mulligan") && !sj.HasKey("clubup")
-        ScrambleNote(ok ? "PASS" : "FAIL", "SCOUT jobs: Putt W, Flyover G, Tee Left M, Tee Right Esc; FN + aim arrows Q / E / wheel; the aim arrows, Shot Cam, Reset Aim, Heat Map, Mulligan and the club buttons keep their own jobs")
+        ; v5.4.1: the Basic screen layouts (SCOUT = Bruce's option 2)
+        LoadProfile("Basic Secondary")
+        sjs := ""
+        for i, id in ["putt", "flyover", "heatmap", "teeleft", "teeright", "clubup", "clubdown", "up", "left", "shotcam", "resetaim"]
+            sjs .= id . ":" . ScreenJob("scout", id) . " "
+        ok := (sjs = "putt:GoToPin flyover:Grid heatmap:Cancel teeleft:TurnLeft teeright:TurnRight clubup:ZoomIn clubdown:ZoomOut up:own left:own shotcam:own resetaim:own ")
+            && ScreenJobInfo("scout", "TurnLeft")[3] = "q" && ScreenJobInfo("scout", "TurnRight")[3] = "e" && ScreenJobInfo("scout", "ZoomIn")[3] = "@wheelup" && ScreenJobInfo("scout", "ZoomOut")[3] = "@wheeldown"
+            && ScreenJobInfo("scout", "GoToPin")[3] = "w" && ScreenJobInfo("scout", "Grid")[3] = "g" && ScreenJobInfo("scout", "Cancel")[3] = "{Esc}" && ScreenJobInfo("scout", "Clubs")[3] = "m"
+            && ScreenJob("scramble", "resetaim") = "Card1" && ScreenJob("scramble", "teeleft") = "Card2" && ScreenJob("scramble", "teeright") = "Card3" && ScreenJob("scramble", "shotcam") = "Card4" && ScreenJob("scramble", "right") = "Take" && ScreenJob("scramble", "putt") = "own"
+            && ScreenJob("relief", "teeleft") = "Rehit" && ScreenJob("relief", "right") = "DropRehit" && ScreenJob("relief", "left") = "NextOption" && ScreenJob("relief", "up") = "MoveForward" && ScreenJob("relief", "down") = "MoveBack" && ScreenJob("relief", "clubup") = "own"
+            && !ScreenCustom("scout") && !ScreenCustom("relief") && !ScreenCustom("scramble") && ScreenCardHint() = "Reset Aim 1, Tee Left 2, Tee Right 3, Shot Cam 4"
+        ScrambleNote(ok ? "PASS" : "FAIL", "Basic screen layouts: SCOUT [" . sjs . "] (no FN needed: Tee Left / Right turn Q / E, Club Up / Down zoom, Putt W, Flyover G, Heat Map Esc); scramble cards 1-4 on the bottom row, Aim Right takes; relief = the FN Smart Clicks")
         if (!ok)
             fails += 1
         ; No SCOUT bar on any of Bruce's real screenshots (rounds, cards,
@@ -2723,9 +2788,9 @@ ReliefShotSmoke:
                 shown := CheatShownText
                 WinGetPos, shX, shY, shW, shH, ahk_id %CheatHwnd%
                 topRight := (shX != "" && shX + shW // 2 > sx + sw // 2 && shY + shH // 2 < sy + sh // 2) ? 1 : 0
-                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
+                okSheet := (ScoutUp && CheatVisible && InStr(shown, "SCOUT") && InStr(shown, "NO FN NEEDED") && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=TURN LEFT") && InStr(shown, "teeright=TURN RIGHT") && InStr(shown, "clubup=ZOOM IN") && InStr(shown, "clubdown=ZOOM OUT") && InStr(shown, "heatmap=CANCEL") && InStr(shown, "resetaim=RESET") && InStr(shown, "shotcam=AIM HERE") && InStr(shown, "|left=|") && InStr(shown, "mulligan=|") && topRight) ? 1 : 0
                 jobsOk := 1, jobsLog := ""
-                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:m"]] {
+                for k, pair in [["u", "putt:w"], ["o", "flyover:g"], ["c", "teeleft:q"], ["v", "teeright:e"], ["i", "clubup:@wheelup"], ["k", "clubdown:@wheeldown"]] {
                     ScoutLastJob := ""
                     HandleBoxKeyDown(pair[1])
                     HandleBoxKeyUp(pair[1])
@@ -2739,27 +2804,26 @@ ReliefShotSmoke:
                 HandleBoxKeyDown("Left")
                 HandleBoxKeyUp("Left")
                 arrowOwn := (ScoutLastJob = "" && ScoutUp) ? 1 : 0
-                ; FN held (Reset Aim): the arrows turn and zoom
+                ; FN held (Reset Aim): the profile's FN jobs (v5.4.1) - FN +
+                ; Club Up is Clear View, not a SCOUT job
+                ScoutLastJob := ""
                 HandleBoxKeyDown("a")
                 Sleep, 1100
                 fnShown := CheatShownText
-                HandleBoxKeyDown("Left")
-                HandleBoxKeyUp("Left")
+                HandleBoxKeyDown("i")
+                HandleBoxKeyUp("i")
                 fnJob1 := ScoutLastJob
-                Sleep, 150
-                HandleBoxKeyDown("Up")
-                HandleBoxKeyUp("Up")
-                fnJob2 := ScoutLastJob
+                fnJob2 := ""
                 HandleBoxKeyUp("a")
-                okFn := (InStr(fnShown, "FN HELD") && InStr(fnShown, "left=TURN LEFT") && InStr(fnShown, "right=TURN RIGHT") && InStr(fnShown, "up=ZOOM IN") && InStr(fnShown, "down=ZOOM OUT") && fnJob1 = "left:q" && fnJob2 = "up:@wheelup") ? 1 : 0
+                okFn := (InStr(fnShown, "HOLD FN + BUTTON") && InStr(fnShown, "clubup=CLEAR VIEW") && InStr(fnShown, "heatmap=CLUB THROW") && InStr(fnShown, "teeright=GREEN GRID") && fnJob1 = "") ? 1 : 0
                 Sleep, 700
                 backShown := CheatShownText
                 okBack := (ScoutUp && InStr(backShown, "NO FN NEEDED") && InStr(backShown, "putt=GO TO PIN")) ? 1 : 0
-                ; Tee Right = CANCEL: GSPro closes SCOUT
+                ; Heat Map = CANCEL: GSPro closes SCOUT
                 ScoutLastJob := ""
-                HandleBoxKeyDown("v")
-                HandleBoxKeyUp("v")
-                cancelOk := (ScoutLastJob = "teeright:{Esc}") ? 1 : 0
+                HandleBoxKeyDown("y")
+                HandleBoxKeyUp("y")
+                cancelOk := (ScoutLastJob = "heatmap:{Esc}") ? 1 : 0
                 rb := ScoutPicture(sw, sh, false)
                 GuiControl, Shot:, Static1, HBITMAP:%rb%
                 t2 := A_TickCount
@@ -2772,7 +2836,7 @@ ReliefShotSmoke:
                 HandleBoxKeyUp("u")
                 own1 := (ScoutLastJob = "" && !ScoutUp && !CheatVisible) ? 1 : 0
                 ok := quiet0 && own0 && okSheet && seenMs <= 2500 && jobsOk && arrowOwn && okFn && okBack && cancelOk && goneMs <= 1500 && own1
-                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: sheet and jobs [" . fnJob1 . " " . fnJob2 . "] (" . okFn . "), FN let go: back (" . okBack . "); Tee Right ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
+                ScrambleNote(ok ? "PASS" : "FAIL", "on screen, GSPro's SCOUT bar (drawn): nothing on the round's view (" . quiet0 . ", Putt its own job " . own0 . "); after Shot Cam the bar was seen in " . seenMs . " ms and the sheet came up top right (" . okSheet . ", top right " . topRight . "); Putt, Flyover, Tee Left / Right, Club Up / Down ran [" . jobsLog . "] (" . jobsOk . "), Aim Left without FN stayed an arrow (" . arrowOwn . "); FN held: the profile's FN sheet, FN + Club Up no SCOUT job [" . fnJob1 . "] (" . okFn . "), FN let go: back (" . okBack . "); Heat Map ran Cancel (" . cancelOk . ") and with the bar gone the sheet went after " . goneMs . " ms, Putt its own job again (" . own1 . ") [" . shown . "] [FN: " . fnShown . "]")
                 if (!ok)
                     fails += 1
                 ; SCOUT opened another way (the mouse): no Shot Cam press -
@@ -2819,7 +2883,7 @@ ReliefShotSmoke:
                     upMs := A_TickCount - t5
                     Sleep, 500
                     shown := CheatShownText
-                    upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=CLUBS") && InStr(shown, "teeright=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
+                    upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=TURN LEFT") && InStr(shown, "teeright=TURN RIGHT") && InStr(shown, "clubup=ZOOM IN") && InStr(shown, "clubdown=ZOOM OUT") && InStr(shown, "heatmap=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
                     hits := IsObject(ScoutLast) ? ScoutLast.hits : ""
                     Sleep, 1500
                     stayOk := (ScoutUp && CheatVisible) ? 1 : 0

@@ -35,6 +35,19 @@ DllCall("SetProcessDPIAware")
 ;    Putt) goes out as a normal press, like every FN key: sent in one
 ;    instant, GSPro can miss the modifier (the Mulligan lesson).
 ;    Plain tap keys keep their quick tap.
+;  - SCOUT, Bruce's choice ("option 2", Nov 30 2026): no FN needed.
+;    Tee Left / Tee Right turn the view (Q / E), Club Up / Club Down
+;    zoom (wheel), Putt Go To Pin (W), Flyover Grid (G), Heat Map Cancel
+;    (Esc); Reset Aim (A) and Shot Cam (J, Aim Here) as printed; the aim
+;    arrows move the target.  FN on SCOUT does the profile's FN jobs.
+;  - YOUR OWN LAYOUT PER SCREEN (Bruce: "allow someone to build the
+;    layout they want per screen"): in Button Builder a SCREEN choice -
+;    Play, Relief list, Scramble cards, SCOUT.  On a screen a click on a
+;    button picks its job there (that screen's jobs, its own key or
+;    nothing).  Saved in the profile as [Relief] / [Scramble] / [Scout];
+;    checked on load and import like every key; Use Basic Layout takes a
+;    screen back.  Basic Secondary always has the Basic layouts.  See
+;    SCREEN LAYOUTS.
 ;  - Basic Secondary (Bruce, Nov 30 2026, evening): FN + Tee Right =
 ;    Green Grid (G); FN + Heat Map = Club Throw (Shift+C), "a new
 ;    thing people want for fun" in GSPro - GSPro decides when a throw
@@ -775,6 +788,10 @@ SpotWin := ""                ; GSPro client rect the locked spots belong to
 Spots := {}                  ; locked Smart Click spots (see LOCKED SPOTS)
 ReliefLast := ""             ; last read of the GSPro 4 relief panel (see GSPRO 4 RELIEF SCREEN)
 ProfPrimary := {}            ; custom tap (white) keys of the active profile (v5.2.0)
+ProfScreen  := {}            ; the profile's own screen layouts (v5.4.1): {relief|scramble|scout: {btnId: job}}
+BuilderScreen := "play"      ; the screen the Builder shows: play (tap and FN) or a screen id (v5.4.1)
+ScreenMenuBtn := ""          ; the button a screen-job menu is open for
+ScreenMenuMap := {}          ; menu item text -> job
 ProfileLoadNotes := []       ; saved entries LoadProfile turned off (layout check)
 ShowFnCheat := true          ; FN cheat sheet in GSPro (settings.ini [App] FnCheatSheet)
 CheatSizePct := 35           ; its width, % of the GSPro screen (settings.ini [App] FnCheatSize, 20-80)
@@ -1312,7 +1329,7 @@ BuilderTestKey(btnId, down) {
 ;  Layout check: things in the active profile worth a look.
 ; ------------------------------------------------------------
 ProfileCheck() {
-    global ProfileLoadNotes, SecType, SecValue, SecX, SecY, FnButtonId, BtnNames, BtnOrder
+    global ProfileLoadNotes, SecType, SecValue, SecX, SecY, FnButtonId, BtnNames, BtnOrder, AllBtnIds
     notes := []
     for i, n in ProfileLoadNotes
         notes.Push(n)
@@ -1330,6 +1347,26 @@ ProfileCheck() {
             else if (k != "")
                 taps[k] := id
         }
+    }
+    ; v5.4.1: a scramble layout of the profile's own picks every card
+    ; and has a button that takes it
+    if (ScreenCustom("scramble")) {
+        have := {}
+        for i, id in AllBtnIds
+            have[ScreenJob("scramble", id)] := true
+        Loop, 4 {
+            if (!have.HasKey("Card" . A_Index))
+                notes.Push("Scramble cards: no button picks card " . A_Index)
+        }
+        if (!have.HasKey("Take"))
+            notes.Push("Scramble cards: no button takes the picked card")
+    }
+    if (ScreenCustom("relief")) {
+        have := {}
+        for i, id in AllBtnIds
+            have[ScreenJob("relief", id)] := true
+        if (!have.HasKey("DropRehit"))
+            notes.Push("Relief list: no button takes the highlighted choice (Enter)")
     }
     return notes
 }
@@ -1491,11 +1528,17 @@ CheatSheetLabels(model, st) {
     for i, m in model {
         t := "", isFn := m.fn
         relJob := (SecType[m.id] = "ocr" && ReliefNoFnAction(SecValue[m.id]))
-        if (m.fn) {
+        ; v5.4.1: without FN the relief list shows the profile's relief
+        ; layout (its Basic layout is the FN Smart Clicks, as before)
+        lay := noFn ? ScreenJob("relief", m.id) : ""
+        if (noFn && ReliefNoFnAction(lay)) {
+            t := RegExReplace(YellowReliefLabel(lay, st.rel, st.sel), " \((F|B)\)$")   ; GSPro's own bar names the keys
+            isFn := false
+        } else if (m.fn) {
             t := noFn ? "" : "FN - HOLD"
             isFn := !noFn
         } else if (st.on) {
-            if (m.id = "mulligan" || relJob)
+            if (m.id = "mulligan" || (!noFn && relJob))
                 t := RegExReplace(m.yellow, " \((F|B)\)$")   ; GSPro's own bar names the keys
         } else if (!relJob && m.id != "mulligan") {
             t := m.yellow
@@ -1532,9 +1575,10 @@ CheatDrawNow(adjust := false) {
     global ReliefNoFn, ScoutUp
     st := CheatReliefState()
     scr := (!adjust && ReliefNoFn && !st.on) ? ScrambleBoxCardsNow() : ""
-    sct := (!adjust && ReliefNoFn && !st.on && !IsObject(scr) && ScoutUp) ? true : false
+    ; (v5.4.1: FN held on SCOUT shows the profile's FN functions)
+    sct := (!adjust && ReliefNoFn && !st.on && !IsObject(scr) && ScoutUp && !FnIsDown) ? true : false
     model := CheatModel(st)
-    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : (sct ? CheatScoutLabels(model, FnIsDown) : CheatSheetLabels(model, st))
+    labels := IsObject(scr) ? CheatScrambleLabels(model, scr) : (sct ? CheatScoutLabels(model) : CheatSheetLabels(model, st))
     any := false
     for i, l in labels {
         if (!l.fn && l.text != "")
@@ -1544,7 +1588,7 @@ CheatDrawNow(adjust := false) {
         CheatHide()
         return
     }
-    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : (sct ? "c|" . (FnIsDown ? 1 : 0) : st.key)
+    CheatShownKey := IsObject(scr) ? "s|" . scr.id . "|" . ScrambleBoxTakeCard(scr) : (sct ? "c|" : st.key . "|" . (FnIsDown ? 1 : 0))
     chip := "", chipColor := 0
     if (adjust) {
         title := "DRAG TO PLACE  -  " . ActiveProfile
@@ -1553,13 +1597,8 @@ CheatDrawNow(adjust := false) {
         title := "SCRAMBLE:  " . (k ? "CARD " . k . " PICKED" : "PICK A CARD")
         chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
     } else if (sct) {
-        if (FnIsDown) {
-            title := "SCOUT:  FN + AIM ARROWS"
-            chip := "FN HELD", chipColor := 0xFFFFD400
-        } else {
-            title := "SCOUT:  HOLD FN TO TURN / ZOOM"
-            chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
-        }
+        title := "SCOUT"
+        chip := "NO FN NEEDED", chipColor := 0xFF2ECC71
     } else if (st.on) {
         title := "RELIEF LIST" . ((st.sel && st.rel.opts.HasKey(st.sel)) ? ":  " . st.sel . " " . ReliefShortName(st.rel.opts[st.sel].text) . " PICKED" : "")
         if (ReliefNoFnActive())
@@ -2014,6 +2053,15 @@ ImportProfileFile(inFile) {
         IniWrite, %sy%, %out%, Profile, %id%_Y
         IniWrite, %sp%, %out%, Profile, %id%_Primary
     }
+    ; v5.4.1: screen layouts, checked like everything else
+    for i, scr in ScreenIds() {
+        r := ScreenReadSection(inFile, scr)
+        if (!IsObject(r))
+            continue
+        ScreenWriteSection(out, scr, r.map)
+        for k, note in r.bad
+            notes.Push(note . " - left out")
+    }
     if (clicks)
         notes.Push(clicks . " Taught Screen Click" . (clicks > 1 ? "s were" : " was") . " captured on another PC - check the spot" . (clicks > 1 ? "s" : "") . " in the Builder")
     ProfileList.Push(name)
@@ -2401,7 +2449,7 @@ SeedPresetProfiles() {
 LoadProfile(profileName) {
     global ProfilesDir, BtnPrimary, AllBtnIds, BtnNames
     global FnButtonId, FnSendKey, SecType, SecValue, SecX, SecY
-    global ProfPrimary, ProfileLoadNotes
+    global ProfPrimary, ProfileLoadNotes, ProfScreen
     pf := ProfilesDir . "\" . profileName . ".ini"
     IniRead, FnButtonId, %pf%, Profile, FnButtonId, resetaim
     if (!BtnPrimary.HasKey(FnButtonId) || FnButtonId = "mulligan")
@@ -2439,11 +2487,27 @@ LoadProfile(profileName) {
                 ProfileLoadNotes.Push(BtnNames[id] . ": saved tap key was not valid; the box print is used")
         }
     }
+    ; v5.4.1: the profile's own screen layouts (none = the Basic ones)
+    ProfScreen := {}
+    if (!IsPresetProfile(profileName)) {
+        for i, scr in ScreenIds() {
+            r := ScreenReadSection(pf, scr)
+            if (!IsObject(r))
+                continue
+            ProfScreen[scr] := r.map
+            for k, note in r.bad
+                ProfileLoadNotes.Push(note)
+        }
+    }
 }
 
 SaveProfile(profileName) {
-    global ProfilesDir, AllBtnIds, FnButtonId, SecType, SecValue, SecX, SecY, ProfPrimary
+    global ProfilesDir, AllBtnIds, FnButtonId, SecType, SecValue, SecX, SecY, ProfPrimary, ProfScreen
     pf := ProfilesDir . "\" . profileName . ".ini"
+    ; v5.4.1: screen layouts - a section only for a screen this profile
+    ; changed (a profile without any stays as it was)
+    for i, scr in ScreenIds()
+        ScreenWriteSection(pf, scr, (IsObject(ProfScreen) && ProfScreen.HasKey(scr)) ? ProfScreen[scr] : "")
     IniWrite, %FnButtonId%, %pf%, Profile, FnButtonId
     for i, id in AllBtnIds
     {
@@ -2477,6 +2541,8 @@ ResetProfile() {
     SecX     := {}
     SecY     := {}
     ProfPrimary := {}
+    global ProfScreen
+    ProfScreen := {}
     ProfileLoadNotes := []
 }
 
@@ -2621,10 +2687,8 @@ HandleBoxKeyDown(keyName) {
         FnUsedAsModifier := true
         if (AnyOcrSecondary())
             OcrTrace("key " . keyName . " (" . btnId . ") down with FN held")
-        ; v5.4.0: on GSPro's SCOUT bar FN + an aim arrow turns or zooms
-        ; the view; every other FN job is the profile's, as always
-        if (ScoutPress(btnId, true))
-            return
+        ; (v5.4.1: FN on GSPro's SCOUT bar does the profile's FN jobs;
+        ; turning and zooming have their own buttons there)
         FireSecondary(btnId)
         return
     }
@@ -2638,7 +2702,7 @@ HandleBoxKeyDown(keyName) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
-    if (ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId)) {
+    if (ScreenPress(btnId)) {
         ScreenJobHeld[btnId] := A_TickCount
         return
     }
@@ -2652,6 +2716,13 @@ HandleBoxKeyDown(keyName) {
         if (pk = "j")
             ScoutAskNow()
     }
+}
+
+; A press on one of the three screens (relief list, scramble cards,
+; SCOUT): true = that screen's job was done (or the layout says
+; nothing).  The FN button's job is done by its tap (on release).
+ScreenPress(btnId) {
+    return ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId)
 }
 
 HandleBoxKeyUp(keyName) {
@@ -2670,7 +2741,7 @@ HandleBoxKeyUp(keyName) {
         CheatFnReleased()
         if (AnyOcrSecondary())
             OcrTrace("key FN (" . keyName . ") up" . (FnUsedAsModifier ? "" : " - tapped alone, sent its own key"))
-        if (!FnUsedAsModifier && !OwnTextFocus() && !ScrambleBoxPress(btnId)) {
+        if (!FnUsedAsModifier && !OwnTextFocus() && !ScreenPress(btnId)) {
             pk := BoxTapKey(btnId)
             if (pk != "") {
                 GsproToFront()
@@ -3637,16 +3708,195 @@ ReliefNoFnAction(a) {
 ;  0.934 to 0.975 down.
 ; ============================================================
 
-; What Putt, Flyover, Tee Left and Tee Right do while the bar is up.
-ScoutJobs() {
-    static j := {putt: {key: "w", name: "GO TO PIN"}, flyover: {key: "g", name: "GRID"}, teeleft: {key: "m", name: "CLUBS"}, teeright: {key: "{Esc}", name: "CANCEL"}}
-    return j
+; ============================================================
+;  SCREEN LAYOUTS  (v5.4.1)
+;
+;  Bruce, 2026-11-30: "lets allow someone to build the layout they
+;  want per screen as well if they dont want our basic layout".
+;  On three GSPro screens the box's buttons do that screen's jobs
+;  without FN: the relief list, the scramble cards and SCOUT.  On each
+;  of them a button has a job of that screen, "own" (it keeps its own
+;  key) or "none" (it does nothing there).  A profile that never
+;  changed a screen uses that screen's Basic layout; a profile file
+;  with a [Relief], [Scramble] or [Scout] section uses the section,
+;  one line per button (a button not in it keeps its own key).  Basic
+;  Secondary always has the Basic layouts.
+;    Relief list: each button's FN Smart Click when it is a relief job
+;      (Basic Secondary: Tee Left Rehit, Aim Up / Down Closer / Further
+;      Back on Flag Line, Aim Left next choice, Aim Right Enter).
+;    Scramble cards: Reset Aim card 1, Tee Left 2, Tee Right 3, Shot
+;      Cam 4, Aim Right takes it.
+;    SCOUT (Bruce's choice, "option 2"): Tee Left / Tee Right turn the
+;      view (Q / E), Club Up / Club Down zoom (wheel), Putt Go To Pin
+;      (W), Flyover Grid (G), Heat Map Cancel (Esc); Reset Aim (A) and
+;      Shot Cam (J, Aim Here) as printed; the aim arrows move the target.
+;      No FN needed for any of it; FN keeps the profile's FN functions.
+;  The FN button's job on a screen is done by its tap.
+; ============================================================
+ScreenIds() {
+    static s := ["relief", "scramble", "scout"]
+    return s
 }
 
-; ... and the aim arrows with FN held.
-ScoutFnJobs() {
-    static j := {left: {key: "q", name: "TURN LEFT"}, right: {key: "e", name: "TURN RIGHT"}, up: {key: "@wheelup", name: "ZOOM IN"}, down: {key: "@wheeldown", name: "ZOOM OUT"}}
-    return j
+ScreenTitle(scr) {
+    static t := {relief: "Relief list (water / OB)", scramble: "Scramble cards", scout: "SCOUT (Shot Cam)"}
+    return t.HasKey(scr) ? t[scr] : scr
+}
+
+; The jobs of a screen, in the Builder's order: [id, sheet name, key].
+; Relief jobs are the Smart Click relief actions (their names follow
+; the list on the sheet); scramble jobs are cards and the take.
+ScreenJobList(scr) {
+    static scout := [["TurnLeft", "TURN LEFT", "q"], ["TurnRight", "TURN RIGHT", "e"], ["ZoomIn", "ZOOM IN", "@wheelup"], ["ZoomOut", "ZOOM OUT", "@wheeldown"]
+        , ["GoToPin", "GO TO PIN", "w"], ["Grid", "GRID", "g"], ["Clubs", "CLUBS", "m"], ["Cancel", "CANCEL", "{Esc}"]
+        , ["Reset", "RESET", "a"], ["AimHere", "AIM HERE", "j"], ["Balls", "BALLS", "d"]]
+    static scramble := [["Card1", "CARD 1"], ["Card2", "CARD 2"], ["Card3", "CARD 3"], ["Card4", "CARD 4"], ["Take", "TAKE CARD"]]
+    static relief := ""
+    if (scr = "scout")
+        return scout
+    if (scr = "scramble")
+        return scramble
+    if (!IsObject(relief)) {
+        relief := []
+        for i, a in ["DropRehit", "NextOption", "Rehit", "MoveForward", "MoveBack", "ReliefMulligan", "ReliefLateral", "ReliefFlagLine"
+            , "ReliefChoice1", "ReliefChoice2", "ReliefChoice3", "ReliefRotateLeft", "ReliefRotateRight", "ReliefZoomIn", "ReliefZoomOut", "ReliefRecenter"] {
+            if (ReliefNoFnAction(a))
+                relief.Push([a, YellowReliefName(a)])
+        }
+    }
+    return relief
+}
+
+; One job's [id, name, key] (or "" when the screen has no such job).
+ScreenJobInfo(scr, job) {
+    for i, j in ScreenJobList(scr) {
+        if (j[1] = job)
+            return j
+    }
+    return ""
+}
+
+ScreenJobValid(scr, job) {
+    return (job = "own" || job = "none" || IsObject(ScreenJobInfo(scr, job)))
+}
+
+; What a button does on a screen right now: a job id, "own" or "none".
+ScreenJob(scr, btnId) {
+    global ProfScreen
+    if (IsObject(ProfScreen) && ProfScreen.HasKey(scr)) {
+        m := ProfScreen[scr]
+        return m.HasKey(btnId) ? m[btnId] : "own"
+    }
+    return ScreenBasicJob(scr, btnId)
+}
+
+ScreenBasicJob(scr, btnId) {
+    global SecType, SecValue
+    static scramble := {resetaim: "Card1", teeleft: "Card2", teeright: "Card3", shotcam: "Card4", right: "Take"}
+    static scout := {teeleft: "TurnLeft", teeright: "TurnRight", clubup: "ZoomIn", clubdown: "ZoomOut", putt: "GoToPin", flyover: "Grid", heatmap: "Cancel"}
+    if (scr = "relief")
+        return (SecType[btnId] = "ocr" && ReliefNoFnAction(SecValue[btnId])) ? SecValue[btnId] : "own"
+    t := (scr = "scramble") ? scramble : scout
+    return t.HasKey(btnId) ? t[btnId] : "own"
+}
+
+; The ini section of a screen's layout in a profile file.
+ScreenSection(scr) {
+    static t := {relief: "Relief", scramble: "Scramble", scout: "Scout"}
+    return t[scr]
+}
+
+; A screen layout read from a profile (or import) file: {map, bad}.
+; Only known buttons with a job of that screen (or own / none) count;
+; anything else is left out (the button keeps its own key) and noted.
+ScreenReadSection(file, scr) {
+    global AllBtnIds, BtnNames
+    IniRead, sec, %file%, % ScreenSection(scr)
+    if (sec = "" || sec = "ERROR")
+        return ""
+    known := {}
+    for i, id in AllBtnIds
+        known[id] := true
+    m := {}, bad := []
+    Loop, Parse, sec, `n, `r
+    {
+        if (!RegExMatch(A_LoopField, "^\s*([A-Za-z]+)\s*=\s*([A-Za-z0-9]*)\s*$", kv)) {
+            if (Trim(A_LoopField) != "")
+                bad.Push(ScreenTitle(scr) . ": a line was not a button and a job")
+            continue
+        }
+        if (!known.HasKey(kv1)) {
+            bad.Push(ScreenTitle(scr) . ": " . kv1 . " is not a box button")
+            continue
+        }
+        if (!ScreenJobValid(scr, kv2)) {
+            bad.Push(ScreenTitle(scr) . ": " . BtnNames[kv1] . "'s job was not known - it keeps its own key")
+            continue
+        }
+        m[kv1] := kv2
+    }
+    return {map: m, bad: bad}
+}
+
+; Write a screen layout (every button) into a profile file, or take it
+; out (lay = "").  A file without one is not touched.
+ScreenWriteSection(file, scr, lay) {
+    global AllBtnIds
+    sect := ScreenSection(scr)
+    IniRead, had, %file%, %sect%
+    if (had != "" && had != "ERROR")
+        IniDelete, %file%, %sect%
+    if (!IsObject(lay))
+        return
+    for i, id in AllBtnIds {
+        job := lay.HasKey(id) ? lay[id] : "own"
+        IniWrite, %job%, %file%, %sect%, %id%
+    }
+}
+
+; Has this profile its own layout for the screen?
+ScreenCustom(scr) {
+    global ProfScreen
+    return IsObject(ProfScreen) && ProfScreen.HasKey(scr)
+}
+
+; The whole Basic layout of a screen, every button (to start editing).
+ScreenBasicMap(scr) {
+    global AllBtnIds
+    m := {}
+    for i, id in AllBtnIds
+        m[id] := ScreenBasicJob(scr, id)
+    return m
+}
+
+; Words for the Builder and the trace: "Turn Left", "Card 2", ...
+ScreenJobText(scr, job) {
+    if (job = "own")
+        return "Own key"
+    if (job = "none")
+        return "Nothing"
+    j := ScreenJobInfo(scr, job)
+    if (!IsObject(j))
+        return job
+    t := j[2]
+    StringLower, t, t, T
+    return RegExReplace(t, " \((F|B)\)$")
+}
+
+; The card hint on the scramble screen: "Reset Aim 1, Tee Left 2, ..."
+ScreenCardHint() {
+    global AllBtnIds, BtnNames
+    out := ""
+    Loop, 4 {
+        k := A_Index
+        for i, id in AllBtnIds {
+            if (ScreenJob("scramble", id) = "Card" . k) {
+                out .= (out = "" ? "" : ", ") . BtnNames[id] . " " . k
+                break
+            }
+        }
+    }
+    return out
 }
 
 ; The part of the picture the bar is read in: the bottom fifth, 1.3
@@ -3947,46 +4197,52 @@ ScoutWatchStep(win) {
 ; the buttons with a SCOUT job (fn: the FN-held set), only while the
 ; bar's words are in place right now; every other button, and every
 ; button off the bar, does its own job.
-ScoutPress(btnId, fn := false) {
-    global ReliefNoFn, ScoutUp, ScoutLast, FnButtonId, ScoutLastJob
-    if (!ReliefNoFn || !ScoutUp || btnId = FnButtonId)
+ScoutPress(btnId) {
+    global ReliefNoFn, ScoutUp, ScoutLast, ScoutLastJob
+    if (!ReliefNoFn || !ScoutUp)
         return false
-    jobs := fn ? ScoutFnJobs() : ScoutJobs()
-    if (!jobs.HasKey(btnId))
+    job := ScreenJob("scout", btnId)
+    if (job = "own")
         return false
     if (!IsObject(ScoutLast) || !ReliefWatchWin().found || TextStillThere(ScoutLast.boxes) != 1) {
         ScoutSet(false, "its words were not in place at a press")
         return false
     }
-    j := jobs[btnId]
-    if (j.key = "@wheelup" || j.key = "@wheeldown")
-        ok := ReliefWheel(j.key = "@wheelup" ? 1 : -1)
+    if (job = "none") {
+        OcrTrace("key " . btnId . " on GSPro's SCOUT bar -> nothing (this profile's layout)")
+        return true
+    }
+    j := ScreenJobInfo("scout", job)
+    if (!IsObject(j))
+        return false
+    if (j[3] = "@wheelup" || j[3] = "@wheeldown")
+        ok := ReliefWheel(j[3] = "@wheelup" ? 1 : -1)
     else
-        ok := SendSecondaryKey(j.key)
-    ScoutLastJob := btnId . ":" . j.key
-    OcrTrace("key " . btnId . (fn ? " with FN" : "") . " on GSPro's SCOUT bar -> " . j.name . " (" . j.key . ")" . (ok ? "" : " NOT sent - GSPro did not come to the front"))
+        ok := SendSecondaryKey(j[3])
+    ScoutLastJob := btnId . ":" . j[3]
+    OcrTrace("key " . btnId . " on GSPro's SCOUT bar -> " . j[2] . " (" . j[3] . ")" . (ok ? "" : " NOT sent - GSPro did not come to the front"))
     ScreenWatchHurry()
     return true
 }
 
-; The sheet's labels while the SCOUT bar is up: the bar's jobs, and
-; what Reset Aim and Shot Cam do there as printed (when their taps
-; are the printed keys).  FN held: what the aim arrows do with FN.
-CheatScoutLabels(model, fnHeld) {
-    jobs := fnHeld ? ScoutFnJobs() : ScoutJobs()
+; The sheet's labels while the SCOUT bar is up: each button's job in
+; this profile's SCOUT layout; Reset Aim and Shot Cam keeping their own
+; keys show what those do on the bar (RESET, AIM HERE) when their taps
+; are the printed keys.
+CheatScoutLabels(model) {
     out := []
     for i, m in model {
-        t := "", isFn := false
-        if (m.fn && fnHeld) {
-            t := "FN - HOLD", isFn := true
-        } else if (!m.fn && jobs.HasKey(m.id)) {
-            t := jobs[m.id].name
-        } else if (!fnHeld && m.id = "resetaim" && BoxTapKey("resetaim") = "a") {
+        job := ScreenJob("scout", m.id)
+        t := ""
+        if (job != "own" && job != "none") {
+            j := ScreenJobInfo("scout", job)
+            t := IsObject(j) ? j[2] : ""
+        } else if (job = "own" && BoxTapKey(m.id) = "a") {
             t := "RESET"
-        } else if (!fnHeld && m.id = "shotcam" && BoxTapKey("shotcam") = "j") {
+        } else if (job = "own" && BoxTapKey(m.id) = "j") {
             t := "AIM HERE"
         }
-        out.Push({id: m.id, text: t, dim: false, fn: isFn})
+        out.Push({id: m.id, text: t, dim: false, fn: false})
     }
     return out
 }
@@ -3997,10 +4253,13 @@ CheatScoutLabels(model, fnHeld) {
 ; every other button, and every button off the list, sends its own
 ; key exactly as before.  A held button counts once (ScreenJobHeld).
 ReliefNoFnPress(btnId) {
-    global ReliefNoFn, ReliefWatchUp, SecType, SecValue, FnButtonId
-    if (!ReliefNoFn || !ReliefWatchUp || btnId = FnButtonId)
+    global ReliefNoFn, ReliefWatchUp
+    if (!ReliefNoFn || !ReliefWatchUp)
         return false
-    if (SecType[btnId] != "ocr" || !ReliefNoFnAction(SecValue[btnId]))
+    ; v5.4.1: the job comes from the profile's relief layout (the Basic
+    ; one is each button's FN Smart Click when that is a relief job)
+    job := ScreenJob("relief", btnId)
+    if (job != "none" && !ReliefNoFnAction(job))
         return false
     ; a fresh look at press time: the list's words still there
     global ReliefLast, OcrBusy
@@ -4040,8 +4299,12 @@ ReliefNoFnPress(btnId) {
             }
         }
     }
-    OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . SecValue[btnId])
-    FireSecondary(btnId)
+    if (job = "none") {
+        OcrTrace("key " . btnId . " on the relief list -> nothing (this profile's layout)")
+        return true
+    }
+    OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . job)
+    SmartAction(job)
     return true
 }
 
@@ -4169,8 +4432,11 @@ ScrambleBoxTakeCard(c) {
 ; A box press on the scramble screen: true = handled here.
 ScrambleBoxPress(btnId) {
     global ReliefNoFn, ScrambleBoxPick, ScrambleBoxFor, ScrambleBusy, ScrambleBoxPending
-    static cardOf := {resetaim: 1, teeleft: 2, teeright: 3, shotcam: 4}
-    if (!ReliefNoFn || (!cardOf.HasKey(btnId) && btnId != "right"))
+    if (!ReliefNoFn)
+        return false
+    ; v5.4.1: the job comes from the profile's scramble layout
+    job := ScreenJob("scramble", btnId)
+    if (job = "own")
         return false
     c := ScrambleBoxCardsNow()
     if (!IsObject(c) || (c.hwnd && !GsproShown(c.hwnd)))
@@ -4183,10 +4449,12 @@ ScrambleBoxPress(btnId) {
     ; the name and the card's number land in the game.
     if (c.hwnd && !WinActive("ahk_id " . c.hwnd))
         GsproToFront()
-    if (btnId = "right") {
+    if (job = "none")
+        return true
+    if (job = "Take") {
         k := ScrambleBoxTakeCard(c)
         if (!k) {
-            ShowGsproTip("Pick a card first: Reset Aim 1, Tee Left 2, Tee Right 3, Shot Cam 4", 2200)
+            ShowGsproTip("Pick a card first: " . ScreenCardHint(), 2200)
             return true
         }
         if (c.auto && ScrambleBusy) {
@@ -4199,7 +4467,9 @@ ScrambleBoxPress(btnId) {
         ScrambleBoxTake(k, c)
         return true
     }
-    k := cardOf[btnId]
+    if (!RegExMatch(job, "^Card([1-4])$", cm))
+        return false
+    k := cm1 + 0
     if (k > c.n) {
         ShowGsproTip("Only " . c.n . " cards on this screen", 1500)
         return true
@@ -4987,15 +5257,15 @@ ScrambleNameFromLines(lines, uses, k) {
 ; The sheet's labels on the scramble screen: only the cards there are
 ; (bottom row) and AIM right to take one - nothing else, no FN ring.
 CheatScrambleLabels(model, c) {
-    static cardOf := {resetaim: 1, teeleft: 2, teeright: 3, shotcam: 4}
     k := ScrambleBoxTakeCard(c)
     out := []
     for i, m in model {
         t := ""
-        if (cardOf.HasKey(m.id)) {
-            if (cardOf[m.id] <= c.n)
-                t := "CARD " . cardOf[m.id]
-        } else if (m.id = "right") {
+        job := ScreenJob("scramble", m.id)     ; (v5.4.1: the profile's layout)
+        if (RegExMatch(job, "^Card([1-4])$", cm)) {
+            if (cm1 <= c.n)
+                t := "CARD " . cm1
+        } else if (job = "Take") {
             t := k ? "TAKE CARD " . k : "TAKE CARD"
         }
         out.Push({id: m.id, text: t, dim: false, fn: false})
@@ -9692,8 +9962,17 @@ ShowBuilder:
             Gui, Builder:Add, Text, x%sx% y%ay% w%sw% h%sh% %sal% BackgroundTrans v%sc%,
         }
     }
+    ; v5.4.1: which screen the box shows - play (tap and FN) or the
+    ; jobs on the relief list, the scramble cards or SCOUT
+    BuilderScreen := "play"
+    Gui, Builder:Font, s10 cFFFF00 Bold, Segoe UI
+    Gui, Builder:Add, Text, x80 y663 w70, SCREEN:
+    Gui, Builder:Font, s9 c000000 Normal, Segoe UI
+    Gui, Builder:Add, DropDownList, x152 y659 w250 vBuilderScreenChoice gOnBuilderScreen, % BuilderScreenList()
+    GuiControl, Builder:Choose, BuilderScreenChoice, 1
+    Gui, Builder:Add, Button, x410 y658 w150 h26 vBuilderScreenBasic gOnBuilderScreenBasic, Use Basic Layout
     Gui, Builder:Font, s8 cAAAAAA Normal, Segoe UI
-    Gui, Builder:Add, Text, x80 y658 w800 Center, Click a button on the box to set its tap and FN jobs.  GSPro hotkeys only work in the GSPro window - BA Remapper brings it to the front first.
+    Gui, Builder:Add, Text, x570 y657 w390 h28 vBuilderScreenHint, % BuilderScreenHintText()
 
     ; Bottom action buttons
     Gui, Builder:Font, s10 c000000 Bold, Segoe UI
@@ -9715,6 +9994,31 @@ ShowBuilder:
     RefreshBuilderPresetControls()
     WinGetPos, bx, by, , , ahk_id %MainHwnd%
     ShowSettingsWindow("Builder", BuilderHwnd, 980, 794, false, bx, by)
+Return
+
+; v5.4.1: the Builder's screen choice
+OnBuilderScreen:
+    Gui, Builder:Submit, NoHide
+    BuilderScreen := BuilderScreenFromChoice(BuilderScreenChoice)
+    UpdateBuilderLabels()
+    RefreshBuilderPresetControls()
+    GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+Return
+
+OnBuilderScreenBasic:
+    if (BuilderScreen = "play" || IsPresetProfile(ActiveProfile))
+        Return
+    ScreenUseBasic(BuilderScreen)
+    GuiControl, Builder:, BuilderStatus, % ScreenTitle(BuilderScreen) . ": back to the Basic layout (saved)"
+Return
+
+; a job picked in the screen-job menu
+ScreenMenuPick:
+    if (ScreenMenuMap.HasKey(A_ThisMenuItem))
+        ScreenJobSet(BuilderScreen, ScreenMenuBtn, ScreenMenuMap[A_ThisMenuItem])
+Return
+
+ScreenMenuNoop:
 Return
 
 OnBuilderTest:
@@ -9820,6 +10124,11 @@ ConfigButton(btnIdVal, displayName, primaryKey) {
     if (IsPresetProfile(ActiveProfile)) {
         Gui, Builder:+OwnDialogs
         MsgBox, 64, Built-In Preset, "%ActiveProfile%" is read only. Choose Customize a Copy to keep its functions and edit your own version.
+        Return
+    }
+    global BuilderScreen
+    if (BuilderScreen != "" && BuilderScreen != "play") {
+        ScreenJobMenu(btnIdVal)
         Return
     }
     if (btnIdVal = FnButtonId) {
@@ -10210,9 +10519,120 @@ UpdateOneLabel(btnIdVal, ctrlName, secCtrl, dispName, priKey) {
     if (btnIdVal = FnButtonId)
         label := "FN`n" . priKey
     GuiControl, Builder:, %ctrlName%, %label%
-    ; Yellow panel print under the button = the secondary
-    sec := (btnIdVal = FnButtonId) ? "FN / SHIFT KEY" : YellowSecName(btnIdVal)
+    ; Yellow panel print under the button = the secondary (v5.4.1: on
+    ; a screen, the button's job there)
+    global BuilderScreen
+    if (BuilderScreen != "" && BuilderScreen != "play")
+        sec := BuilderScreenLabel(BuilderScreen, btnIdVal)
+    else
+        sec := (btnIdVal = FnButtonId) ? "FN / SHIFT KEY" : YellowSecName(btnIdVal)
     GuiControl, Builder:, %secCtrl%, %sec%
+}
+
+; ---- v5.4.1: screens in the Builder ----
+BuilderScreenList() {
+    out := "Play: tap and FN"
+    for i, scr in ScreenIds()
+        out .= "|" . ScreenTitle(scr)
+    return out
+}
+
+BuilderScreenFromChoice(choice) {
+    for i, scr in ScreenIds() {
+        if (choice = ScreenTitle(scr))
+            return scr
+    }
+    return "play"
+}
+
+BuilderScreenHintText() {
+    global BuilderScreen, ActiveProfile
+    if (BuilderScreen = "play")
+        return "Click a button to set its tap and FN jobs. GSPro hotkeys go to the GSPro window."
+    if (IsPresetProfile(ActiveProfile))
+        return "The Basic layout - choose Customize a Copy to change what each button does on this screen."
+    return "Click a button to choose its job on this screen. " . (ScreenCustom(BuilderScreen) ? "This profile's own layout." : "Basic layout.")
+}
+
+; The yellow print under a button on a screen: its job there.
+BuilderScreenLabel(scr, btnId) {
+    job := ScreenJob(scr, btnId)
+    if (job = "none")
+        return "NOTHING"
+    if (job = "own") {
+        if (scr = "scout" && BoxTapKey(btnId) = "a")
+            return "RESET"
+        if (scr = "scout" && BoxTapKey(btnId) = "j")
+            return "AIM HERE"
+        return ""
+    }
+    j := ScreenJobInfo(scr, job)
+    return IsObject(j) ? RegExReplace(j[2], " \((F|B)\)$") : ""
+}
+
+; Choose a button's job on a screen: a menu at the mouse, the job it
+; has now ticked.  The first change makes the screen this profile's own
+; layout, starting from the Basic one.
+ScreenJobMenu(btnId) {
+    global BuilderScreen, ScreenMenuBtn, ScreenMenuMap, BtnNames
+    scr := BuilderScreen
+    ScreenMenuBtn := btnId
+    ScreenMenuMap := {}
+    Menu, ScrJobMenu, Add, x, ScreenMenuNoop
+    Menu, ScrJobMenu, DeleteAll
+    head := ScreenTitle(scr) . ":  " . BtnNames[btnId]
+    Menu, ScrJobMenu, Add, %head%, ScreenMenuNoop
+    Menu, ScrJobMenu, Disable, %head%
+    Menu, ScrJobMenu, Add
+    cur := ScreenJob(scr, btnId)
+    items := [["own", "Own key (" . KeyShortName(BoxTapKey(btnId)) . ")"], ["none", "Nothing on this screen"]]
+    for i, j in ScreenJobList(scr)
+        items.Push([j[1], ScreenJobText(scr, j[1])])
+    for i, it in items {
+        t := it[2]
+        ScreenMenuMap[t] := it[1]
+        Menu, ScrJobMenu, Add, %t%, ScreenMenuPick
+        if (it[1] = cur)
+            Menu, ScrJobMenu, Check, %t%
+        if (i = 2)
+            Menu, ScrJobMenu, Add
+    }
+    Menu, ScrJobMenu, Show
+}
+
+; Set one button's job on a screen (the Builder's menu, and tests).
+ScreenJobSet(scr, btnId, job) {
+    global ProfScreen, ActiveProfile, BtnNames, AllBtnIds
+    if (IsPresetProfile(ActiveProfile) || !ScreenJobValid(scr, job))
+        return false
+    known := false
+    for i, id in AllBtnIds
+        known := known || (id = btnId)
+    if (!known)
+        return false
+    if (!IsObject(ProfScreen))
+        ProfScreen := {}
+    if (!ProfScreen.HasKey(scr))
+        ProfScreen[scr] := ScreenBasicMap(scr)
+    ProfScreen[scr][btnId] := job
+    SaveProfile(ActiveProfile)
+    UpdateBuilderLabels()
+    GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - " . ScreenJobText(scr, job) . "  (saved)"
+    GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+    return true
+}
+
+; A screen back to its Basic layout.
+ScreenUseBasic(scr) {
+    global ProfScreen, ActiveProfile
+    if (IsPresetProfile(ActiveProfile))
+        return false
+    if (IsObject(ProfScreen))
+        ProfScreen.Delete(scr)
+    SaveProfile(ActiveProfile)
+    UpdateBuilderLabels()
+    GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
+    return true
 }
 
 ; Short yellow-print name for a key-type secondary
@@ -10322,6 +10742,9 @@ RefreshBuilderPresetControls() {
     editable := !IsPresetProfile(ActiveProfile)
     GuiControl, Builder:Enable%editable%, FnChoice
     GuiControl, Builder:Enable%editable%, BuilderResetBtn
+    global BuilderScreen
+    basicOk := editable && BuilderScreen != "play" && ScreenCustom(BuilderScreen)
+    GuiControl, Builder:Enable%basicOk%, BuilderScreenBasic
     controls := "BtnHeatmap|BtnPutt|BtnFlyover|BtnClubup|BtnClubdown|BtnLeft|BtnRight|BtnUp|BtnDown|BtnResetaim|BtnTeeleft|BtnTeeright|BtnShotcam"
     Loop, Parse, controls, |
         GuiControl, Builder:Enable%editable%, %A_LoopField%
