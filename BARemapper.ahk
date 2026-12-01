@@ -27,6 +27,10 @@ DllCall("SetProcessDPIAware")
 ;    it even then and gave it out again (a quarter second late in
 ;    another program; a second Ctrl+M within 0.3 s dropped).  The
 ;    Mulligan hotkey is now switched off and on with the mapping.
+;  - Every FN key, relief, scramble and SCOUT press waited for GSPro
+;    to come forward with WinWaitActive (sets ErrorLevel when GSPro is
+;    slow; inside a try that can become an exception): now the same
+;    short wait loop GsproToFront has used since 5.3.
 ;  - A custom tap key with Ctrl, Alt or Shift in it (say Ctrl+M on
 ;    Putt) goes out as a normal press, like every FN key: sent in one
 ;    instant, GSPro can miss the modifier (the Mulligan lesson).
@@ -2773,7 +2777,13 @@ SendSecondaryKey(keys) {
     h := game.hwnd
     if (!WinActive("ahk_id " . h)) {
         WinActivate, ahk_id %h%
-        WinWaitActive, ahk_id %h%, , 0.6
+        ; v5.4.1: a short wait loop, not WinWaitActive - the same as
+        ; GsproToFront, for the reason given there (WinWaitActive sets
+        ; ErrorLevel when GSPro is slow to come forward, which inside a
+        ; try can become an exception).  Same 0.6 s, same result.
+        t0 := A_TickCount
+        while (!WinActive("ahk_id " . h) && A_TickCount - t0 < 600)
+            Sleep, 20
     }
     if (!WinActive("ahk_id " . h))
         return false
