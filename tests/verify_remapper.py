@@ -287,6 +287,44 @@ UiSmoke:
         Assert(InStr(sgOff, "NOT IN USE NOW") && (!noFnWas || InStr(sgOn, "No FN needed")) && ReliefNoFn = noFnWas, "The Screen Guide says when 'buttons work without FN' is off, and follows the checkbox back")
         Gosub, ScrGuideClose
 
+        ; ---- v5.4.1: own labels (Bruce: "add new labels to each button") ----
+        Assert(LabelClean("  My   Grid  ") = "My Grid" && LabelClean("ABCDEFGHIJKLMNOPQRSTUVWXYZ") = "ABCDEFGHIJKLMNOPQ" && LabelClean("Tab`there`n") = "Tabhere" && LabelSet("play", "mulligan", "X") = "" && LabelSet("nowhere", "putt", "X") = "", "Labels: plain text, 17 letters at most; not for Mulligan or an unknown screen")
+        ; the FN job's label, from the button dialog
+        ConfigButton("teeright", "TEE RIGHT", "V")
+        GuiControl, Cfg:, CfgLabel, My  Grid
+        Gosub, CfgOK
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, play_teeright, x
+        GuiControlGet, ltr, Builder:, SecTeeright
+        Assert(LabelGet("play", "teeright") = "My Grid" && YellowSecName("teeright") = "My Grid" && ltr = "My Grid" && svLab = "My Grid" && SecType["teeright"] = "key" && SecValue["teeright"] = "g", "An FN job's own label shows in the Builder and on the sheet and is saved; the key sent stays G [" . LabelGet("play", "teeright") . "|" . ltr . "|" . svLab . "|" . SecValue["teeright"] . "]")
+        ConfigButton("teeright", "TEE RIGHT", "V")
+        GuiControlGet, lbBox, Cfg:, CfgLabel
+        GuiControl, Cfg:, CfgLabel,
+        Gosub, CfgOK
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, play_teeright, gone
+        Assert(lbBox = "My Grid" && LabelGet("play", "teeright") = "" && YellowSecName("teeright") = "GREEN GRID" && svLab = "gone", "The dialog shows the label; emptied, the automatic name is back and the label is out of the file [" . lbBox . "|" . svLab . "]")
+        ; a screen job's label, from the Builder
+        GuiControl, Builder:ChooseString, BuilderScreenChoice, SCOUT (Shot Cam)
+        Gosub, OnBuilderScreen
+        okLab := ScreenLabelSet("scout", "heatmap", "Back out")
+        GuiControlGet, slb, Builder:, SecHeatmap
+        GuiControlGet, sgText, ScrGuide:, ScrGuideText
+        GuiControlGet, basicOn, Builder:Enabled, BuilderScreenBasic
+        shLab := ""
+        for i, m in CheatScoutLabels(CheatModel())
+            shLab .= (m.id = "heatmap" || m.id = "putt") ? m.id . "=" . m.text . " " : ""
+        IniRead, svLab, % ProfilesDir . "\Regression Copy.ini", Labels, scout_heatmap, x
+        Assert(okLab && slb = "Back out" && InStr(sgText, "Heat Map: Cancel (Esc) - label Back out") && InStr(shLab, "heatmap=Back out ") && InStr(shLab, "putt=GO TO PIN ") && basicOn && !ScreenCustom("scout") && svLab = "Back out", "A SCOUT job's own label shows in the Builder, the Screen Guide and on the sheet, without changing the Basic layout; Use Basic Layout can take it off [" . slb . "|" . shLab . "|" . basicOn . "]")
+        CaptureWindow(BuilderHwnd, "builder-scout-label")
+        Assert(ScreenJobSet("scout", "heatmap", "Clubs") && LabelGet("scout", "heatmap") = "" && ScreenJobSet("scout", "flyover", "none") && !ScreenLabelSet("scout", "flyover", "X") && !ScreenLabelSet("play", "putt", "X"), "A new job takes the old job's label off; no label for a button that does nothing there, or through the screen menu for Play")
+        Assert(ScreenLabelSet("scout", "putt", "Pin") && ScreenLabelSet("scramble", "teeleft", "Al's ball") && BuilderScreenLabel("scramble", "teeleft") = "Al's ball", "Labels on SCOUT and the scramble cards")
+        Gosub, OnBuilderScreenBasic
+        Assert(!ScreenCustom("scout") && LabelGet("scout", "putt") = "" && LabelGet("scramble", "teeleft") = "Al's ball", "Use Basic Layout takes the screen's labels off too, only that screen's")
+        ScreenLabelSet("scramble", "teeleft", "")
+        GuiControl, Builder:Choose, BuilderScreenChoice, 1
+        Gosub, OnBuilderScreen
+        IniRead, labSec, % ProfilesDir . "\Regression Copy.ini", Labels
+        Assert(labSec = "" || labSec = "ERROR", "No labels left: no [Labels] section in the profile [" . labSec . "]")
+
         ConfigButton("left", "AIM LEFT", "Left Arrow")
         GuiControlGet, enabled, Cfg:Enabled, CfgKeyChoice
         Assert(!enabled, "Inactive key dropdown disabled")
@@ -773,6 +811,9 @@ UiSmoke:
         ;   F21 J down and up at once     F22 J held 60 ms
         ;   F23 Win held round a 60 ms J  F24 U, Pause at once (Putt)
         ;   F15 FN tapped (80 ms)         F16 FN held, Club Down 60 ms
+        keep7 := {cdT: SecType["clubdown"], cdV: SecValue["clubdown"]}
+        for i, b7 in ["shotcam", "putt", "resetaim"]
+            keep7[b7] := ProfPrimary.HasKey(b7) ? ProfPrimary[b7] : ""
         ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}", ProfPrimary["resetaim"] := "{F17}"
         SecType["clubdown"] := "key", SecValue["clubdown"] := "{F18}"
         FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x84, 0], [0x84, 2]])`nSleep, 50`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 700`nKeys([[0x85, 0], [0x85, 2]])`nSleep, 50`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 700`nKeys([[0x86, 0], [0x86, 2]])`nSleep, 50`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nSleep, 700`nKeys([[0x87, 0], [0x87, 2]])`nSleep, 50`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 700`nKeys([[0x7E, 0], [0x7E, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 80`nKeys([[0x41, 2]])`nSleep, 700`nKeys([[0x7F, 0], [0x7F, 2]])`nSleep, 50`nKeys([[0x41, 0]])`nSleep, 50`nKeys([[0x4B, 0]])`nSleep, 60`nKeys([[0x4B, 2]])`nSleep, 80`nKeys([[0x41, 2]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
@@ -785,7 +826,13 @@ UiSmoke:
         fnStuck := FnIsDown
         SendSecondaryKey("{F2}")
         Sleep, 200
-        LoadProfile("Basic Secondary")
+        SecType["clubdown"] := keep7.cdT, SecValue["clubdown"] := keep7.cdV
+        for i, b7 in ["shotcam", "putt", "resetaim"] {
+            if (keep7[b7] = "")
+                ProfPrimary.Delete(b7)
+            else
+                ProfPrimary[b7] := keep7[b7]
+        }
         FnIsDown := false, FnUsedAsModifier := false, FnLastDownTime := 0
         kc := KeyDownCounts(A_ScriptDir . "\events.txt")
         kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", F17 " . kc[128] . ", F18 " . kc[129] . ", J " . kc[74] . ", U " . kc[85] . ", A " . kc[65] . ", K " . kc[75] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19] . ", FN stuck " . fnStuck
@@ -1046,7 +1093,7 @@ UiSmoke:
         scrImp := A_ScriptDir . "\screens.baprofile"
         if FileExist(scrImp)
             FileDelete, %scrImp%
-        FileAppend, % "[BA Remapper]`nName=Screens Test`n[Profile]`nFnButtonId=resetaim`n[Scout]`nputt=Grid`nheatmap=RunAnything`nevil=Grid`nflyover={Click 1 1}`nteeleft=none`n[Scramble]`nputt=Card1`nright=Take`n", %scrImp%
+        FileAppend, % "[BA Remapper]`nName=Screens Test`n[Profile]`nFnButtonId=resetaim`n[Scout]`nputt=Grid`nheatmap=RunAnything`nevil=Grid`nflyover={Click 1 1}`nteeleft=none`n[Scramble]`nputt=Card1`nright=Take`n[Labels]`nscout_putt=My Pin`nscout_evil=X`nfoo=bar`nplay_heatmap=ABCDEFGHIJKLMNOPQRSTUVWXYZ`nplay_mulligan=X`n", %scrImp%
         imp3 := ImportProfileFile(scrImp)
         nb := 0
         for i, n in imp3.notes
@@ -1055,6 +1102,20 @@ UiSmoke:
         okScr := ScreenCustom("scout") && ScreenJob("scout", "putt") = "Grid" && ScreenJob("scout", "heatmap") = "own" && ScreenJob("scout", "flyover") = "own" && ScreenJob("scout", "teeleft") = "none"
             && ScreenCustom("scramble") && ScreenJob("scramble", "putt") = "Card1" && ScreenJob("scramble", "resetaim") = "own" && !ScreenCustom("relief") && nb = 3
         Assert(okScr, "Imported screen layouts keep only known buttons and jobs (" . nb . " SCOUT lines left out: " . imp3.notes.MaxIndex() . " notes)")
+        nl := 0
+        for i, n in imp3.notes
+            nl += InStr(n, "Labels") ? 1 : 0
+        Assert(LabelGet("scout", "putt") = "My Pin" && LabelGet("play", "heatmap") = "ABCDEFGHIJKLMNOPQ" && LabelGet("play", "mulligan") = "" && nl = 3, "Imported labels: plain text, 17 letters, known buttons only (" . nl . " lines left out)")
+        ; Export carries the screen layouts and the labels (5.4.0's
+        ; export left screen sections out - there were none then)
+        expFile := A_ScriptDir . "\screens-export.baprofile"
+        if FileExist(expFile)
+            FileDelete, %expFile%
+        expOk := ExportProfile(imp3.name, expFile)
+        IniRead, exScout, %expFile%, Scout, putt, x
+        IniRead, exScr, %expFile%, Scramble, putt, x
+        IniRead, exLab, %expFile%, Labels, scout_putt, x
+        Assert(expOk && exScout = "Grid" && exScr = "Card1" && exLab = "My Pin", "Export carries the screen layouts and the labels [" . exScout . "|" . exScr . "|" . exLab . "]")
         LoadProfile("Basic Secondary")
         Assert(!ScreenCustom("scout") && ScreenJob("scout", "putt") = "GoToPin", "Basic Secondary always has the Basic layouts")
         LoadProfile("Basic Secondary")

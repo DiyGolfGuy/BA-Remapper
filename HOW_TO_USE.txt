@@ -112,6 +112,13 @@ Step by step:
      normal jobs again.
 Most people keep the Basic layout - nothing to set.
 
+YOUR OWN LABELS: the cheat sheet names each job by itself. To use your
+own words (up to 17 letters): for an FN job, type it in "Label on the
+cheat sheet" in the button's window; on a screen, click the button and
+pick "Label on the sheet ..." at the bottom of the list. Empty = the
+automatic name again. A label only names the job - what is sent stays
+the same. A new job for the button takes its old label off.
+
 SCREEN GUIDE: the Screen Guide... button on the main window (and Screen
 Guide in Button Builder) opens a window with a real GSPro picture of
 each of the three screens where the buttons change - the relief list,

@@ -48,6 +48,13 @@ DllCall("SetProcessDPIAware")
 ;    checked on load and import like every key; Use Basic Layout takes a
 ;    screen back.  Basic Secondary always has the Basic layouts.  See
 ;    SCREEN LAYOUTS.
+;  - YOUR OWN LABELS (Bruce: "add new labels to each button and how
+;    they want"; his pick: a label box for the FN job and each screen
+;    job): up to 17 plain letters shown on the cheat sheet, in the
+;    Builder and in the Screen Guide instead of the automatic name;
+;    blank = automatic.  [Labels] in the profile, checked on load and
+;    import.  A label never changes what is sent.  Export now also
+;    carries the screen layouts (and labels) - it left them out.
 ;  - SCREEN GUIDE (Bruce: "where each screen comes up include the
 ;    screenshots"): a window with a real GSPro picture of each of the
 ;    three screens (from the fixtures, fake player names), when it
@@ -796,6 +803,7 @@ Spots := {}                  ; locked Smart Click spots (see LOCKED SPOTS)
 ReliefLast := ""             ; last read of the GSPro 4 relief panel (see GSPRO 4 RELIEF SCREEN)
 ProfPrimary := {}            ; custom tap (white) keys of the active profile (v5.2.0)
 ProfScreen  := {}            ; the profile's own screen layouts (v5.4.1): {relief|scramble|scout: {btnId: job}}
+ProfLabel   := {}            ; the profile's own labels (v5.4.1): {"play_teeleft": "GRID", "scout_heatmap": ...}
 BuilderScreen := "play"      ; the screen the Builder shows: play (tap and FN) or a screen id (v5.4.1)
 ScreenMenuBtn := ""          ; the button a screen-job menu is open for
 ScreenMenuMap := {}          ; menu item text -> job
@@ -1553,7 +1561,11 @@ CheatSheetLabels(model, st) {
         ; v5.4.1: without FN the relief list shows the profile's relief
         ; layout (its Basic layout is the FN Smart Clicks, as before)
         lay := noFn ? ScreenJob("relief", m.id) : ""
-        if (noFn && ReliefNoFnAction(lay)) {
+        rlb := (noFn && lay != "none" && (lay = "own" || ReliefNoFnAction(lay))) ? LabelGet("relief", m.id) : ""
+        if (rlb != "") {
+            t := rlb    ; v5.4.1: the profile's own label
+            isFn := false
+        } else if (noFn && ReliefNoFnAction(lay)) {
             t := RegExReplace(YellowReliefLabel(lay, st.rel, st.sel), " \((F|B)\)$")   ; GSPro's own bar names the keys
             isFn := false
         } else if (m.fn) {
@@ -2027,6 +2039,15 @@ ExportProfile(name, outFile) {
             IniWrite, %v%, %outFile%, Profile, %id%_%f%
         }
     }
+    ; v5.4.1: the screen layouts and the labels go with it
+    for i, scr in ScreenIds() {
+        r := ScreenReadSection(src, scr)
+        if (IsObject(r))
+            ScreenWriteSection(outFile, scr, r.map)
+    }
+    r := LabelsRead(src)
+    if (IsObject(r))
+        LabelsWrite(outFile, r.map)
     return FileExist(outFile) ? true : false
 }
 
@@ -2110,6 +2131,12 @@ ImportProfileFile(inFile) {
         if (!IsObject(r))
             continue
         ScreenWriteSection(out, scr, r.map)
+        for k, note in r.bad
+            notes.Push(note . " - left out")
+    }
+    r := LabelsRead(inFile)
+    if (IsObject(r)) {
+        LabelsWrite(out, r.map)
         for k, note in r.bad
             notes.Push(note . " - left out")
     }
@@ -2550,6 +2577,17 @@ LoadProfile(profileName) {
                 ProfileLoadNotes.Push(note)
         }
     }
+    ; v5.4.1: the profile's own labels
+    global ProfLabel
+    ProfLabel := {}
+    if (!IsPresetProfile(profileName)) {
+        r := LabelsRead(pf)
+        if (IsObject(r)) {
+            ProfLabel := r.map
+            for k, note in r.bad
+                ProfileLoadNotes.Push(note)
+        }
+    }
 }
 
 SaveProfile(profileName) {
@@ -2559,6 +2597,8 @@ SaveProfile(profileName) {
     ; changed (a profile without any stays as it was)
     for i, scr in ScreenIds()
         ScreenWriteSection(pf, scr, (IsObject(ProfScreen) && ProfScreen.HasKey(scr)) ? ProfScreen[scr] : "")
+    global ProfLabel
+    LabelsWrite(pf, ProfLabel)
     IniWrite, %FnButtonId%, %pf%, Profile, FnButtonId
     for i, id in AllBtnIds
     {
@@ -2592,8 +2632,9 @@ ResetProfile() {
     SecX     := {}
     SecY     := {}
     ProfPrimary := {}
-    global ProfScreen
+    global ProfScreen, ProfLabel
     ProfScreen := {}
+    ProfLabel := {}
     ProfileLoadNotes := []
 }
 
@@ -3905,6 +3946,92 @@ ScreenWriteSection(file, scr, lay) {
     }
 }
 
+; ---- v5.4.1: OWN LABELS (Bruce, 2026-11-30: "add new labels to each
+; button and how they want"; his pick: an optional label box for the
+; FN job and for each screen job).  The text is shown on the cheat
+; sheet, in the Builder and in the Screen Guide instead of the
+; automatic name; blank = the automatic name.  A label only names a
+; job, it never changes what is sent.  Saved in the profile's [Labels]
+; section (play_<button> = the FN job, relief_ / scramble_ / scout_
+; <button> = the job on that screen), only when there are any.
+LabelModes() {
+    return ["play", "relief", "scramble", "scout"]
+}
+
+; Plain printable text, one space between words, 17 characters at most
+; (the sheet's print under a button).
+LabelClean(t) {
+    t := RegExReplace(t, "[^\x20-\x7E]", "")
+    t := Trim(RegExReplace(t, " {2,}", " "))
+    return Trim(SubStr(t, 1, 17))
+}
+
+LabelGet(mode, btnId) {
+    global ProfLabel
+    k := mode . "_" . btnId
+    return (IsObject(ProfLabel) && ProfLabel.HasKey(k)) ? ProfLabel[k] : ""
+}
+
+; Set (or with "" clear) a label in memory; SaveProfile writes it.
+LabelSet(mode, btnId, text) {
+    global ProfLabel, AllBtnIds
+    ok := false
+    for i, m in LabelModes()
+        ok := ok || (m = mode)
+    known := false
+    for i, id in AllBtnIds
+        known := known || (id = btnId)
+    if (!ok || !known || btnId = "mulligan")
+        return ""
+    if (!IsObject(ProfLabel))
+        ProfLabel := {}
+    t := LabelClean(text)
+    k := mode . "_" . btnId
+    if (t = "")
+        ProfLabel.Delete(k)
+    else
+        ProfLabel[k] := t
+    return t
+}
+
+; The [Labels] section of a profile file: {map, bad} or "" (none).
+LabelsRead(file) {
+    global AllBtnIds
+    IniRead, sec, %file%, Labels
+    if (sec = "" || sec = "ERROR")
+        return ""
+    known := {}
+    for i, id in AllBtnIds
+        known[id] := true
+    m := {}, bad := []
+    Loop, Parse, sec, `n, `r
+    {
+        if (!RegExMatch(A_LoopField, "^\s*(play|relief|scramble|scout)_([A-Za-z]+)\s*=(.*)$", kv) || !known.HasKey(kv2) || kv2 = "mulligan") {
+            if (Trim(A_LoopField) != "")
+                bad.Push("Labels: a line was not a button's label")
+            continue
+        }
+        t := LabelClean(kv3)
+        if (t != "")
+            m[kv1 . "_" . kv2] := t
+    }
+    return {map: m, bad: bad}
+}
+
+; Write the labels into a profile file (the section only when there
+; are any; an old one is taken out first).
+LabelsWrite(file, lab) {
+    IniRead, had, %file%, Labels
+    if (had != "" && had != "ERROR")
+        IniDelete, %file%, Labels
+    if (!IsObject(lab))
+        return
+    for k, t in lab {
+        if (t != "")
+            IniWrite, %t%, %file%, Labels, %k%
+    }
+}
+
 ; Has this profile its own layout for the screen?
 ScreenCustom(scr) {
     global ProfScreen
@@ -4294,6 +4421,9 @@ CheatScoutLabels(model) {
         } else if (job = "own" && BoxTapKey(m.id) = "j") {
             t := "AIM HERE"
         }
+        lb := (job != "none") ? LabelGet("scout", m.id) : ""   ; v5.4.1: its own label
+        if (lb != "")
+            t := lb
         out.Push({id: m.id, text: t, dim: false, fn: false})
     }
     return out
@@ -5316,11 +5446,14 @@ CheatScrambleLabels(model, c) {
     for i, m in model {
         t := ""
         job := ScreenJob("scramble", m.id)     ; (v5.4.1: the profile's layout)
+        lb := LabelGet("scramble", m.id)       ; (v5.4.1: its own label)
         if (RegExMatch(job, "^Card([1-4])$", cm)) {
             if (cm1 <= c.n)
-                t := "CARD " . cm1
+                t := (lb != "") ? lb : "CARD " . cm1
         } else if (job = "Take") {
-            t := k ? "TAKE CARD " . k : "TAKE CARD"
+            t := (lb != "") ? lb : (k ? "TAKE CARD " . k : "TAKE CARD")
+        } else if (job = "own" && lb != "") {
+            t := lb
         }
         out.Push({id: m.id, text: t, dim: false, fn: false})
     }
@@ -9662,6 +9795,15 @@ ShowHelp:
     Use Basic Layout puts that screen back to the Basic layout.
     Back on "Play: tap and FN" the Builder shows the normal
       tap and FN jobs again.
+
+    YOUR OWN LABELS (Customize a Copy first)
+    The cheat sheet names each job by itself.  To use your own
+      words (up to 17 letters): for an FN job, type it in "Label
+      on the cheat sheet" in the button's window; on a screen,
+      click the button and pick "Label on the sheet ..." at the
+      bottom of the list.  Empty = the automatic name again.  A
+      label only names the job - what is sent stays the same.
+      A new job for the button takes its old label off.
     The layout check warns if a screen loses something it
       needs (a scramble card, taking the card, Enter on the
       relief list).  Export / Import Profile carries screens.
@@ -10103,7 +10245,11 @@ Return
 
 ; a job picked in the screen-job menu
 ScreenMenuPick:
-    if (ScreenMenuMap.HasKey(A_ThisMenuItem))
+    if (!ScreenMenuMap.HasKey(A_ThisMenuItem))
+        Return
+    if (ScreenMenuMap[A_ThisMenuItem] = "@label")
+        ScreenLabelAsk(BuilderScreen, ScreenMenuBtn)
+    else
         ScreenJobSet(BuilderScreen, ScreenMenuBtn, ScreenMenuMap[A_ThisMenuItem])
 Return
 
@@ -10206,7 +10352,7 @@ ConfigButton(btnIdVal, displayName, primaryKey) {
     global CfgTypeKey, CfgTypeOcr, CfgTypeSeq, CfgTypeClick, CfgTypeNone
     global CfgKeyChoice, CfgKeyCustom, CfgOcrChoice, CfgClickPos, CfgCapturedX, CfgCapturedY
     global CfgSeq1, CfgSeq2, CfgSeq3, CfgSeq4, CfgSeqPause, CfgTapChoice, CfgTapCustom
-    global CfgPreview, CfgCaptureBtn, CfgTapDefault
+    global CfgPreview, CfgCaptureBtn, CfgTapDefault, CfgLabel
     global FnButtonId, ConfiguringProfile, CfgHwnd
     if (IsConfigDialogOpen())
         return
@@ -10295,11 +10441,17 @@ ConfigButton(btnIdVal, displayName, primaryKey) {
     Gui, Cfg:Font, s10 cFFD400 Normal, Segoe UI
     Gui, Cfg:Add, Text, x15 y498 w430 h48 vCfgPreview,
 
+    ; v5.4.1: the FN job's own label (blank = the automatic name)
+    Gui, Cfg:Font, s9 cFFD400 Normal, Segoe UI
+    Gui, Cfg:Add, Text, x15 y552 w235, Label on the cheat sheet (optional):
+    Gui, Cfg:Font, s9 c000000 Normal, Segoe UI
+    Gui, Cfg:Add, Edit, x255 y548 w175 h24 Limit17 vCfgLabel
     Gui, Cfg:Font, s8 cAAAAAA Normal, Segoe UI
-    Gui, Cfg:Add, Text, x15 y548 w430 h16, GSPro hotkeys only work in the GSPro window - BA Remapper brings it to the front first.
+    Gui, Cfg:Add, Text, x15 y582 w430 h16, GSPro hotkeys only work in the GSPro window - BA Remapper brings it to the front first.
     Gui, Cfg:Font, s10 c000000 Normal, Segoe UI
-    Gui, Cfg:Add, Button, x90 y570 w120 h32 gCfgOK Default, Save
-    Gui, Cfg:Add, Button, x240 y570 w120 h32 gCfgCancel, Cancel
+    Gui, Cfg:Add, Button, x90 y604 w120 h32 gCfgOK Default, Save
+    Gui, Cfg:Add, Button, x240 y604 w120 h32 gCfgCancel, Cancel
+    GuiControl, Cfg:, CfgLabel, % LabelGet("play", btnIdVal)
 
     ; Preselect the tap key
     if (ProfPrimary.HasKey(btnIdVal)) {
@@ -10345,7 +10497,7 @@ ConfigButton(btnIdVal, displayName, primaryKey) {
         GuiControl, Cfg:ChooseString, CfgKeyChoice, None
     }
     SelectConfigType(curType)
-    ShowSettingsWindow("Cfg", CfgHwnd, 460, 612)
+    ShowSettingsWindow("Cfg", CfgHwnd, 460, 646)
 }
 
 CfgTypeChanged:
@@ -10563,6 +10715,8 @@ CfgOK:
         ProfPrimary[ConfiguringBtnId] := tapKey
     else
         ProfPrimary.Delete(ConfiguringBtnId)
+    ; v5.4.1: the FN job's own label (none without an FN job)
+    LabelSet("play", ConfiguringBtnId, (SecType[ConfiguringBtnId] = "none") ? "" : CfgLabel)
     CloseButtonConfig()
     SaveProfile(ActiveProfile)
     UpdateBuilderLabels()
@@ -10696,7 +10850,10 @@ ScreenGuideText(scr) {
     n := 0
     for i, id in ["heatmap", "putt", "flyover", "clubup", "clubdown", "up", "down", "left", "right", "resetaim", "teeleft", "teeright", "shotcam"] {
         job := ScreenJob(scr, id)
-        w := (job = "own" || job = "none") ? BuilderScreenLabel(scr, id) : ScreenJobText(scr, job)
+        w := (job = "own" || job = "none") ? BuilderScreenLabel(scr, id, false) : ScreenJobText(scr, job)
+        lb := (job != "none") ? LabelGet(scr, id) : ""
+        if (w = "" && lb != "")
+            w := "Own key"
         if (w = "" || w = "NOTHING")
             continue
         StringLower, w, w, T
@@ -10708,7 +10865,7 @@ ScreenGuideText(scr) {
             StringUpper, k1, k
             k := " (" . (StrLen(k) = 1 ? k1 : k) . ")"
         }
-        t .= "  " . BtnNames[id] . ": " . w . k . "`n"
+        t .= "  " . BtnNames[id] . ": " . w . k . (lb != "" ? " - label " . lb : "") . "`n"
         n++
     }
     if (scr = "relief") {
@@ -10788,10 +10945,13 @@ BuilderScreenHintText() {
 }
 
 ; The yellow print under a button on a screen: its job there.
-BuilderScreenLabel(scr, btnId) {
+BuilderScreenLabel(scr, btnId, useLabel := true) {
     job := ScreenJob(scr, btnId)
     if (job = "none")
         return "NOTHING"
+    lb := useLabel ? LabelGet(scr, btnId) : ""   ; v5.4.1: its own label
+    if (lb != "")
+        return lb
     if (job = "own") {
         if (scr = "scout" && BoxTapKey(btnId) = "a")
             return "RESET"
@@ -10830,6 +10990,14 @@ ScreenJobMenu(btnId) {
         if (i = 2)
             Menu, ScrJobMenu, Add
     }
+    ; v5.4.1: the button's own label on this screen
+    Menu, ScrJobMenu, Add
+    lb := LabelGet(scr, btnId)
+    lt := (lb != "") ? "Label on the sheet: " . lb . " ..." : "Label on the sheet ..."
+    ScreenMenuMap[lt] := "@label"
+    Menu, ScrJobMenu, Add, %lt%, ScreenMenuPick
+    if (cur = "none")
+        Menu, ScrJobMenu, Disable, %lt%
     Menu, ScrJobMenu, Show
 }
 
@@ -10845,23 +11013,68 @@ ScreenJobSet(scr, btnId, job) {
         return false
     if (!IsObject(ProfScreen))
         ProfScreen := {}
+    prev := ScreenJob(scr, btnId)
     if (!ProfScreen.HasKey(scr))
         ProfScreen[scr] := ScreenBasicMap(scr)
     ProfScreen[scr][btnId] := job
+    ; a label named the old job: it goes with it
+    dropped := (prev != job || job = "none") && LabelGet(scr, btnId) != ""
+    if (dropped)
+        LabelSet(scr, btnId, "")
     SaveProfile(ActiveProfile)
     UpdateBuilderLabels()
-    GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - " . ScreenJobText(scr, job) . "  (saved)"
+    GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - " . ScreenJobText(scr, job) . (dropped ? " (its label was for the old job: taken off)" : "") . "  (saved)"
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
     BuilderScreenBasicSync()
     ScreenGuideRefresh()
     return true
 }
 
+; Has a screen any of this profile's own labels?
+ScreenHasLabels(scr) {
+    global AllBtnIds
+    for i, id in AllBtnIds {
+        if (LabelGet(scr, id) != "")
+            return true
+    }
+    return false
+}
+
+; v5.4.1: type a button's own label on a screen (the menu's last item)
+ScreenLabelAsk(scr, btnId) {
+    global BtnNames
+    Gui, Builder:+OwnDialogs
+    cur := LabelGet(scr, btnId)
+    prompt := ScreenTitle(scr) . ", " . BtnNames[btnId] . ":`nthe label on the cheat sheet, up to 17 letters.`nEmpty = the automatic name."
+    InputBox, lbIn, % "Label - " . BtnNames[btnId], %prompt%, , 380, 180, , , , , %cur%
+    if (ErrorLevel)
+        return
+    ScreenLabelSet(scr, btnId, lbIn)
+}
+
+; Set a button's own label on a screen (the menu, and tests): false on a
+; locked preset or for a button that does nothing there.
+ScreenLabelSet(scr, btnId, text) {
+    global ActiveProfile, BtnNames
+    known := false
+    for i, sid in ScreenIds()
+        known := known || (sid = scr)
+    if (IsPresetProfile(ActiveProfile) || !known || ScreenJob(scr, btnId) = "none")
+        return false
+    t := LabelSet(scr, btnId, text)
+    SaveProfile(ActiveProfile)
+    UpdateBuilderLabels()
+    GuiControl, Builder:, BuilderStatus, % ScreenTitle(scr) . ":  " . BtnNames[btnId] . " - label " . (t = "" ? "automatic" : t) . "  (saved)"
+    BuilderScreenBasicSync()
+    ScreenGuideRefresh()
+    return true
+}
+
 ; "Use Basic Layout" can be pressed when the screen shown is this
-; profile's own layout.
+; profile's own layout (or has its own labels).
 BuilderScreenBasicSync() {
     global BuilderScreen, ActiveProfile
-    basicOk := (!IsPresetProfile(ActiveProfile) && BuilderScreen != "" && BuilderScreen != "play" && ScreenCustom(BuilderScreen)) ? 1 : 0
+    basicOk := (!IsPresetProfile(ActiveProfile) && BuilderScreen != "" && BuilderScreen != "play" && (ScreenCustom(BuilderScreen) || ScreenHasLabels(BuilderScreen))) ? 1 : 0
     GuiControl, Builder:Enable%basicOk%, BuilderScreenBasic
 }
 
@@ -10872,6 +11085,9 @@ ScreenUseBasic(scr) {
         return false
     if (IsObject(ProfScreen))
         ProfScreen.Delete(scr)
+    global AllBtnIds
+    for i, id in AllBtnIds
+        LabelSet(scr, id, "")
     SaveProfile(ActiveProfile)
     UpdateBuilderLabels()
     GuiControl, Builder:, BuilderScreenHint, % BuilderScreenHintText()
@@ -10942,6 +11158,10 @@ YellowSecName(btnId, relief := false) {
     global SecType, SecValue
     if (!SecType.HasKey(btnId) || SecType[btnId] = "" || SecType[btnId] = "none")
         return ""
+    ; v5.4.1: the profile's own label for this FN job, everywhere
+    lb := LabelGet("play", btnId)
+    if (lb != "")
+        return lb
     t := SecType[btnId], v := SecValue[btnId]
     ; A key keeps its own name everywhere: Clear View (B) stays CLEAR
     ; VIEW on the relief list too (Bruce, 2026-11-23); only Move

@@ -95,6 +95,8 @@ Basic layout, no FN needed: Tee Left / Tee Right = turn (Q / E), Club Up / Club 
 
 The layout check at the bottom of the Builder warns if a screen loses something it needs (a scramble card, taking the card, Enter on the relief list). Export / Import Profile carries the screen layouts too.
 
+**Your own labels.** The cheat sheet names each job by itself. To use your own words (up to 17 letters): for an FN job, type it in **Label on the cheat sheet** in the button's window; on a screen, click the button and pick **Label on the sheet ...** at the bottom of the list. Leave it empty for the automatic name. A label only names the job; what is sent stays the same.
+
 ### Your own layout (v5.2.0)
 **Customize a Copy**, open the **Button Builder** and click any button:
 - **Tap alone:** keep the box print, choose a key, or **Custom key or combo…** (click the box, press the key — Ctrl / Alt / Shift combos work). A `*` on the Builder button marks a custom tap.
