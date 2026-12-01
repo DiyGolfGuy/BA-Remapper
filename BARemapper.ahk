@@ -53,10 +53,15 @@ DllCall("SetProcessDPIAware")
 ;    left a littel and it came up"): the red ground's shadows are dark
 ;    flat paint in the panel corner, so the watch read the scene while
 ;    GSPro flew to the ball, found no list, and waited longer after each
-;    read in vain; the list came up during a wait.  GSPro 4's own panel
-;    colours coming into the corner are now read at once, whatever the
-;    waits say (once per run of such looks).  Tested with his
-;    screenshot after 2.8 s of the red scene moving.
+;    read in vain; the list came up during a wait - the likeliest
+;    cause, NOT reproduced: with his screenshot (after the round's view,
+;    and after 2.8 s of the red scene moving) 5.4.0 brings the sheet
+;    up within a second too.  GSPro 4's own panel colours coming into
+;    the corner are now read at once, whatever the waits say (once per
+;    run of such looks), and a read that finds no list with those
+;    colours there writes what it saw into the trace.  Recenter is
+;    read once more, one step larger, when its word was missed (missed
+;    on that screenshot on screen at 1641 x 1020).
 ;  - YOUR OWN LABELS (Bruce: "add new labels to each button and how
 ;    they want"; his pick: a label box for the FN job and each screen
 ;    job): up to 17 plain letters shown on the cheat sheet, in the
@@ -3760,6 +3765,12 @@ ReliefWatchLook(win) {
         ; (for support: how often the corner is read in vain, and how
         ; long a list would wait if this read missed it)
         OcrTrace("relief watch: the corner was read, no list (dark flat paint " . Round(look.flat * 100) . "%, panel colours " . (look.up ? "yes" : "no") . "; next read after " . Round(Max(ReliefWatchHold - A_TickCount, 0) / 1000, 1) . " s if the picture changes, else in " . Round(ReliefWatchWait / 1000) . " s)")
+        ; v5.4.1 (for support): with GSPro's panel colours there a list
+        ; was likely - what the read saw, so a trace shows why it was
+        ; not taken for one (Bruce's OB list over the red tint,
+        ; 2026-12-01, was not caught by any test).
+        if (look.up && IsObject(rel))
+            OcrTrace("  read: " . SubStr(ReliefLinesText(rel), 1, 400))
     }
 }
 
@@ -6176,15 +6187,21 @@ ReliefFindRecenter(win, reader := "") {
     rx := win.x + Round(win.w * 0.15), ry := win.y + Round(win.h * 0.82)
     rw := Round(win.w * 0.75), rh := win.h - Round(win.h * 0.82)
     sc := (win.h >= 1300) ? 1 : (win.h >= 950) ? 2 : 3   ; as ReliefRead: small pictures read larger
-    if (IsObject(reader))
-        o := reader.Call(rx, ry, rw, rh, sc)
-    else if (sc > 1)
-        o := OcrRegionScaled(rx, ry, rw, rh, sc)
-    else
-        o := OcrRegion(rx, ry, rw, rh)
-    for i, ln in o.lines {
-        if (OcrNorm(ln.text) = "recenter" || LevDist(OcrNorm(ln.text), "recenter") <= 1)
-            return ln
+    ; v5.4.1: not found - once more, one step larger.  (Bruce's OB list
+    ; over the red tint, 2026-12-01, on screen at 1641 x 1020: the word
+    ; was not read at 2x; at the four sizes of the picture test it was.)
+    Loop, % (sc < 3) ? 2 : 1 {
+        s2 := sc + A_Index - 1
+        if (IsObject(reader))
+            o := reader.Call(rx, ry, rw, rh, s2)
+        else if (s2 > 1)
+            o := OcrRegionScaled(rx, ry, rw, rh, s2)
+        else
+            o := OcrRegion(rx, ry, rw, rh)
+        for i, ln in o.lines {
+            if (OcrNorm(ln.text) = "recenter" || LevDist(OcrNorm(ln.text), "recenter") <= 1)
+                return ln
+        }
     }
     return ""
 }

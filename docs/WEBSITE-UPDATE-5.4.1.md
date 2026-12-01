@@ -25,7 +25,7 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 ## All the updates in 5.4.1, in one list
 
-1. **Fixed, from Bruce's bay with 5.4.0:** on an out-of-bounds list over GSPro's red tint, the cheat sheet did not come up until the view moved. It now comes up as soon as GSPro shows the list.
+1. **From Bruce's bay with 5.4.0:** on an out-of-bounds list over GSPro's red tint, the cheat sheet once did not come up until the view moved. The screen watch now reads the list as soon as GSPro's list colours appear, whatever came before. (Not reproduced in testing: with the screenshot of that list the sheet came up within a second on 5.4.0 too. Say "improved", not "fixed", until Bruce confirms it on a bay.)
 2. **Fixed:** with Button Mapping OFF, Ctrl+M on the keyboard is the keyboard's own again (5.4.0 still took it and passed it on late).
 3. **New FN jobs in Basic Secondary:** FN + Tee Right = Green Grid, FN + Heat Map = Club Throw.
 4. **New SCOUT layout, no FN needed:** Tee Left / Right turn, Club Up / Down zoom, Putt = Go to pin, Flyover = Grid, Heat Map = Cancel; Reset Aim and Shot Cam as printed; the aim arrows move the target.
@@ -49,12 +49,12 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 **Version history.** Add at the top:
 
-- **5.4.1**: SCOUT works without FN; FN + Tee Right = Green Grid, FN + Heat Map = Club Throw; your own layout per screen and your own labels; Screen Guide. Fixes: the cheat sheet could fail to come up on an out-of-bounds list over GSPro's red tint; with mapping off, Ctrl+M on the keyboard is the keyboard's own again.
+- **5.4.1**: SCOUT works without FN; FN + Tee Right = Green Grid, FN + Heat Map = Club Throw; your own layout per screen and your own labels; Screen Guide. Fixes: the cheat sheet comes up sooner on GSPro's relief list (reported on an out-of-bounds list over the red tint); with mapping off, Ctrl+M on the keyboard is the keyboard's own again.
 
 ## Keep the claims accurate
 
 - Tested by the AI on Windows CI (run ids added at release), with Bruce's own GSPro screenshots in a window that stands in for GSPro. That is not a bay: do not write that anything new in 5.4.1 was tested on a bay until Bruce says so.
-- The red-tint fix is tested on Bruce's screenshot of that list, with a moving red view drawn from it before the list. It was not tried on the bay before the release unless this note says so later.
+- The red-tint change is tested on Bruce's screenshot of that list, with a moving red view drawn from it before the list. The bay problem itself was not reproduced; do not call it fixed until Bruce says so.
 - SCOUT's turn and zoom directions follow GSPro's own keys (Q / E, mouse wheel); not yet confirmed on a bay.
 - Club Throw is GSPro's Shift+C. GSPro decides when a throw is allowed; do not promise it works on every shot.
 - SCOUT is GSPro's name for its screen. GSPro can change that screen again; the wording should not promise it will always match.
