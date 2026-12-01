@@ -4245,9 +4245,10 @@ ScoutWatchStep(win) {
 }
 
 ; A box press while the SCOUT bar is up: true = handled here.  Only
-; the buttons with a SCOUT job (fn: the FN-held set), only while the
-; bar's words are in place right now; every other button, and every
-; button off the bar, does its own job.
+; the buttons with a job in this profile's SCOUT layout (or "none"),
+; only while the bar's words are in place right now; every other
+; button, and every button off the bar, does its own job.  No FN form
+; (option 2): FN on SCOUT does the profile's FN jobs.
 ScoutPress(btnId) {
     global ReliefNoFn, ScoutUp, ScoutLast, ScoutLastJob
     if (!ReliefNoFn || !ScoutUp)
@@ -9555,7 +9556,7 @@ Pause::return
 ; ============================================================
 ShowQuickStart:
     Gui, Main:+OwnDialogs
-    MsgBox, 64, BA Remapper - Quick Start, 1. Select Basic Secondary for the yellow functions printed on your box.`n`n2. Button Mapping turns ON by itself each time BA Remapper opens (the status above shows it).`n`n3. Tap a button for its white function. Hold Reset Aim (A) and press another button for its yellow function. FN + either club button gives Clear View (B).`n`n4. Want a different function? Choose Customize a Copy, open the Builder, click a button, choose its tap and FN actions, and Save. Test mode in the Builder shows what each button does. Export / Import copies a layout to another PC.`n`n5. Optional: use Current Profile at Windows Startup and check Start with Windows.`n`n6. For scramble play, check Auto-Pick Scramble Shot, choose a delay (start with 15 seconds), and check Show chosen card highlight and countdown. Return to GSPro: the green outline shows the planned pick. You can still use any GSPro Select (older GSPro: USE) button yourself.`n`nOn GSPro 4's water / OB relief list and the scramble cards the cheat sheet comes up by itself and the buttons work without FN.`n`nCtrl+F12 turns button mapping on/off. Scramble Auto-Pick has its own checkbox. Exit fully quits; closing the window keeps the app in the tray.
+    MsgBox, 64, BA Remapper - Quick Start, 1. Select Basic Secondary for the yellow functions printed on your box.`n`n2. Button Mapping turns ON by itself each time BA Remapper opens (the status above shows it).`n`n3. Tap a button for its white function. Hold Reset Aim (A) and press another button for its yellow function. FN + either club button gives Clear View (B).`n`n4. Want a different function? Choose Customize a Copy, open the Builder, click a button, choose its tap and FN actions, and Save. Test mode in the Builder shows what each button does. Export / Import copies a layout to another PC.`n`n5. Optional: use Current Profile at Windows Startup and check Start with Windows.`n`n6. For scramble play, check Auto-Pick Scramble Shot, choose a delay (start with 15 seconds), and check Show chosen card highlight and countdown. Return to GSPro: the green outline shows the planned pick. You can still use any GSPro Select (older GSPro: USE) button yourself.`n`nOn GSPro 4's water / OB relief list, the scramble cards and SCOUT (Shot Cam) the cheat sheet comes up by itself and the buttons work without FN. Screen Guide... shows those three screens with a picture and what each button does there; most people keep the Basic layout.`n`nCtrl+F12 turns button mapping on/off. Scramble Auto-Pick has its own checkbox. Exit fully quits; closing the window keeps the app in the tray.
 Return
 
 ShowHelp:
