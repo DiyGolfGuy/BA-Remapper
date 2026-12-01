@@ -22,7 +22,7 @@ DllCall("SetProcessDPIAware")
 ;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.1
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
 ;
-;  CHANGES IN v5.4.1  (staged Dec 1 2026; released only on Bruce's word)
+;  CHANGES IN v5.4.1  (released Dec 1 2026 on Bruce's word)
 ;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
 ;    it even then and gave it out again (a quarter second late in
 ;    another program; a second Ctrl+M within 0.3 s dropped).  The
