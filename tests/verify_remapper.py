@@ -762,6 +762,29 @@ UiSmoke:
         ProfPrimary.Delete("putt")
         tp := TapParse(A_ScriptDir . "\events.txt")
         Assert(tp.n = 1 && tp.min >= 40 && tp.bare = 0, "A custom tap key with Ctrl in it (Ctrl+M on Putt) reaches GSPro as a normal press: M held [" . tp.list . "] ms, Ctrl down [" . tp.lead . "] ms before it, " . tp.n . " presses, " . tp.bare . " without Ctrl")
+        ; (7) Bruce (2026-11-30): his box sends the Windows key with Shot
+        ; Cam and Pause after Putt's U.  With mapping ON both are
+        ; swallowed (LWin / RWin / Pause hotkeys, there since the first
+        ; version), and the box's J and U must still reach this
+        ; program's own key handling.  Shot Cam and Putt get custom taps
+        ; F19 / F20 here, so the stand-in shows whether this program
+        ; handled the key (F19 / F20) or the key went past it (J / U).
+        ; Real keystrokes from another process: Win+J, U then Pause, J
+        ; then a Win tap, and Win held around a 60 ms J.
+        ProfPrimary["shotcam"] := "{F19}", ProfPrimary["putt"] := "{F20}"
+        FileAppend, % "#NoEnv`nSetBatchLines, -1`nSleep, 900`nKeys([[0x5B, 1], [0x4A, 0], [0x4A, 2], [0x5B, 3]])`nSleep, 300`nKeys([[0x55, 0], [0x55, 2], [0x13, 0], [0x13, 2]])`nSleep, 300`nKeys([[0x4A, 0], [0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 1], [0x5B, 3]])`nSleep, 300`nKeys([[0x5B, 1]])`nSleep, 30`nKeys([[0x4A, 0]])`nSleep, 60`nKeys([[0x4A, 2]])`nSleep, 30`nKeys([[0x5B, 3]])`nExitApp`nKeys(list) {`nsz := (A_PtrSize = 8) ? 40 : 28`nko := (A_PtrSize = 8) ? 8 : 4`nVarSetCapacity(inp, sz * list.Length(), 0)`nfor i, k in list`n{`nNumPut(1, inp, (i - 1) * sz, ""UInt"")`nNumPut(k[1], inp, (i - 1) * sz + ko, ""UShort"")`nNumPut(k[2], inp, (i - 1) * sz + ko + 4, ""UInt"")`n}`nDllCall(""SendInput"", ""UInt"", list.Length(), ""Ptr"", &inp, ""Int"", sz)`n}`n", %A_ScriptDir%\tap7.ahk
+        Sleep, 400
+        SendSecondaryKey("{F6}")
+        Run, "%A_AhkPath%" /ErrorStdOut "%A_ScriptDir%\tap7.ahk", , , tapPid
+        Sleep, 2600
+        SendSecondaryKey("{F2}")
+        Sleep, 200
+        ProfPrimary.Delete("shotcam")
+        ProfPrimary.Delete("putt")
+        kc := KeyDownCounts(A_ScriptDir . "\events.txt")
+        kcText := "F19 " . kc[130] . ", F20 " . kc[131] . ", J " . kc[74] . ", U " . kc[85] . ", Win " . (kc[91] + kc[92]) . ", Pause " . kc[19]
+        FileAppend, % "NOTE: the box's Windows key with Shot Cam and Pause after Putt (real keystrokes): GSPro's stand-in got " . kcText . "`n", % A_ScriptDir . "\checks.txt"
+        Assert(kc[130] = 3 && kc[131] = 1 && !kc[74] && !kc[85] && !kc[91] && !kc[92] && !kc[19], "The box's Windows key with Shot Cam and Pause after Putt: this program still handles Shot Cam (three times) and Putt, and GSPro never gets the Windows key or Pause (" . kcText . ")")
         ; Recenter's click: the middle of its button.  The reader's box
         ; as it came back on Bruce's screenshot (one line under the word,
         ; 1498,2041 162 x 45) on a button painted from 1984 to 2078: the
@@ -1123,6 +1146,27 @@ RecenterTestPix(y0, y1, x, y) {
 ; The Ctrl+M presses GSPro's stand-in saw between the last F6 marker
 ; and the F2 after it: {n, min, list (ms each M was held), bare (M
 ; presses without Ctrl down), lead (ms Ctrl was down before each M)}.
+; Key-down counts by key code between the last F6 and the next F2 of
+; GSPro's stand-in.
+KeyDownCounts(file) {
+    FileRead, kdEvents, %file%
+    c := {}, on := false
+    Loop, Parse, kdEvents, `n, `r
+    {
+        ev := StrSplit(A_LoopField, ",")
+        if (ev.Length() < 3)
+            continue
+        dn := (ev[2] = 256 || ev[2] = 260)
+        if (ev[3] = 117 && dn)
+            c := {}, on := true
+        else if (ev[3] = 113)
+            on := false
+        else if (on && dn)
+            c[ev[3] + 0] := (c.HasKey(ev[3] + 0) ? c[ev[3] + 0] : 0) + 1
+    }
+    return c
+}
+
 TapParse(file) {
     FileRead, tapEvents, %file%
     res := {n: 0, min: 9999, list: "", bare: 0, lead: ""}
