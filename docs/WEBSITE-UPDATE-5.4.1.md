@@ -2,7 +2,7 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.4.0.md](WEBSITE-UPDATE-5.4.0.md). Nothing here asks for emails, payments or any other change. Written 2026-12-01 by the Claude Code session that built 5.4.1.
 
-**Status: STAGED, NOT RELEASED.** Built and tested on PR #16, held for Bruce's word (he may add more fixes first). Do not change the store for 5.4.1 until this line says RELEASED and the release facts below are filled in from the published files.
+**Status: STAGED, NOT RELEASED.** Built and tested on PR #16 (head `6ad5276`: tests passed at 100% and 150% Windows scale, and the release build with publishing off passed, including the upgrade over 5.0.9), held for Bruce's word (he may add more fixes first). Do not change the store for 5.4.1 until this line says RELEASED and the release facts below are filled in from the published files.
 
 ## Do this, in order (after the release)
 
