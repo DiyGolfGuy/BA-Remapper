@@ -1309,7 +1309,7 @@ BuilderTestKey(btnId, down) {
             TestFnDown := false
             if (TestFnUsed)
                 return
-            msg := "TEST: " . BtnNames[btnId] . " tapped alone -> " . TapLongName(btnId)
+            msg := "TEST: " . BtnNames[btnId] . " tapped alone -> " . BuilderTestTapText(btnId)
         }
     } else {
         if (!down)
@@ -1319,10 +1319,21 @@ BuilderTestKey(btnId, down) {
             sec := SecondaryLongName(btnId)
             msg := "TEST: FN + " . BtnNames[btnId] . " -> " . (sec = "" ? "nothing assigned" : sec)
         } else {
-            msg := "TEST: " . BtnNames[btnId] . " -> " . TapLongName(btnId)
+            msg := "TEST: " . BtnNames[btnId] . " -> " . BuilderTestTapText(btnId)
         }
     }
     GuiControl, Builder:, BuilderStatus, % msg . "   (test mode - nothing sent)"
+}
+
+; What a press without FN does in test mode: its tap, or (v5.4.1) its
+; job on the screen the Builder shows.
+BuilderTestTapText(btnId) {
+    global BuilderScreen
+    if (BuilderScreen = "" || BuilderScreen = "play")
+        return TapLongName(btnId)
+    job := ScreenJob(BuilderScreen, btnId)
+    t := (job = "own") ? TapLongName(btnId) . " (its own key)" : (job = "none") ? "nothing" : ScreenJobText(BuilderScreen, job)
+    return t . " on " . ScreenTitle(BuilderScreen)
 }
 
 ; ------------------------------------------------------------
@@ -4248,10 +4259,12 @@ CheatScoutLabels(model) {
 }
 
 ; A box press on the relief list without FN: true = handled here.
-; Only buttons whose FN job is a relief action, only while the watch
-; has the list and its panel is on screen right now (a fresh look);
-; every other button, and every button off the list, sends its own
-; key exactly as before.  A held button counts once (ScreenJobHeld).
+; Only buttons with a relief job in the profile's relief layout (the
+; Basic one: their FN job, when it is a relief action; v5.4.1: or the
+; profile's own), only while the watch has the list and its panel is
+; on screen right now (a fresh look); every other button, and every
+; button off the list, sends its own key exactly as before.  A held
+; button counts once (ScreenJobHeld).
 ReliefNoFnPress(btnId) {
     global ReliefNoFn, ReliefWatchUp
     if (!ReliefNoFn || !ReliefWatchUp)
