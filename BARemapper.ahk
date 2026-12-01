@@ -48,6 +48,15 @@ DllCall("SetProcessDPIAware")
 ;    checked on load and import like every key; Use Basic Layout takes a
 ;    screen back.  Basic Secondary always has the Basic layouts.  See
 ;    SCREEN LAYOUTS.
+;  - OUT OF BOUNDS OVER GSPro's RED TINT (Bruce on the bay with 5.4.0,
+;    2026-12-01: "i hit ob and the cheat sheet did not come up. i moved
+;    left a littel and it came up"): the red ground's shadows are dark
+;    flat paint in the panel corner, so the watch read the scene while
+;    GSPro flew to the ball, found no list, and waited longer after each
+;    read in vain; the list came up during a wait.  GSPro 4's own panel
+;    colours coming into the corner are now read at once, whatever the
+;    waits say (once per run of such looks).  Tested with his
+;    screenshot after 2.8 s of the red scene moving.
 ;  - YOUR OWN LABELS (Bruce: "add new labels to each button and how
 ;    they want"; his pick: a label box for the FN job and each screen
 ;    job): up to 17 plain letters shown on the cheat sheet, in the
@@ -873,6 +882,8 @@ ScrambleAutoGoneId := ""     ; Auto-Pick's cards the watch saw go (picked by mou
 ScrambleAutoMiss := 0
 ScreenJobHeld := {}          ; buttons pressed for a screen job, held down (one press per push)
 ReliefWatchWait := 0         ; back-off after a look the OCR read did not confirm
+ReliefWatchUpRun := 0        ; looks in a row with GSPro 4's own panel colours in the corner (v5.4.1)
+ReliefWatchUpTried := false  ; that run of looks has had its read (v5.4.1)
 ScrambleBoxWait := 0
 ScrambleBoxTick := false     ; the scramble look runs every other watch tick
 ScrambleLearned := {}        ; what this PC's GSPro draws at the cards' buttons, per card count (settings.ini [Scramble])
@@ -3559,6 +3570,7 @@ ScreenWatchStep() {
 ReliefWatchLook(win) {
     global ReliefWatchUp, ReliefWatchHits, ReliefWatchMiss, ReliefWatchRetry, ReliefWatchWait, ReliefLast, ReliefLastActTick, OcrBusy
     global ReliefWatchSeen, ReliefWatchHold, ReliefWatchFails, ReliefWatchConfirm, ReliefLastAct, CheatVisible, CheatExcluded
+    global ReliefWatchUpRun, ReliefWatchUpTried
     ; Old Windows (no capture exclusion): the sheet itself would be in
     ; the look if it sits over the panel corner - keep what was seen.
     if (CheatCovers(win.x, win.y + Round(win.h * 0.06), Round(win.h * 0.50), Round(win.h * 0.24)))
@@ -3624,6 +3636,14 @@ ReliefWatchLook(win) {
         mustRead := true
     }
     look := ReliefLook(win)
+    ; v5.4.1: how long GSPro 4's own panel colours have been in the
+    ; corner (looks in a row), and whether that run has had a read
+    if (look.up) {
+        ReliefWatchUpRun += 1
+    } else {
+        ReliefWatchUpRun := 0
+        ReliefWatchUpTried := false
+    }
     ; (words that are still there outrank the look: then the read below
     ; decides, whatever the corner's paint)
     if (!look.any && !(mustRead && still = 1)) {
@@ -3664,12 +3684,32 @@ ReliefWatchLook(win) {
             ReliefWatchSeen.changed := (LookChanged(look, ReliefWatchSeen.look, true) >= 3) ? ReliefWatchSeen.changed + 1 : 0
             changed := (ReliefWatchSeen.changed >= 2)
         }
-        if (ReliefWatchHits < 2 || OcrBusy || A_TickCount < ReliefWatchHold)
+        ; v5.4.1 (Bruce on the bay, 2026-12-01: out of bounds over
+        ; GSPro's red tint, "the cheat sheet did not come up. i moved
+        ; left a littel and it came up"): the red ground's shadows are
+        ; dark flat paint in the corner, so the watch read the scene
+        ; while GSPro flew to the ball, found no list, and each read in
+        ; vain made it wait longer - the list came up while it waited.
+        ; GSPro 4's own panel colours coming into the corner (two looks
+        ; in a row, after looks without them) are read at once, whatever
+        ; those waits say.  Once per run of such looks, so the player
+        ; board standing there costs one read each time it comes up.
+        fresh := (look.up && ReliefWatchUpRun >= 2 && !ReliefWatchUpTried)
+        if (!fresh) {
+            if (ReliefWatchHits < 2 || OcrBusy || A_TickCount < ReliefWatchHold)
+                return
+            if (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry && !changed)
+                return
+        } else if (OcrBusy) {
             return
-        if (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry && !changed)
-            return
-        byChange := (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry)   ; read because the picture changed, not because its wait is over
+        } else if (A_TickCount < ReliefWatchHold || (IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry && !changed)) {
+            ; (for support: a wait this read did not keep)
+            OcrTrace("relief watch: GSPro's panel colours came into the corner - read now (a wait of " . Round(Max(ReliefWatchHold, ReliefWatchRetry) - A_TickCount) . " ms not kept)")
+        }
+        byChange := (!fresh && IsObject(ReliefWatchSeen) && A_TickCount < ReliefWatchRetry)   ; read because the picture changed, not because its wait is over
     }
+    if (look.up)
+        ReliefWatchUpTried := true
     prev := ReliefLast
     OcrLockTake()
     rel := ""
