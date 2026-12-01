@@ -3057,6 +3057,8 @@ ReliefShotSmoke:
                     upMs := A_TickCount - t5
                     Sleep, 500
                     shown := CheatShownText
+                    if (k = 1 && CheatVisible)
+                        RenderShot("render-4-scout", sx, sy, sw, sh)
                     upOk := (ScoutUp && CheatVisible && InStr(shown, "putt=GO TO PIN") && InStr(shown, "flyover=GRID") && InStr(shown, "teeleft=TURN LEFT") && InStr(shown, "teeright=TURN RIGHT") && InStr(shown, "clubup=ZOOM IN") && InStr(shown, "clubdown=ZOOM OUT") && InStr(shown, "heatmap=CANCEL") && InStr(shown, "shotcam=AIM HERE")) ? 1 : 0
                     hits := IsObject(ScoutLast) ? ScoutLast.hits : ""
                     Sleep, 1500
@@ -3075,6 +3077,19 @@ ReliefShotSmoke:
                 ScrambleNote(realBad ? "FAIL" : "PASS", "on screen " . sw . "x" . sh . ", Bruce's real SCOUT screenshots: " . realLog)
                 if (realBad)
                     fails += 1
+                ; For Bruce: the sheet with FN held over the round's view
+                ; (Basic Secondary's FN jobs).  No Reset Aim tap at release.
+                HandleBoxKeyDown("a")
+                t7 := A_TickCount
+                while (!CheatVisible && A_TickCount - t7 < 3000)
+                    Sleep, 50
+                Sleep, 400
+                if (CheatVisible)
+                    RenderShot("render-1-fn", sx, sy, sw, sh)
+                ScrambleNote("NOTE", "the sheet with FN held over the round's view [" . CheatShownText . "]")
+                FnUsedAsModifier := true
+                HandleBoxKeyUp("a")
+                Sleep, 500
             } else if (courseShot) {
                 Sleep, 2500
                 quiet := (!ReliefWatchUp && !CheatVisible) ? 1 : 0
@@ -3651,6 +3666,8 @@ ReliefShotSmoke:
                         ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . " at " . sx . "," . sy . (drawn ? " (GSPro 4 look, drawn)" : "") . ", Auto-Pick off: the " . nCards . " scramble cards (Select) seen in " . seenMs . " ms, CARD 1-" . nCards . " on the sheet (reads " . readHow . "; top right: " . okSpot . " at " . chx . "," . chy . " " . chw . "x" . chh . "); name clicks " . nameNote . "[" . CheatShownText . "]")
                         if (!ok)
                             fails += 1
+                        if (j = 6 && CheatVisible)
+                            RenderShot("render-2-scramble", sx, sy, sw, sh)
                     }
                 }
             } else if (j = 1) {
@@ -3660,8 +3677,10 @@ ReliefShotSmoke:
                 ScrambleNote(ok ? "PASS" : "FAIL", "on screen " . sw . "x" . sh . ": the water list was seen in " . (A_TickCount - t0) . " ms and the sheet came up by itself [" . CheatShownText . "]")
                 if (!ok)
                     fails += 1
-                if (CheatVisible)
+                if (CheatVisible) {
                     CheatPixels(CheatHwnd, "relief")
+                    RenderShot("render-3-relief", sx, sy, sw, sh)
+                }
                 ; What the watch costs: the window check and both looks,
                 ; 60 times, on this 1080p screen.
                 tc0 := 0, tc1 := 0, tcf := 0, k0 := 0, u0 := 0, k1 := 0, u1 := 0, cr := 0, ex := 0
@@ -4184,6 +4203,33 @@ ShotPixel(hbm, x, y) {
     DllCall("DeleteDC", "Ptr", dc)
     return c
 }
+
+; For Bruce (2026-11-30): what the screen looks like with the sheet on
+; it - the shot window and the sheet together.  The sheet is left out of
+; screen captures (so the reads see GSPro); it is let in for this one
+; copy and left out again.
+RenderShot(name, x, y, w, h) {
+    global CheatHwnd
+    if (CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0)
+    DllCall("dwmapi\DwmFlush")
+    Sleep, 200
+    dc := DllCall("GetDC", "Ptr", 0, "Ptr")
+    memory := DllCall("CreateCompatibleDC", "Ptr", dc, "Ptr")
+    VarSetCapacity(info, 40, 0)
+    NumPut(40, info, 0, "UInt"), NumPut(w, info, 4, "Int"), NumPut(-h, info, 8, "Int")
+    NumPut(1, info, 12, "UShort"), NumPut(32, info, 14, "UShort")
+    bitmap := DllCall("CreateDIBSection", "Ptr", dc, "Ptr", &info, "UInt", 0, "Ptr*", pixels, "Ptr", 0, "UInt", 0, "Ptr")
+    old := DllCall("SelectObject", "Ptr", memory, "Ptr", bitmap, "Ptr")
+    DllCall("BitBlt", "Ptr", memory, "Int", 0, "Int", 0, "Int", w, "Int", h, "Ptr", dc, "Int", x, "Int", y, "UInt", 0x40CC0020)
+    SaveDibBmp(A_ScriptDir . "\" . name . ".bmp", pixels, w, h)
+    DllCall("SelectObject", "Ptr", memory, "Ptr", old)
+    DllCall("DeleteObject", "Ptr", bitmap)
+    DllCall("DeleteDC", "Ptr", memory)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", dc)
+    if (CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0x11)
+}
 '''
 
 
@@ -4490,6 +4536,9 @@ def runtime_checks(source, ahk):
             except subprocess.TimeoutExpired:
                 returncode, output = -1, "timed out"
             notes = (work / "scramble-checks.txt").read_text(encoding="utf-8-sig") if (work / "scramble-checks.txt").exists() else "No relief reads recorded"
+            (ROOT / "verification").mkdir(exist_ok=True)
+            for render in work.glob("render-*.bmp"):
+                shutil.copy2(render, ROOT / "verification" / render.name)
             print(notes)
             annotate("notice", "GSPro 4 relief screenshots", notes)
             report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"

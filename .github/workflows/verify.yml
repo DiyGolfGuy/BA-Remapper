@@ -60,8 +60,16 @@ jobs:
           $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
           $opts = New-Object System.Drawing.Imaging.EncoderParameters 1
           $opts.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 80L
-          Get-ChildItem verification -Filter *.bmp -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'screen-guide-*' -or $_.Name -like 'builder-scout*' -or $_.Name -like 'builder-relief*' } | ForEach-Object {
+          Get-ChildItem verification -Filter *.bmp -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'screen-guide-*' -or $_.Name -like 'builder-scout*' -or $_.Name -like 'builder-relief*' -or $_.Name -like 'render-*' } | ForEach-Object {
             $img = [System.Drawing.Image]::FromFile($_.FullName)
+            if ($img.Width -gt 1400) {
+              $w = 1400; $h = [int]($img.Height * 1400 / $img.Width)
+              $small = New-Object System.Drawing.Bitmap $w, $h
+              $g = [System.Drawing.Graphics]::FromImage($small)
+              $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+              $g.DrawImage($img, 0, 0, $w, $h)
+              $g.Dispose(); $img.Dispose(); $img = $small
+            }
             $ms = New-Object System.IO.MemoryStream
             $img.Save($ms, $jpeg, $opts)
             $img.Dispose()
