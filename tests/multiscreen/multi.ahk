@@ -4,7 +4,9 @@
 ; place below is measured in real pixels (DWM's frame bounds of the
 ; windows, the stand-in's own record of its clicks), whatever this
 ; program's own view of the screens is.  The box presses go through
-; the program's own HandleBoxKeyDown / HandleBoxKeyUp.
+; the program's own HandleBoxKeyDown / HandleBoxKeyUp.  (Inside try a
+; command that sets ErrorLevel throws: files are checked before they are
+; read or deleted.)
 MultiScreenSmoke:
     SetTimer, ScrambleTick, Off
     SetTimer, CdTick, Off
@@ -188,11 +190,15 @@ MsSheetText(msRes) {
 ; Show one of Bruce's screenshots in the stand-in and wait until it is up.
 MsPicture(name) {
     global MsWork, MsFix
-    FileDelete, % MsWork . "\picture.txt"
+    if FileExist(MsWork . "\picture.txt")
+        FileDelete, % MsWork . "\picture.txt"
     FileAppend, % MsFix . "\" . name, % MsWork . "\picture.txt"
     t0 := A_TickCount
     while (A_TickCount - t0 < 5000) {
-        FileRead, s, % MsWork . "\shown.txt"
+        s := ""
+        if FileExist(MsWork . "\shown.txt") {
+            try FileRead, s, % MsWork . "\shown.txt"
+        }
         if (InStr(s, name))
             return true
         Sleep, 50
@@ -207,7 +213,8 @@ MsShot(name) {
     if (CheatVisible && CheatHwnd)
         DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0)
     Sleep, 100
-    FileDelete, % MsWork . "\shot.txt"
+    if FileExist(MsWork . "\shot.txt")
+        FileDelete, % MsWork . "\shot.txt"
     FileAppend, % MsWork . "\desk-" . name . ".jpg", % MsWork . "\shot.txt"
     t0 := A_TickCount
     while (FileExist(MsWork . "\shot.txt") && A_TickCount - t0 < 5000)
@@ -218,7 +225,10 @@ MsShot(name) {
 
 MsEvents() {
     global MsWork
-    FileRead, s, % MsWork . "\events.txt"
+    s := ""
+    if FileExist(MsWork . "\events.txt") {
+        try FileRead, s, % MsWork . "\events.txt"
+    }
     return StrSplit(Trim(s, " `r`n"), "`n", "`r")
 }
 
