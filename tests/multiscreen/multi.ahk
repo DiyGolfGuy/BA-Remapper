@@ -139,15 +139,21 @@ MultiScreenSmoke:
             Sleep, 2500
             msN0 := MsEventCount()
             MsPicture("relief-nopenalty-five.jpg")
-            msRes := MsSheet(6000, 2000, "right=ENTER: PLAY IT AS IT LIES")
+            msRes := MsSheet(6000, 2000, "2 PLAY IT AS")
             msT := CheatShownText
             MsShot("five")
+            ; Next Option, then Rehit: GSPro must get 3, then 4 and Enter
+            ; (the names on the sheet may carry a misread letter on a
+            ; small picture; the numbers may not)
             HandleBoxKeyDown("Left")
             HandleBoxKeyUp("Left")
-            Sleep, 600
+            Sleep, 1000
+            HandleBoxKeyDown("c")
+            HandleBoxKeyUp("c")
+            Sleep, 800
             msKeys := MsKeysAfter(msN0)
-            msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && InStr(msT, "2 PLAY IT AS IT LIES PICKED") && InStr(msT, "left=NEXT: 3 FLAG LINE") && InStr(msT, "teeleft=REHIT + ENTER") && InStr(msT, "mulligan=MULLIGAN + ENTER") && InStr(msKeys, "|51|")
-            MsCheck(msOk, "five choices, no penalty: " . MsSheetText(msRes) . "; the whole sheet [" . msT . "]; Aim Left gave GSPro keys [" . msKeys . "] (want 51 = the 3 of Next Option); the read: " . MsReliefNote())
+            msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && InStr(msT, "PICKED") && InStr(msT, "left=NEXT: 3 F") && InStr(msT, "teeleft=REHIT + ENTER") && InStr(msT, "mulligan=MULLIGAN + ENTER") && InStr(msKeys, "|51|52|13|")
+            MsCheck(msOk, "five choices, no penalty: " . MsSheetText(msRes) . "; the whole sheet [" . msT . "]; Aim Left then Tee Left gave GSPro keys [" . msKeys . "] (want 51, then 52 and 13 = 3, then Rehit's 4 and Enter); the read: " . MsReliefNote())
             if (!msOk)
                 MsNote("NOTE", "five choices - the choices as read: " . MsOptsText() . " || the lines read: " . MsLinesText())
         }

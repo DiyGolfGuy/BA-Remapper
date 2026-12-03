@@ -1517,8 +1517,9 @@ ReliefShortName(t) {
         return "LATERAL"
     ; v5.3.0: a known choice is printed by its name, also when the
     ; reader got a letter wrong on a very small picture ("FUG LINE").
-    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.)
-    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE"] {
+    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.  v5.4.2:
+    ; PLAY IT AS IT LIES - read as "PLAY IT AS LIES" on a small picture.)
+    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE", "PLAY IT AS IT LIES"] {
         if (FuzzyIs(t, name))
             return name
     }
