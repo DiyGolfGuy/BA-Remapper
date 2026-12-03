@@ -34,6 +34,12 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
           git worktree add "$env:RUNNER_TEMP/v541" v5.4.1
           Select-String -Path "$env:RUNNER_TEMP/v541/BARemapper.ahk" -SimpleMatch 'AppVersion := "5.4.1"' | ForEach-Object { Write-Host $_.Line }
+      - name: One scale (100 %), the Mulligan button on the relief list - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks mulligan --name "5.4.1, one scale, Mulligan button" --pictures pictures/m-541-mulligan
+          if ($LASTEXITCODE) { exit 1 }
       - name: One scale (100 %), GSPro's screen 1920 x 1080, water list and the five-choice list - 5.4.1
         continue-on-error: true
         shell: pwsh

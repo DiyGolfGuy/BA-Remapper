@@ -14,8 +14,10 @@
 ;                stands, in real pixels, and its screen's DPI
 ;   picture.txt  the harness writes a picture's full path; the window
 ;                shows it (read every 100 ms) and writes shown.txt
-;   events.txt   what GSPro got: key,<vk> / click,<x>,<y> (the
-;                window's own pixels) / wheel,<delta>
+;   events.txt   what GSPro got: key,<vk> (key,<vk>,c with Ctrl down) /
+;                click,<x>,<y> (the window's own pixels) / wheel,<delta>
+;   react.txt    a picture's full path: shown at once when Ctrl+M comes
+;                (GSPro highlights Mulligan on Ctrl+M); used once
 ;   shot.txt     the harness writes a .jpg path: the whole desktop in
 ;                real pixels is saved there, then shot.txt is deleted
 ;   quit.txt     the stand-in closes
@@ -103,7 +105,18 @@ GGuiClose:
 ExitApp
 
 OnKey(wParam, lParam, msg, hwnd) {
-    FileAppend, % "key," . wParam . "`n", %Work%\events.txt
+    c := GetKeyState("Ctrl") ? ",c" : ""
+    FileAppend, % "key," . wParam . c . "`n", %Work%\events.txt
+    if (wParam = 77 && c != "" && FileExist(Work . "\react.txt")) {
+        FileRead, r, %Work%\react.txt
+        FileDelete, %Work%\react.txt
+        r := Trim(r, " `r`n")
+        if (r != "" && ShowPicture(r)) {
+            Shown := r
+            FileDelete, %Work%\shown.txt
+            FileAppend, %r%, %Work%\shown.txt
+        }
+    }
 }
 
 OnClick(wParam, lParam, msg, hwnd) {

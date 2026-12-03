@@ -148,6 +148,33 @@ MultiScreenSmoke:
             msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && InStr(msT, "2 PLAY IT AS IT LIES PICKED") && InStr(msT, "left=NEXT: 3 FLAG LINE") && InStr(msT, "teeleft=REHIT + ENTER") && InStr(msT, "mulligan=MULLIGAN + ENTER") && InStr(msKeys, "|51|")
             MsCheck(msOk, "five choices, no penalty: " . MsSheetText(msRes) . "; the whole sheet [" . msT . "]; Aim Left gave GSPro keys [" . msKeys . "] (want 51 = the 3 of Next Option); the read: " . MsReliefNote())
         }
+
+        ; 7. The Mulligan button on the relief list (a customer, 2026-12-02,
+        ; out of bounds: "it switched to it on the screen, but did not
+        ; actually let me do a mulligan").  The box's Ctrl+M goes to GSPro;
+        ; then the Remapper must send Enter (GSPro highlighted Mulligan on
+        ; Ctrl+M) or Mulligan's number and Enter (it did not).
+        if (MsWant("mulligan")) {
+            RemapActive := true
+            for msI, msM in [["relief-water-mulligan.jpg", "relief-water-mulligan-picked.jpg", "|13|", "water list, GSPro highlights Mulligan on Ctrl+M: want Ctrl+M then Enter (13)"]
+                , ["relief-water-mulligan.jpg", "", "|52|13|", "water list, GSPro does not highlight on Ctrl+M: want Ctrl+M then 4 and Enter (52, 13)"]
+                , ["relief-ob-mulligan.jpg", "", "|50|13|", "out of bounds (Rehit, Mulligan): want Ctrl+M then 2 and Enter (50, 13)"]] {
+                MsPicture("relief-ob-red-nolist.jpg")
+                Sleep, 3000
+                if (msM[2] != "")
+                    MsWriteFile(MsWork . "\react.txt", MsFix . "\" . msM[2])
+                msN0 := MsEventCount()
+                MsPicture(msM[1])
+                msRes := MsSheet(6000, 1200, "mulligan=MULLIGAN + ENTER")
+                MulliganKey()
+                Sleep, 2500
+                msKeys := MsKeysAfter(msN0)
+                msAfter := InStr(msKeys, "|77,c|") ? SubStr(msKeys, InStr(msKeys, "|77,c|") + 5) : ""
+                msOk := msRes.up >= 0 && msAfter != "" && InStr(msAfter, msM[3]) = 1
+                MsCheck(msOk, "Mulligan button, " . msM[4] . ": " . MsSheetText(msRes) . "; GSPro got keys [" . msKeys . "]")
+                MsWriteFile(MsWork . "\react.txt", "")
+            }
+        }
     } catch msErr {
         MsFails += 1
         MsNote("FAIL", "the test stopped: " . msErr.Message . " " . msErr.What . " line " . msErr.Line)
