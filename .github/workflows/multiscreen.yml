@@ -1,0 +1,58 @@
+name: Multi-screen test
+# Test PC only, and only on the claude/multiscreen-* branches: a second
+# (virtual) screen with its own Windows scale, as on a customer's PC with
+# GSPro's projector at 100 % and his other screens at 150 %.  Nothing here
+# runs on main, on a pull request or in a release.
+on:
+  push:
+    branches: ['claude/multiscreen-*']
+permissions:
+  contents: read
+jobs:
+  screens:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows and its screens before
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Caption) $($_.Version)" }
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Set-DisplayResolution: $_" }
+          ./scripts/multiscreen.ps1 report
+          Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
+      - name: Add a virtual screen
+        shell: pwsh
+        run: |
+          ./scripts/multiscreen.ps1 add
+          Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
+      - name: AutoHotkey 1.1.37.02
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/AutoHotkey/AutoHotkey/releases/download/v1.1.37.02/AutoHotkey_1.1.37.02.zip -OutFile "$env:RUNNER_TEMP/ahk.zip"
+          Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
+      - name: Main screen 150 %, the other 100 % (the customer's way round)
+        shell: pwsh
+        run: |
+          ./scripts/multiscreen.ps1 scale main 150
+          ./scripts/multiscreen.ps1 scale other 100
+          $out = "$env:RUNNER_TEMP/probe1.txt"
+          Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
+          Get-Content $out | Write-Host
+      - name: Main screen 100 %, the other 150 %
+        shell: pwsh
+        run: |
+          ./scripts/multiscreen.ps1 scale main 100
+          ./scripts/multiscreen.ps1 scale other 150
+          $out = "$env:RUNNER_TEMP/probe2.txt"
+          Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
+          Get-Content $out | Write-Host
+      - name: The whole desktop into the log
+        if: always()
+        shell: pwsh
+        run: |
+          ./scripts/multiscreen.ps1 shot "$env:RUNNER_TEMP/desktop.jpg"
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP/desktop.jpg"))
+          Write-Host "BEGIN-PIC desktop.jpg"
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
+          Write-Host "END-PIC"
