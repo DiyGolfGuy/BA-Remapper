@@ -69,15 +69,17 @@ def main():
             cmd = [str(a.ahk), "/ErrorStdOut", str(script), str(work), str(ROOT / "tests" / "fixtures" / "gspro"), a.checks]
             if a.remapper_normal_user:
                 # A normal user's program (medium integrity) on this
-                # administrator's test PC: runas with the Basic User trust
-                # level. It returns at once; the result file says when the
+                # administrator's test PC: started with this process's own
+                # token at a lowered integrity level (scripts/multiscreen.ps1
+                # medium). It returns at once; the result file says when the
                 # program is done. Its work folder is opened to it first.
                 subprocess.run(["icacls", str(work), "/setintegritylevel", "(OI)(CI)M", "/T", "/Q"], capture_output=True)
-                subprocess.run(["icacls", str(work), "/grant", "*S-1-5-32-545:(OI)(CI)M", "/T", "/Q"], capture_output=True)
                 line = " ".join(c for c in cmd[:1] + cmd[2:] if c)
-                assert " " not in str(work) and " " not in str(ROOT) and " " not in str(a.ahk), "runas needs paths without spaces"
-                r = subprocess.run(["runas", "/trustlevel:0x20000", line], capture_output=True, text=True)
-                out = (r.stdout + r.stderr).strip()
+                assert " " not in str(work) and " " not in str(ROOT) and " " not in str(a.ahk), "needs paths without spaces"
+                r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                    str(ROOT / "scripts" / "multiscreen.ps1"), "medium", line, str(work)],
+                                   capture_output=True, text=True)
+                out = "started at medium integrity: " + (r.stdout + r.stderr).strip()
                 t0 = time.time()
                 while not (work / "multi-result.txt").exists() and time.time() - t0 < 300:
                     time.sleep(1)

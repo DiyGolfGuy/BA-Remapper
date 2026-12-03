@@ -11,6 +11,10 @@
 #   multiscreen.ps1 mode <s> <w> <h>  set screen s's resolution (and list
 #                                  the sizes it offers)
 #   multiscreen.ps1 shot <file>    a JPEG of the whole desktop, real pixels
+#   multiscreen.ps1 medium <command line> <folder>
+#                                  start a program at medium integrity (as
+#                                  a normal user's program) from this
+#                                  administrator's test PC; prints its pid
 param([string]$Action = "report", [string]$A1 = "", [string]$A2 = "", [string]$A3 = "")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -166,6 +170,38 @@ public static class Screens {
         return t;
     }
 
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr tok);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr tok, uint access, IntPtr attr, int level, int type, out IntPtr dup);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool ConvertStringSidToSid(string s, out IntPtr sid);
+    [DllImport("advapi32.dll")] static extern int GetLengthSid(IntPtr sid);
+    [StructLayout(LayoutKind.Sequential)] public struct TML { public IntPtr Sid; public uint Attributes; }
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr tok, int cls, ref TML info, int len);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct SI {
+        public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+        public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
+    [StructLayout(LayoutKind.Sequential)] public struct PI { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessAsUser(IntPtr tok, string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string cwd, ref SI si, out PI pi);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessWithTokenW(IntPtr tok, uint logon, string app, string cmd, uint flags, IntPtr env, string cwd, ref SI si, out PI pi);
+
+    // A program at medium integrity: this process's own token, its
+    // integrity label lowered (Microsoft's way to start a program at a
+    // lower integrity level).  Returns the new process id.
+    public static string StartMedium(string cmd, string cwd) {
+        IntPtr tok, dup, sid;
+        if (!OpenProcessToken(GetCurrentProcess(), 0x0002 | 0x0008 | 0x0001 | 0x0080 | 0x0100, out tok)) return "OpenProcessToken error " + Marshal.GetLastWin32Error();
+        if (!DuplicateTokenEx(tok, 0x02000000, IntPtr.Zero, 2, 1, out dup)) return "DuplicateTokenEx error " + Marshal.GetLastWin32Error();
+        if (!ConvertStringSidToSid("S-1-16-8192", out sid)) return "ConvertStringSidToSid error " + Marshal.GetLastWin32Error();
+        TML t = new TML(); t.Sid = sid; t.Attributes = 0x20;
+        if (!SetTokenInformation(dup, 25, ref t, Marshal.SizeOf(typeof(TML)) + GetLengthSid(sid))) return "SetTokenInformation error " + Marshal.GetLastWin32Error();
+        SI si = new SI(); si.cb = Marshal.SizeOf(typeof(SI));
+        PI pi;
+        if (CreateProcessAsUser(dup, null, cmd, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, cwd, ref si, out pi)) return "pid " + pi.dwProcessId;
+        int e1 = Marshal.GetLastWin32Error();
+        if (CreateProcessWithTokenW(dup, 0, null, cmd, 0, IntPtr.Zero, cwd, ref si, out pi)) return "pid " + pi.dwProcessId + " (CreateProcessWithTokenW; CreateProcessAsUser error " + e1 + ")";
+        return "CreateProcessAsUser error " + e1 + ", CreateProcessWithTokenW error " + Marshal.GetLastWin32Error();
+    }
+
     public static void Shot(string file) {
         PerMonitor();
         int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
@@ -207,5 +243,6 @@ switch ($Action) {
     "report" { Write-Host ([Screens]::Report()) }
     "scale" { Write-Host ([Screens]::SetPercent($A1, [int]$A2)); Start-Sleep -Seconds 3; Write-Host ([Screens]::Report()) }
     "mode" { Write-Host ([Screens]::SetMode($A1, [int]$A2, [int]$A3)); Start-Sleep -Seconds 3; Write-Host ([Screens]::Report()) }
+    "medium" { Write-Host ([Screens]::StartMedium($A1, $A2)) }
     "shot" { [Screens]::Shot($A1); Write-Host "desktop picture: $A1" }
 }
