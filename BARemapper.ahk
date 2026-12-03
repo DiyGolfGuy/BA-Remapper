@@ -5673,6 +5673,8 @@ ReliefRead(win, reader := "") {
         if (relB.found && gB < rel.gaps && relB.opts.MaxIndex() >= rel.opts.MaxIndex())
             rel := relB, o := oB
     }
+    if (rel.found)
+        ReliefNumberFromCircles(rel, o.lines)
     rel.win := win
     rel.lines := o.lines     ; kept for the trace when a read surprises
     rel.at := A_TickCount
@@ -5777,7 +5779,9 @@ ReliefParse(lines) {
             ; that card as off-column: on water the highlighted Mulligan,
             ; card 4 - Bruce's log, 2026-11-24).  ax = the title's column.
             lead := RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? true : false
-            cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0)})
+            ; (v5.4.2) the number itself, when the circle read as a digit
+            num := RegExMatch(Trim(ln.text), "^([1-9])\s", nm) ? nm1 + 0 : 0
+            cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0), num: num})
         }
     }
     ; v5.4.0: a title read in part.  On Bruce's penalty-area screenshots
@@ -5810,12 +5814,16 @@ ReliefParse(lines) {
         }
     }
     ; A title counts only with its detail line right under it.
+    ; v5.4.2: the picked card's number circle can be read into the start
+    ; of its detail line ("V Rough - 62 yd to pin", Windows tests of a
+    ; five-choice list at 1280 x 800): that line starts in the circle's
+    ; column, up to 3.5 title heights left of the title.
     rows := []
     for i, c in cands {
         for j, ln in lines {
             if (ln.y <= c.y + c.h * 0.6 || ln.y > c.y + c.h * 2.8)
                 continue
-            if (ln.x < c.x - c.h * 1.5 || ln.x > c.x + c.h * 14)
+            if (ln.x < c.x - c.h * (RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? 3.5 : 1.5) || ln.x > c.x + c.h * 14)
                 continue
             if (RegExMatch(OcrNorm(ln.text), "ydtopin|topin|lastspot|replaytheshot|doesntcount")) {
                 rows.Push(c)
@@ -5846,14 +5854,14 @@ ReliefParse(lines) {
                 last.text := c.text . " " . last.text
                 last.w := last.x + last.w - c.x
                 last.x := c.x
-                last.lead := c.lead, last.ax := c.ax
+                last.lead := c.lead, last.ax := c.ax, last.num := c.num
             } else {
                 last.text := last.text . " " . c.text
                 last.w := c.x + c.w - last.x
             }
             continue
         }
-        opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+        opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
     }
     ; One column: the panel's titles share their left edge.  The
     ; column is the largest group of titles lined up; on a tie the
@@ -5884,7 +5892,18 @@ ReliefParse(lines) {
         for i, c in cands {
             dy := c.y - last.y
             if (pitch > 0 && dy >= pitch * 0.7 && dy <= pitch * 1.3 && Abs(c.ax - mx) <= c.h * 1.5) {
-                rel.opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+                rel.opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
+                break
+            }
+        }
+        ; v5.4.2: the same one card spacing ABOVE the first one.  (A
+        ; five-choice list at 1280 x 800 in the Windows tests: the picked
+        ; card's detail line was read with its number circle in it, the
+        ; card was left out, and every choice under it moved up a number.)
+        for i, c in cands {
+            dy := first.y - c.y
+            if (pitch > 0 && dy >= pitch * 0.7 && dy <= pitch * 1.3 && Abs(c.ax - mx) <= c.h * 1.5) {
+                rel.opts.InsertAt(1, {x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
                 break
             }
         }
@@ -5909,7 +5928,7 @@ ReliefParse(lines) {
                     near := true
             }
             if (!near)
-                more.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+                more.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
         }
         if (more.Length()) {
             for i, c in more
@@ -5994,6 +6013,85 @@ ReliefFillGaps(rel, winH) {
     else
         rel.gaps := 0
     return rel.gaps
+}
+
+; v5.4.2: GSPro takes a choice by its number, so each choice must keep
+; GSPro's number.  The choices are numbered top to bottom as read, so a
+; title the reader missed at the TOP of the list moved every choice
+; under it up (Windows tests of a five-choice list - PENALTY AREA, NO
+; PENALTY - at 1280 x 800 and 1152 x 720: LATERAL DROP's title was not
+; returned while its number circle and detail line were; Rehit's button
+; would have pressed Play It As It Lies).  The number circles are read
+; too - as lines of their own ("3") or at the start of a title ("1
+; LATERAL DROP").  When every circle read says the same - each choice k
+; places further down than read - the k places above are kept as "(not
+; read)", each only where something was read on that row.  Circles that
+; do not agree change nothing.  Returns k (also added to rel.gaps).
+ReliefNumberFromCircles(rel, lines) {
+    n := rel.opts.MaxIndex()
+    if (!n || !IsObject(lines))
+        return 0
+    k := "", seen := 0
+    for i, o in rel.opts {
+        if (o.gap)
+            continue
+        d := o.num ? o.num : ReliefCircleDigit(o, lines)
+        if (!d)
+            continue
+        if (k = "")
+            k := d - i
+        else if (d - i != k)
+            return 0
+        seen += 1
+    }
+    if (!seen || k < 1 || k > 3 || n + k > 6)
+        return 0
+    first := rel.opts[1]
+    step := 0
+    Loop, % n - 1 {
+        dd := rel.opts[A_Index + 1].y - rel.opts[A_Index].y
+        if (dd > 0 && (!step || dd < step))
+            step := dd
+    }
+    if (!step)
+        step := first.h * 4.4
+    out := []
+    Loop, %k% {
+        py := Round(first.y - step * (k - A_Index + 1))
+        ; something read on that row of the panel (a circle, a title or
+        ; a detail line): never a place made up from nothing
+        found := false
+        for j, ln in lines {
+            if (ln.y + ln.h >= py - first.h * 0.5 && ln.y <= py + first.h * 2.5 && ln.x <= first.ax + first.h * 14 && ln.x + ln.w >= first.ax - first.h * 4.5)
+                found := true
+        }
+        if (!found)
+            return 0
+        out.Push({x: first.ax, y: py, w: first.w, h: first.h, text: "(not read)", lead: false, ax: first.ax, gap: true})
+    }
+    for i, o in rel.opts
+        out.Push(o)
+    rel.opts := out
+    rel.gaps := (rel.gaps ? rel.gaps : 0) + k
+    return k
+}
+
+; The digit of a choice's number circle, read as a line of its own just
+; left of the title, between the title's top and its detail line (0 =
+; not read).
+ReliefCircleDigit(o, lines) {
+    for i, ln in lines {
+        t := Trim(ln.text)
+        if (!RegExMatch(t, "^[1-9]$"))
+            continue
+        cy := ln.y + ln.h / 2
+        if (ln.x + ln.w > o.ax - o.h * 0.3 || ln.x < o.ax - o.h * 4.5)
+            continue
+        if (cy < o.y - o.h * 0.3 || cy > o.y + o.h * 2.2)
+            continue
+        return t + 0
+    }
+    return 0
 }
 
 ReliefMedian(vals) {

@@ -58,6 +58,16 @@ jobs:
         run: |
           python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x800 --name "5.4.1, five, window 1280x800" --pictures pictures/n3-541-five-800
           python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x720 --name "5.4.1, five, window 1280x720" --pictures pictures/n4-541-five-720
+      - name: Five-choice list and the water list on small GSPro windows - this branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $fail = 0
+          foreach ($sz in @("1280x800", "1280x720", "1024x640", "1366x768")) {
+            python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five --size $sz --name "branch, window $sz" --pictures pictures/p-branch-five-$sz
+            if ($LASTEXITCODE) { $fail = 1 }
+          }
+          exit $fail
       - name: One scale (100 %), the Mulligan button on the relief list - 5.4.1
         continue-on-error: true
         shell: pwsh
