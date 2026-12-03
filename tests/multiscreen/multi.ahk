@@ -123,6 +123,22 @@ MultiScreenSmoke:
     FileAppend, % (MsFails ? "FAIL: " . MsFails . " check(s) failed" : "PASS: every multi-screen check passed"), % MsWork . "\multi-result.txt"
     ExitApp
 
+; A small file for the stand-in, written whole.  The stand-in reads it
+; every 100 ms, so it may be open for a moment: try again (FileOpen
+; does not throw).
+MsWriteFile(path, text) {
+    Loop, 40 {
+        f := FileOpen(path, "w", "UTF-8-RAW")
+        if (IsObject(f)) {
+            f.Write(text)
+            f.Close()
+            return true
+        }
+        Sleep, 25
+    }
+    return false
+}
+
 MsNote(kind, text) {
     global MsWork
     FileAppend, % kind . " " . text . "`n", % MsWork . "\multi-checks.txt"
@@ -205,9 +221,7 @@ MsSheetText(r) {
 ; Show one of Bruce's screenshots in the stand-in and wait until it is up.
 MsPicture(name) {
     global MsWork, MsFix
-    if FileExist(MsWork . "\picture.txt")
-        FileDelete, % MsWork . "\picture.txt"
-    FileAppend, % MsFix . "\" . name, % MsWork . "\picture.txt"
+    MsWriteFile(MsWork . "\picture.txt", MsFix . "\" . name)
     t0 := A_TickCount
     while (A_TickCount - t0 < 5000) {
         s := ""
@@ -230,9 +244,7 @@ MsShot(name) {
     if (CheatVisible && CheatHwnd)
         DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0)
     Sleep, 100
-    if FileExist(MsWork . "\shot.txt")
-        FileDelete, % MsWork . "\shot.txt"
-    FileAppend, % MsWork . "\desk-" . name . ".jpg", % MsWork . "\shot.txt"
+    MsWriteFile(MsWork . "\shot.txt", MsWork . "\desk-" . name . ".jpg")
     t0 := A_TickCount
     while (FileExist(MsWork . "\shot.txt") && A_TickCount - t0 < 5000)
         Sleep, 50
