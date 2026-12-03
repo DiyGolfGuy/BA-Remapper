@@ -8,7 +8,7 @@ Prints every check; exits 1 when one failed.
 
   python tests/multiscreen_check.py --ahk <AutoHotkeyU64.exe>
       [--source <BARemapper.ahk>] [--name <label>] [--gspro main|other]
-      [--pictures <folder>]
+      [--pictures <folder>] [--checks fn,relief,recenter,scramble,scout,five]
 """
 import argparse
 import shutil
@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--name", default="this branch")
     ap.add_argument("--gspro", default="other", choices=["main", "other"])
     ap.add_argument("--pictures", type=Path)
+    ap.add_argument("--checks", default="", help="only these checks (default: all)")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -61,7 +62,7 @@ def main():
             assert (work / "rect.txt").exists(), "GSPro's stand-in did not start"
             time.sleep(1)
             try:
-                run = subprocess.run([str(a.ahk), "/ErrorStdOut", str(script), str(work), str(ROOT / "tests" / "fixtures" / "gspro")],
+                run = subprocess.run([str(a.ahk), "/ErrorStdOut", str(script), str(work), str(ROOT / "tests" / "fixtures" / "gspro"), a.checks],
                                      capture_output=True, text=True, timeout=300)
                 out = run.stdout + run.stderr
             except subprocess.TimeoutExpired:
