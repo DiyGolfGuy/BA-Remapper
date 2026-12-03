@@ -49,32 +49,38 @@ jobs:
         run: |
           python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five --name "branch, one scale, GSPro 1920x1080" --pictures pictures/l0-br-five-1920x1080
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 1280 x 800, water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's window 1280 x 800 (16:10 inside), water list and the five-choice list - 5.4.1
         continue-on-error: true
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1280 800
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 1280x800" --pictures pictures/k1-541-five-1280x800
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1280x800 --name "5.4.1, one scale, GSPro window 1280x800" --pictures pictures/k1-541-five-1280x800
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 1280 x 720, water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's window 1280 x 720 (16:10 inside), water list and the five-choice list - 5.4.1
         continue-on-error: true
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1280 720
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 1280x720" --pictures pictures/k2-541-five-1280x720
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1280x720 --name "5.4.1, one scale, GSPro window 1280x720" --pictures pictures/k2-541-five-1280x720
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 1366 x 768, water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's window 1366 x 768 (16:10 inside), water list and the five-choice list - 5.4.1
         continue-on-error: true
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1366 768
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 1366x768" --pictures pictures/k3-541-five-1366x768
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1366x768 --name "5.4.1, one scale, GSPro window 1366x768" --pictures pictures/k3-541-five-1366x768
+          if ($LASTEXITCODE) { exit 1 }
+      - name: One scale (100 %), GSPro's window 1024 x 640, water list and the five-choice list - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1024x640 --name "5.4.1, one scale, GSPro window 1024x640" --pictures pictures/k9-541-five-1024x640
           if ($LASTEXITCODE) { exit 1 }
       - name: One scale (100 %), GSPro's screen 2560 x 1440, water list and the five-choice list - 5.4.1
         continue-on-error: true

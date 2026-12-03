@@ -6,7 +6,8 @@
 ; not (BA Remapper up to 5.4.1 is system-aware) sees it the way it
 ; sees GSPro on a screen with another Windows scale.
 ;
-;   gspro-standin.ahk <work folder> <main | other>
+;   gspro-standin.ahk <work folder> <main | other> [<max width>x<max height>]
+;   (a GSPro window smaller than the screen, as on a small projector)
 ;
 ; In the work folder:
 ;   rect.txt     written once: hwnd,x,y,w,h,dpi - where the window
@@ -25,7 +26,7 @@ SetBatchLines, -1
 SetWinDelay, -1
 DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
 global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := ""
-where := A_Args[2]
+where := A_Args[2], most := A_Args[3]
 DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
 VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
 gdipToken := 0
@@ -49,6 +50,12 @@ sw := mRight - mLeft, sh := mBottom - mTop
 GW := sw, GH := Round(sw * 10 / 16)
 if (GH > sh)
     GH := sh, GW := Round(sh * 16 / 10)
+if (RegExMatch(most, "^(\d+)x(\d+)$", mx)) {
+    if (GW > mx1)
+        GW := mx1, GH := Round(mx1 * 10 / 16)
+    if (GH > mx2)
+        GH := mx2, GW := Round(mx2 * 16 / 10)
+}
 Gui, G:New, -Caption -DPIScale +HwndGHwnd, GSPro
 Gui, G:Margin, 0, 0
 Gui, G:Color, 203020

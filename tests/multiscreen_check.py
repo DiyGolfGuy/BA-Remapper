@@ -43,6 +43,7 @@ def main():
     ap.add_argument("--gspro", default="other", choices=["main", "other"])
     ap.add_argument("--pictures", type=Path)
     ap.add_argument("--checks", default="", help="only these checks (default: all)")
+    ap.add_argument("--size", default="", help="GSPro's window at most WxH (default: its screen)")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -53,7 +54,7 @@ def main():
         shutil.copytree(ROOT / "assets", work / "assets")
         script = work / "multi-test.ahk"
         script.write_text(isolate(source) + "\n" + (HERE / "multi.ahk").read_text(encoding="utf-8-sig"), encoding="utf-8-sig")
-        standin = subprocess.Popen([str(a.ahk), str(HERE / "gspro-standin.ahk"), str(work), a.gspro])
+        standin = subprocess.Popen([str(a.ahk), str(HERE / "gspro-standin.ahk"), str(work), a.gspro, a.size])
         out = ""
         try:
             t0 = time.time()
