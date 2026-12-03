@@ -19,12 +19,12 @@ jobs:
         run: |
           Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Caption) $($_.Version)" }
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Set-DisplayResolution: $_" }
-          ./scripts/multiscreen.ps1 report
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 report
           Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
       - name: Add a virtual screen
         shell: pwsh
         run: |
-          ./scripts/multiscreen.ps1 add
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 add
           Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
       - name: AutoHotkey 1.1.37.02
         shell: pwsh
@@ -34,16 +34,16 @@ jobs:
       - name: Main screen 150 %, the other 100 % (the customer's way round)
         shell: pwsh
         run: |
-          ./scripts/multiscreen.ps1 scale main 150
-          ./scripts/multiscreen.ps1 scale other 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 150
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
           $out = "$env:RUNNER_TEMP/probe1.txt"
           Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
           Get-Content $out | Write-Host
       - name: Main screen 100 %, the other 150 %
         shell: pwsh
         run: |
-          ./scripts/multiscreen.ps1 scale main 100
-          ./scripts/multiscreen.ps1 scale other 150
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 150
           $out = "$env:RUNNER_TEMP/probe2.txt"
           Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
           Get-Content $out | Write-Host
@@ -51,7 +51,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          ./scripts/multiscreen.ps1 shot "$env:RUNNER_TEMP/desktop.jpg"
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 shot "$env:RUNNER_TEMP/desktop.jpg"
           $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP/desktop.jpg"))
           Write-Host "BEGIN-PIC desktop.jpg"
           for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }

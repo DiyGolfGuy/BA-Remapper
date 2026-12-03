@@ -11,6 +11,9 @@
 #   multiscreen.ps1 shot <file>    a JPEG of the whole desktop, real pixels
 param([string]$Action = "report", [string]$A1 = "", [string]$A2 = "")
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+# (Windows PowerShell 5.1: its Add-Type compiles against the full .NET
+# Framework, which pwsh 7 does not offer for System.Drawing.)
 
 if (-not ('Screens' -as [type])) {
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
