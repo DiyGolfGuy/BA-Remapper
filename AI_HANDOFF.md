@@ -433,6 +433,7 @@ The entries below summarize the actual back-and-forth on **2026-10-27**.
     - GSPro on the main screen at 100 %, the other screen 150 %: **both all pass** (the usual set-up is not changed by the branch).
     - Not reproduced: the customer's flicker - the FN sheet stood still (0 hides in 3 s) in every run, 5.4.1 too. What matches his report is "the secondaries did not work": with 5.4.1 the screen-specific jobs never start because the screens are not seen.
     **Read the rig's limits:** a stand-in window showing still screenshots on a virtual screen of a Windows Server 2025 test PC (the customer has Windows 10 22H2); not the real GSPro, a projector, the box or Bruce's bays.
+    **Owner (20:24): hold.** "Ok keep testing making the new release better. But hold off tell i here what fixed his then we can do a new building. Id rather use this one a few days before any more updates we have done alot and if the one we have now works when all screens are the same scale im fine with that for now." - 5.4.1 stays the release for a few days; the per-monitor fix (draft PR #17) and the rig keep being tested but nothing is built for release until the customer's result is in and Bruce says so. Then: the how-to / FAQ / troubleshooting write-up (screens and scales) goes with it.
 
 ## Continuing the conversation
 
