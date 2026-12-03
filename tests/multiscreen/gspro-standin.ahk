@@ -20,7 +20,12 @@
 ;                (GSPro highlights Mulligan on Ctrl+M); used once
 ;   shot.txt     the harness writes a .jpg path: the whole desktop in
 ;                real pixels is saved there, then shot.txt is deleted
+;   box.txt      keys the BOX sends (AutoHotkey key names, e.g. {Right} or
+;                ^m): sent at once at send level 1, as another program's
+;                input that BA Remapper's hotkeys see like the box's
 ;   quit.txt     the stand-in closes
+;   rect.txt also gives the stand-in's process id and Windows integrity
+;   level (8192 medium, 12288 high = as administrator).
 #NoEnv
 #SingleInstance Off
 #Persistent
@@ -73,7 +78,7 @@ VarSetCapacity(rc, 16, 0)
 DllCall("GetWindowRect", "Ptr", GHwnd, "Ptr", &rc)
 dpi := DllCall("GetDpiForWindow", "Ptr", GHwnd, "UInt")
 FileDelete, %Work%\rect.txt
-FileAppend, % GHwnd . "," . NumGet(rc, 0, "Int") . "," . NumGet(rc, 4, "Int") . "," . (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")) . "," . (NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")) . "," . dpi, %Work%\rect.txt
+FileAppend, % GHwnd . "," . NumGet(rc, 0, "Int") . "," . NumGet(rc, 4, "Int") . "," . (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")) . "," . (NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")) . "," . dpi . "," . DllCall("GetCurrentProcessId") . "," . OwnIntegrity(), %Work%\rect.txt
 OnMessage(0x100, "OnKey")
 OnMessage(0x104, "OnKey")
 OnMessage(0x201, "OnClick")
@@ -91,6 +96,16 @@ Poll:
             Shown := want
             FileDelete, %Work%\shown.txt
             FileAppend, %want%, %Work%\shown.txt
+        }
+    }
+    if FileExist(Work . "\box.txt") {
+        FileRead, box, %Work%\box.txt
+        FileDelete, %Work%\box.txt
+        box := Trim(box, " `r`n")
+        if (box != "") {
+            SendLevel, 1
+            SendInput, %box%
+            SendLevel, 0
         }
     }
     FileRead, shot, %Work%\shot.txt
@@ -190,4 +205,19 @@ DesktopShot(file) {
     DllCall("ole32\CLSIDFromString", "WStr", "{557CF401-1A04-11D3-9A73-0000F81EF32E}", "Ptr", &clsid)
     DllCall("gdiplus\GdipSaveImageToFile", "Ptr", dst, "WStr", file, "Ptr", &clsid, "Ptr", 0)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
+}
+
+; This process's Windows integrity level (RID: 8192 medium, 12288 high).
+OwnIntegrity() {
+    tok := 0
+    if (!DllCall("advapi32\OpenProcessToken", "Ptr", DllCall("GetCurrentProcess", "Ptr"), "UInt", 8, "Ptr*", tok))
+        return "?"
+    VarSetCapacity(buf, 64, 0), need := 0
+    ok := DllCall("advapi32\GetTokenInformation", "Ptr", tok, "Int", 25, "Ptr", &buf, "UInt", 64, "UInt*", need)
+    DllCall("CloseHandle", "Ptr", tok)
+    if (!ok)
+        return "?"
+    sid := NumGet(buf, 0, "Ptr")
+    n := NumGet(DllCall("advapi32\GetSidSubAuthorityCount", "Ptr", sid, "Ptr"), 0, "UChar")
+    return NumGet(DllCall("advapi32\GetSidSubAuthority", "Ptr", sid, "UInt", n - 1, "Ptr"), 0, "UInt")
 }

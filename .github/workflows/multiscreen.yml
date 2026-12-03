@@ -34,6 +34,30 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
           git worktree add "$env:RUNNER_TEMP/v541" v5.4.1
           Select-String -Path "$env:RUNNER_TEMP/v541/BARemapper.ahk" -SimpleMatch 'AppVersion := "5.4.1"' | ForEach-Object { Write-Host $_.Line }
+      - name: What the test PC is (integrity, UAC)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          whoami /groups | Select-String "Mandatory Label"
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin, PromptOnSecureDesktop | Format-List | Out-String | Write-Host
+      - name: The box's keys, BA Remapper and GSPro both as administrator - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks box --trace 25 --name "5.4.1, box keys, both as administrator" --pictures pictures/n1-541-box-same
+          if ($LASTEXITCODE) { exit 1 }
+      - name: The box's keys, GSPro as administrator, BA Remapper as a normal user (the theory for the customer) - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks box,mulligan --remapper-normal-user --trace 25 --name "5.4.1, box keys, GSPro as administrator, Remapper normal" --pictures pictures/n2-541-box-elevated
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Five-choice list on small GSPro windows, with the lines read - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x800 --name "5.4.1, five, window 1280x800" --pictures pictures/n3-541-five-800
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x720 --name "5.4.1, five, window 1280x720" --pictures pictures/n4-541-five-720
       - name: One scale (100 %), the Mulligan button on the relief list - 5.4.1
         continue-on-error: true
         shell: pwsh

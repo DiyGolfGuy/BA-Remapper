@@ -44,6 +44,10 @@ def main():
     ap.add_argument("--pictures", type=Path)
     ap.add_argument("--checks", default="", help="only these checks (default: all)")
     ap.add_argument("--size", default="", help="GSPro's window at most WxH (default: its screen)")
+    ap.add_argument("--remapper-normal-user", action="store_true",
+                    help="run BA Remapper as a normal user (runas /trustlevel) while GSPro's stand-in stays "
+                         "as administrator, as on a PC where GSPro runs as administrator")
+    ap.add_argument("--trace", type=int, default=0, help="print the last N lines of the program's ocr_trace.txt")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -62,12 +66,29 @@ def main():
                 time.sleep(0.2)
             assert (work / "rect.txt").exists(), "GSPro's stand-in did not start"
             time.sleep(1)
-            try:
-                run = subprocess.run([str(a.ahk), "/ErrorStdOut", str(script), str(work), str(ROOT / "tests" / "fixtures" / "gspro"), a.checks],
-                                     capture_output=True, text=True, timeout=300)
-                out = run.stdout + run.stderr
-            except subprocess.TimeoutExpired:
-                out = "the program's test timed out"
+            cmd = [str(a.ahk), "/ErrorStdOut", str(script), str(work), str(ROOT / "tests" / "fixtures" / "gspro"), a.checks]
+            if a.remapper_normal_user:
+                # A normal user's program (medium integrity) on this
+                # administrator's test PC: runas with the Basic User trust
+                # level. It returns at once; the result file says when the
+                # program is done. Its work folder is opened to it first.
+                subprocess.run(["icacls", str(work), "/setintegritylevel", "(OI)(CI)M", "/T", "/Q"], capture_output=True)
+                subprocess.run(["icacls", str(work), "/grant", "*S-1-5-32-545:(OI)(CI)M", "/T", "/Q"], capture_output=True)
+                line = " ".join(c for c in cmd[:1] + cmd[2:] if c)
+                assert " " not in str(work) and " " not in str(ROOT) and " " not in str(a.ahk), "runas needs paths without spaces"
+                r = subprocess.run(["runas", "/trustlevel:0x20000", line], capture_output=True, text=True)
+                out = (r.stdout + r.stderr).strip()
+                t0 = time.time()
+                while not (work / "multi-result.txt").exists() and time.time() - t0 < 300:
+                    time.sleep(1)
+                if not (work / "multi-result.txt").exists():
+                    out += " (the program's test did not finish in 300 s)"
+            else:
+                try:
+                    run = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                    out = run.stdout + run.stderr
+                except subprocess.TimeoutExpired:
+                    out = "the program's test timed out"
         finally:
             (work / "quit.txt").write_text("1")
             try:
@@ -81,6 +102,10 @@ def main():
         print(f"[{a.name}] {result}")
         if out.strip():
             print(f"[{a.name}] program output: {out.strip()[:600]}")
+        trace = work / "data" / "ocr_trace.txt"
+        if a.trace and trace.exists():
+            for line in trace.read_text(encoding="utf-8", errors="replace").splitlines()[-a.trace:]:
+                print(f"[{a.name}] trace: {line[:400]}")
         if a.pictures:
             a.pictures.mkdir(parents=True, exist_ok=True)
             for pic in work.glob("desk-*.jpg"):

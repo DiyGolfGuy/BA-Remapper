@@ -21,6 +21,7 @@ MultiScreenSmoke:
         MsGx := msP[2] + 0, MsGy := msP[3] + 0, MsGw := msP[4] + 0, MsGh := msP[5] + 0
         msAw := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetThreadDpiAwarenessContext", "Ptr"))
         WinGetPos, msLx, msLy, msLw, msLh, ahk_id %MsG%
+        MsNote("NOTE", "integrity: this program " . MsIntegrity(DllCall("GetCurrentProcessId")) . ", GSPro's stand-in " . msP[8] . " (as this program can read it: " . MsIntegrity(msP[7]) . "); 8192 = normal, 12288 = as administrator")
         MsNote("NOTE", "GSPro's stand-in: " . MsGw . "x" . MsGh . " at " . MsGx . "," . MsGy . " (real pixels) on a screen at " . Round(msP[6] * 100 / 96) . "%; this program (A_ScreenDPI " . A_ScreenDPI . ", DPI awareness " . msAw . ") sees it as " . msLw . "x" . msLh . " at " . msLx . "," . msLy . "; screens as this program sees them: " . MsScreens())
         ScreenWatchOn := true
         SetTimer, ScreenWatchTick, 400
@@ -147,6 +148,8 @@ MultiScreenSmoke:
             msKeys := MsKeysAfter(msN0)
             msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && InStr(msT, "2 PLAY IT AS IT LIES PICKED") && InStr(msT, "left=NEXT: 3 FLAG LINE") && InStr(msT, "teeleft=REHIT + ENTER") && InStr(msT, "mulligan=MULLIGAN + ENTER") && InStr(msKeys, "|51|")
             MsCheck(msOk, "five choices, no penalty: " . MsSheetText(msRes) . "; the whole sheet [" . msT . "]; Aim Left gave GSPro keys [" . msKeys . "] (want 51 = the 3 of Next Option); the read: " . MsReliefNote())
+            if (!msOk)
+                MsNote("NOTE", "five choices - the choices as read: " . MsOptsText() . " || the lines read: " . MsLinesText())
         }
 
         ; 7. The Mulligan button on the relief list (a customer, 2026-12-02,
@@ -174,6 +177,38 @@ MultiScreenSmoke:
                 MsCheck(msOk, "Mulligan button, " . msM[4] . ": " . MsSheetText(msRes) . "; GSPro got keys [" . msKeys . "]")
                 MsWriteFile(MsWork . "\react.txt", "")
             }
+        }
+
+        ; 8. The box's own keys, sent by another program (GSPro's stand-in,
+        ; at send level 1) as the box sends them: BA Remapper's hotkeys must
+        ; take them.  Aim Right on the relief list must reach GSPro as Enter
+        ; (not as the right arrow), the Mulligan button as Ctrl+M then 4 and
+        ; Enter.  (A customer, 2026-12-02: Mulligan and Rehit picked, "the
+        ; enter doesn't work by hitting right arrow"; the keyboard's Enter
+        ; works.)
+        if (MsWant("box")) {
+            RemapActive := true
+            MsPicture("relief-ob-red-nolist.jpg")
+            Sleep, 3000
+            msN0 := MsEventCount()
+            MsPicture("relief-water-mulligan.jpg")
+            msRes := MsSheet(6000, 1200, "right=ENTER: LATERAL")
+            MsWriteFile(MsWork . "\box.txt", "{Right}")
+            Sleep, 1500
+            msKeys := MsKeysAfter(msN0)
+            msOk := msRes.up >= 0 && InStr(msKeys, "|13|") && !InStr(msKeys, "|39|")
+            MsCheck(msOk, "the box's Aim Right on the relief list: " . MsSheetText(msRes) . "; GSPro got keys [" . msKeys . "] (want 13 = Enter, not 39 = the right arrow)")
+            MsPicture("relief-ob-red-nolist.jpg")
+            Sleep, 3000
+            msN0 := MsEventCount()
+            MsPicture("relief-water-mulligan.jpg")
+            msRes := MsSheet(6000, 1200, "mulligan=MULLIGAN + ENTER")
+            MsWriteFile(MsWork . "\box.txt", "^m")
+            Sleep, 3000
+            msKeys := MsKeysAfter(msN0)
+            msAfter := InStr(msKeys, "|77,c|") ? SubStr(msKeys, InStr(msKeys, "|77,c|") + 5) : ""
+            msOk := msRes.up >= 0 && InStr(msAfter, "|52|13|") = 1
+            MsCheck(msOk, "the box's Mulligan button (Ctrl+M) on the relief list: " . MsSheetText(msRes) . "; GSPro got keys [" . msKeys . "] (want Ctrl+M, then 52 and 13 = 4 and Enter)")
         }
     } catch msErr {
         MsFails += 1
@@ -367,4 +402,41 @@ MsClickAfter(n0) {
         }
     }
     return {found: false, x: 0, y: 0}
+}
+
+; A process's Windows integrity level as this program can read it.
+MsIntegrity(pid) {
+    hp := DllCall("OpenProcess", "UInt", 0x1000, "Int", 0, "UInt", pid, "Ptr")
+    if (!hp)
+        return "process not opened (error " . A_LastError . ")"
+    tok := 0
+    ok := DllCall("advapi32\OpenProcessToken", "Ptr", hp, "UInt", 8, "Ptr*", tok)
+    err := A_LastError
+    DllCall("CloseHandle", "Ptr", hp)
+    if (!ok)
+        return "token not opened (error " . err . ")"
+    VarSetCapacity(buf, 64, 0), need := 0
+    ok := DllCall("advapi32\GetTokenInformation", "Ptr", tok, "Int", 25, "Ptr", &buf, "UInt", 64, "UInt*", need)
+    DllCall("CloseHandle", "Ptr", tok)
+    if (!ok)
+        return "not read"
+    sid := NumGet(buf, 0, "Ptr")
+    n := NumGet(DllCall("advapi32\GetSidSubAuthorityCount", "Ptr", sid, "Ptr"), 0, "UChar")
+    return NumGet(DllCall("advapi32\GetSidSubAuthority", "Ptr", sid, "UInt", n - 1, "Ptr"), 0, "UInt")
+}
+
+; The last read's choices with their places (text@x,y,h ax lead).
+MsOptsText() {
+    global ReliefLast
+    if (!IsObject(ReliefLast))
+        return "(none)"
+    t := ""
+    for i, o in ReliefLast.opts
+        t .= (i > 1 ? " | " : "") . o.text . "@" . o.x . "," . o.y . "," . o.h . " ax " . o.ax . (o.lead ? " lead" : "")
+    return t
+}
+
+MsLinesText() {
+    global ReliefLast
+    return IsObject(ReliefLast) ? SubStr(ReliefLinesText(ReliefLast), 1, 2500) : "(none)"
 }
