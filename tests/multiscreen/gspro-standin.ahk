@@ -42,7 +42,8 @@ if (where = "other") {
         }
     }
 }
-SysGet, m, Monitor, %mon%
+; (the work area: GSPro's bottom bar - RECENTER - above the taskbar)
+SysGet, m, MonitorWorkArea, %mon%
 sw := mRight - mLeft, sh := mBottom - mTop
 ; Bruce's screenshots are 16:10: as large as the screen allows, top left
 GW := sw, GH := Round(sw * 10 / 16)

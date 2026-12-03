@@ -15,7 +15,7 @@ permissions:
 jobs:
   screens:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +34,7 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
           git worktree add "$env:RUNNER_TEMP/v541" v5.4.1
           Select-String -Path "$env:RUNNER_TEMP/v541/BARemapper.ahk" -SimpleMatch 'AppVersion := "5.4.1"' | ForEach-Object { Write-Host $_.Line }
-      - name: Both screens at 100 % - 5.4.1 (the test itself must pass here)
+      - name: Both screens at 100 % (the test itself must pass here) - 5.4.1
         continue-on-error: true
         shell: pwsh
         run: |
@@ -69,6 +69,33 @@ jobs:
         shell: pwsh
         run: |
           python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 100% / GSPro 150%" --pictures pictures/e-branch-other
+          if ($LASTEXITCODE) { exit 1 }
+      - name: GSPro on the main screen at 100 %, the other screen 150 % - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, GSPro on main 100% / other 150%" --pictures pictures/f-541-onmain --gspro main
+          if ($LASTEXITCODE) { exit 1 }
+      - name: GSPro on the main screen at 100 %, the other screen 150 % - this branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, GSPro on main 100% / other 150%" --pictures pictures/g-branch-onmain --gspro main
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 150 %, GSPro's screen 4K at 100 % - 5.4.1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 3840 2160
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 150
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 150% / GSPro 4K 100%" --pictures pictures/h-541-4k
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 150 %, GSPro's screen 4K at 100 % - this branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 150% / GSPro 4K 100%" --pictures pictures/i-branch-4k
           if ($LASTEXITCODE) { exit 1 }
       - name: Desktop pictures into the log (readable where the artifact download is not)
         if: always()

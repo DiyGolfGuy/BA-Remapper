@@ -100,6 +100,21 @@ MultiScreenSmoke:
         msIn := msClk.found && msClk.x >= MsGw * 0.423 && msClk.x <= MsGw * 0.499 && msClk.y >= MsGh * 0.633 && msClk.y <= MsGh * 0.778
         msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && msIn && InStr(msKeys, "|50|")
         MsCheck(msOk, "scramble cards: " . MsSheetText(msRes) . "; Tee Left: " . (msClk.found ? "a click at " . msClk.x . "," . msClk.y : "no click") . " (card 2 is " . Round(MsGw * 0.423) . "-" . Round(MsGw * 0.499) . " across, " . Round(MsGh * 0.633) . "-" . Round(MsGh * 0.778) . " down); Aim Right gave GSPro keys [" . msKeys . "] (want 50 = card 2)")
+
+        ; 5. GSPro's SCOUT bar (Bruce's screenshot): the sheet comes up
+        ; by itself; Putt is Go to pin (W) there, no FN needed.
+        MsPicture("relief-ob-red-nolist.jpg")
+        Sleep, 2500
+        msN0 := MsEventCount()
+        MsPicture("scout-fairway.jpg")
+        msRes := MsSheet(8000, 2000, "SCOUT")
+        MsShot("scout")
+        HandleBoxKeyDown("u")
+        HandleBoxKeyUp("u")
+        Sleep, 600
+        msKeys := MsKeysAfter(msN0)
+        msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && InStr(msKeys, "|87|")
+        MsCheck(msOk, "SCOUT: " . MsSheetText(msRes) . "; Putt gave GSPro keys [" . msKeys . "] (want 87 = W, Go to pin)")
     } catch msErr {
         MsFails += 1
         MsNote("FAIL", "the test stopped: " . msErr.Message . " " . msErr.What . " line " . msErr.Line)
@@ -181,7 +196,7 @@ MsSheet(maxWait, watch, want := "") {
     return r
 }
 
-MsSheetText(msRes) {
+MsSheetText(r) {
     if (r.up < 0)
         return "the sheet did NOT come up [" . r.text . "]"
     return "the sheet came up in " . r.up . " ms, then went away " . r.hides . " time(s) and used " . r.wins . " window(s) while watched; it stood " . r.rect . " (real pixels), its middle on GSPro: " . r.inside . " [" . SubStr(r.text, 1, 160) . "]"
@@ -197,7 +212,9 @@ MsPicture(name) {
     while (A_TickCount - t0 < 5000) {
         s := ""
         if FileExist(MsWork . "\shown.txt") {
-            try FileRead, s, % MsWork . "\shown.txt"
+            try {
+                FileRead, s, % MsWork . "\shown.txt"
+            }
         }
         if (InStr(s, name))
             return true
@@ -223,34 +240,44 @@ MsShot(name) {
         DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0x11)
 }
 
-MsEvents() {
+; What GSPro got (the stand-in's record), from byte n0 on.
+MsEventsAfter(n0) {
     global MsWork
-    s := ""
-    if FileExist(MsWork . "\events.txt") {
-        try FileRead, s, % MsWork . "\events.txt"
+    s := "", f := MsWork . "\events.txt"
+    if FileExist(f) {
+        try {
+            FileRead, s, %f%
+        }
     }
-    return StrSplit(Trim(s, " `r`n"), "`n", "`r")
+    return StrSplit(Trim(SubStr(s, n0 + 1), " `r`n"), "`n", "`r")
 }
 
+; Where the record stands now (its size in bytes).
 MsEventCount() {
-    e := MsEvents()
-    return (e.MaxIndex() ? e.MaxIndex() : 0)
+    global MsWork
+    n := 0, f := MsWork . "\events.txt"
+    if FileExist(f) {
+        try {
+            FileGetSize, n, %f%
+        }
+    }
+    return n + 0
 }
 
-; "|vk|vk|..." of the keys GSPro got after event n0.
-MsKeysAfter(msN0) {
+; "|vk|vk|..." of the keys GSPro got after n0.
+MsKeysAfter(n0) {
     t := "|"
-    for i, l in MsEvents() {
-        if (i > n0 && SubStr(l, 1, 4) = "key,")
+    for i, l in MsEventsAfter(n0) {
+        if (SubStr(l, 1, 4) = "key,")
             t .= SubStr(l, 5) . "|"
     }
     return t
 }
 
-; GSPro's first click after event n0, in its own pixels.
-MsClickAfter(msN0) {
-    for i, l in MsEvents() {
-        if (i > n0 && SubStr(l, 1, 6) = "click,") {
+; GSPro's first click after n0, in its own pixels.
+MsClickAfter(n0) {
+    for i, l in MsEventsAfter(n0) {
+        if (SubStr(l, 1, 6) = "click,") {
             p := StrSplit(SubStr(l, 7), ",")
             return {found: true, x: p[1] + 0, y: p[2] + 0}
         }
