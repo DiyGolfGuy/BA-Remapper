@@ -177,6 +177,14 @@ UiSmoke:
     try {
         Assert(LaunchHow = "show" && RemapActive, "Opened with /show turns mapping on")
         Assert(DllCall("IsWindowVisible", "Ptr", MainHwnd), "Opened with /show shows the window")
+        ; v5.4.2: each screen's real pixels (per-monitor aware, v2) for
+        ; the thread that does the screen work and for its windows
+        dpiThread := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetThreadDpiAwarenessContext", "Ptr"), "Int")
+        dpiWin := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetWindowDpiAwarenessContext", "Ptr", MainHwnd, "Ptr"), "Int")
+        FileRead, llText, % ConfigDir . "\launch_log.txt"
+        scrNote := ScreensNote()
+        Assert(DpiPerMonitor && dpiThread = 2 && dpiWin = 2 && InStr(llText, "pixels: each screen's own") && InStr(llText, "screens: 1: ") && InStr(scrNote, "(main)") && RegExMatch(scrNote, "at \d+%"), "The program works in each screen's real pixels (thread " . dpiThread . ", main window " . dpiWin . "); the launch log names the screens and their scale [" . scrNote . "]")
+        FileAppend, % "NOTE: screens on this test PC: " . scrNote . " (A_ScreenDPI " . A_ScreenDPI . ")`n", % A_ScriptDir . "\checks.txt"
         ToggleRemap()   ; the UI checks below start from mapping off, as before
         Assert(!RemapActive, "Mapping button turns mapping off")
         ScrambleAutoPick := true
