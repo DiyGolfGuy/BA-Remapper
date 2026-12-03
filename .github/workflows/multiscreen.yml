@@ -1,8 +1,12 @@
 name: Multi-screen test
 # Test PC only, and only on the claude/multiscreen-* branches: a second
 # (virtual) screen with its own Windows scale, as on a customer's PC with
-# GSPro's projector at 100 % and his other screens at 150 %.  Nothing here
-# runs on main, on a pull request or in a release.
+# GSPro's projector at 100 % and his other screens at 150 % (2026-12-02).
+# Nothing here runs on main, on a pull request or in a release.
+#
+# GSPro's stand-in shows Bruce's screenshots on the second screen in that
+# screen's real pixels, like the game; the released 5.4.1 and this branch
+# each run the same checks against it (tests/multiscreen_check.py).
 on:
   push:
     branches: ['claude/multiscreen-*']
@@ -11,48 +15,68 @@ permissions:
 jobs:
   screens:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Windows and its screens before
+        with:
+          fetch-depth: 0
+      - name: Two screens, both 1920 x 1080 (the test PC's own and a virtual one)
         shell: pwsh
         run: |
           Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Caption) $($_.Version)" }
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Set-DisplayResolution: $_" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 report
-          Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
-      - name: Add a virtual screen
-        shell: pwsh
-        run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 add
-          Get-PnpDevice -Class Display | Format-Table -AutoSize FriendlyName, Status, InstanceId | Out-String | Write-Host
-      - name: AutoHotkey 1.1.37.02
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
+      - name: AutoHotkey 1.1.37.02, and BA Remapper 5.4.1 as released
         shell: pwsh
         run: |
           Invoke-WebRequest https://github.com/AutoHotkey/AutoHotkey/releases/download/v1.1.37.02/AutoHotkey_1.1.37.02.zip -OutFile "$env:RUNNER_TEMP/ahk.zip"
           Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
-      - name: Main screen 150 %, the other 100 % (the customer's way round)
+          git worktree add "$env:RUNNER_TEMP/v541" v5.4.1
+          Select-String -Path "$env:RUNNER_TEMP/v541/BARemapper.ahk" -SimpleMatch 'AppVersion := "5.4.1"' | ForEach-Object { Write-Host $_.Line }
+      - name: Both screens at 100 % - 5.4.1 (the test itself must pass here)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, both 100%" --pictures pictures/a-541-same
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 150 %, GSPro's screen 100 % (the customer's) - 5.4.1
+        continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 150
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          $out = "$env:RUNNER_TEMP/probe1.txt"
-          Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
-          Get-Content $out | Write-Host
-      - name: Main screen 100 %, the other 150 %
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 150% / GSPro 100%" --pictures pictures/b-541-customer
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 150 %, GSPro's screen 100 % (the customer's) - this branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 150% / GSPro 100%" --pictures pictures/c-branch-customer
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 100 %, GSPro's screen 150 % - 5.4.1
+        continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 150
-          $out = "$env:RUNNER_TEMP/probe2.txt"
-          Start-Process "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" -ArgumentList "`"$pwd/tests/multiscreen/probe.ahk`" `"$out`"" -Wait
-          Get-Content $out | Write-Host
-      - name: The whole desktop into the log
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 100% / GSPro 150%" --pictures pictures/d-541-other
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Main screen 100 %, GSPro's screen 150 % - this branch
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 100% / GSPro 150%" --pictures pictures/e-branch-other
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Desktop pictures into the log (readable where the artifact download is not)
         if: always()
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 shot "$env:RUNNER_TEMP/desktop.jpg"
-          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP/desktop.jpg"))
-          Write-Host "BEGIN-PIC desktop.jpg"
-          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
-          Write-Host "END-PIC"
+          Get-ChildItem pictures -Recurse -Filter *.jpg -ErrorAction SilentlyContinue | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Host "BEGIN-PIC $($_.Directory.Name)-$($_.Name)"
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
+            Write-Host "END-PIC"
+          }

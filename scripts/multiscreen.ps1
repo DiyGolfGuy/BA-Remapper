@@ -8,8 +8,10 @@
 #   multiscreen.ps1 report         every screen: place, size, Windows scale
 #   multiscreen.ps1 scale <s> <p>  set screen s (main, other, or a number in
 #                                  the report's order) to p percent
+#   multiscreen.ps1 mode <s> <w> <h>  set screen s's resolution (and list
+#                                  the sizes it offers)
 #   multiscreen.ps1 shot <file>    a JPEG of the whole desktop, real pixels
-param([string]$Action = "report", [string]$A1 = "", [string]$A2 = "")
+param([string]$Action = "report", [string]$A1 = "", [string]$A2 = "", [string]$A3 = "")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 # (Windows PowerShell 5.1: its Add-Type compiles against the full .NET
@@ -31,6 +33,19 @@ public static class Screens {
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(long pt, uint flags);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr hm, int type, out uint dx, out uint dy);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int mode, ref DEVMODE dm);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr lParam);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
     static readonly int[] Steps = {100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500};
     const int PathSize = 72, ModeSize = 64;
 
@@ -77,6 +92,45 @@ public static class Screens {
         return new int[] { BitConverter.ToInt32(p, 20), BitConverter.ToInt32(p, 24), BitConverter.ToInt32(p, 28) };
     }
 
+    // The screen's GDI name (\\.\DISPLAY2).
+    static string GdiName(Src s) {
+        byte[] p = Header(1, 84, s);
+        int r = DisplayConfigGetDeviceInfo(p);
+        if (r != 0) throw new Exception("source name " + r);
+        return System.Text.Encoding.Unicode.GetString(p, 20, 64).TrimEnd('\0');
+    }
+
+    static int Which(List<Src> all, string which) {
+        int n = 0;
+        for (int i = 0; i < all.Count && n == 0; i++) {
+            bool main = all[i].X == 0 && all[i].Y == 0;
+            if ((which == "main" && main) || (which == "other" && !main)) n = i + 1;
+        }
+        if (n == 0) int.TryParse(which, out n);
+        return (n >= 1 && n <= all.Count) ? n : 0;
+    }
+
+    public static string SetMode(string which, int w, int h) {
+        var all = Sources();
+        int n = Which(all, which);
+        if (n == 0) return "no screen " + which;
+        string dev = GdiName(all[n - 1]);
+        var sizes = new List<string>();
+        DEVMODE dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        for (int i = 0; EnumDisplaySettings(dev, i, ref dm); i++) {
+            string t = dm.dmPelsWidth + "x" + dm.dmPelsHeight;
+            if (!sizes.Contains(t)) sizes.Add(t);
+        }
+        string note = dev + " offers " + string.Join(" ", sizes.ToArray());
+        dm = new DEVMODE();
+        dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        if (!EnumDisplaySettings(dev, -1, ref dm)) return note + "; current mode not read";
+        dm.dmPelsWidth = w; dm.dmPelsHeight = h; dm.dmFields = 0x80000 | 0x100000;
+        int res = ChangeDisplaySettingsEx(dev, ref dm, IntPtr.Zero, 1, IntPtr.Zero);
+        return note + "\n" + dev + " -> " + w + "x" + h + ": " + (res == 0 ? "ok" : "error " + res);
+    }
+
     public static int Percent(Src s) {
         int[] r = Rel(s);
         int i = Math.Abs(r[0]) + r[1];
@@ -85,13 +139,8 @@ public static class Screens {
 
     public static string SetPercent(string which, int percent) {
         var all = Sources();
-        int n = 0;
-        for (int i = 0; i < all.Count && n == 0; i++) {
-            bool main = all[i].X == 0 && all[i].Y == 0;
-            if ((which == "main" && main) || (which == "other" && !main)) n = i + 1;
-        }
-        if (n == 0) int.TryParse(which, out n);
-        if (n < 1 || n > all.Count) return "no screen " + which + " (" + all.Count + " active)";
+        int n = Which(all, which);
+        if (n == 0) return "no screen " + which + " (" + all.Count + " active)";
         Src s = all[n - 1];
         int[] r = Rel(s);
         int want = Array.IndexOf(Steps, percent) - Math.Abs(r[0]);
@@ -157,5 +206,6 @@ switch ($Action) {
     }
     "report" { Write-Host ([Screens]::Report()) }
     "scale" { Write-Host ([Screens]::SetPercent($A1, [int]$A2)); Start-Sleep -Seconds 3; Write-Host ([Screens]::Report()) }
+    "mode" { Write-Host ([Screens]::SetMode($A1, [int]$A2, [int]$A3)); Start-Sleep -Seconds 3; Write-Host ([Screens]::Report()) }
     "shot" { [Screens]::Shot($A1); Write-Host "desktop picture: $A1" }
 }

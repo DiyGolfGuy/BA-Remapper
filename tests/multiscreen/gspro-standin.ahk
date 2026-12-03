@@ -1,0 +1,172 @@
+; GSPro's stand-in for the multi-screen test (test PC only).
+;
+; A borderless window titled GSPro on one screen, showing one of
+; Bruce's GSPro screenshots.  Like the real game it works in its own
+; screen's real pixels (per-monitor DPI aware), so a program that is
+; not (BA Remapper up to 5.4.1 is system-aware) sees it the way it
+; sees GSPro on a screen with another Windows scale.
+;
+;   gspro-standin.ahk <work folder> <main | other>
+;
+; In the work folder:
+;   rect.txt     written once: hwnd,x,y,w,h,dpi - where the window
+;                stands, in real pixels, and its screen's DPI
+;   picture.txt  the harness writes a picture's full path; the window
+;                shows it (read every 100 ms) and writes shown.txt
+;   events.txt   what GSPro got: key,<vk> / click,<x>,<y> (the
+;                window's own pixels) / wheel,<delta>
+;   shot.txt     the harness writes a .jpg path: the whole desktop in
+;                real pixels is saved there, then shot.txt is deleted
+;   quit.txt     the stand-in closes
+#NoEnv
+#SingleInstance Off
+#Persistent
+SetBatchLines, -1
+SetWinDelay, -1
+DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
+global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := ""
+where := A_Args[2]
+DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
+VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
+gdipToken := 0
+DllCall("gdiplus\GdiplusStartup", "Ptr*", gdipToken, "Ptr", &si, "Ptr", 0)
+
+SysGet, mc, MonitorCount
+SysGet, mp, MonitorPrimary
+mon := mp
+if (where = "other") {
+    Loop, %mc% {
+        if (A_Index != mp) {
+            mon := A_Index
+            break
+        }
+    }
+}
+SysGet, m, Monitor, %mon%
+sw := mRight - mLeft, sh := mBottom - mTop
+; Bruce's screenshots are 16:10: as large as the screen allows, top left
+GW := sw, GH := Round(sw * 10 / 16)
+if (GH > sh)
+    GH := sh, GW := Round(sh * 16 / 10)
+Gui, G:New, -Caption -DPIScale +HwndGHwnd, GSPro
+Gui, G:Margin, 0, 0
+Gui, G:Color, 203020
+Gui, G:Add, Picture, x0 y0 w%GW% h%GH% vGPic
+Gui, G:Show, x%mLeft% y%mTop% w%GW% h%GH%, GSPro
+; (moved onto a screen with another scale, a per-monitor window keeps
+; its size only if it is put back: place it again and check)
+Loop, 3 {
+    DllCall("SetWindowPos", "Ptr", GHwnd, "Ptr", 0, "Int", mLeft, "Int", mTop, "Int", GW, "Int", GH, "UInt", 0x14)
+    Sleep, 200
+}
+VarSetCapacity(rc, 16, 0)
+DllCall("GetWindowRect", "Ptr", GHwnd, "Ptr", &rc)
+dpi := DllCall("GetDpiForWindow", "Ptr", GHwnd, "UInt")
+FileDelete, %Work%\rect.txt
+FileAppend, % GHwnd . "," . NumGet(rc, 0, "Int") . "," . NumGet(rc, 4, "Int") . "," . (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")) . "," . (NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")) . "," . dpi, %Work%\rect.txt
+OnMessage(0x100, "OnKey")
+OnMessage(0x104, "OnKey")
+OnMessage(0x201, "OnClick")
+OnMessage(0x20A, "OnWheel")
+SetTimer, Poll, 100
+return
+
+Poll:
+    if FileExist(Work . "\quit.txt")
+        ExitApp
+    FileRead, want, %Work%\picture.txt
+    want := Trim(want, " `r`n")
+    if (want != "" && want != Shown) {
+        if (ShowPicture(want)) {
+            Shown := want
+            FileDelete, %Work%\shown.txt
+            FileAppend, %want%, %Work%\shown.txt
+        }
+    }
+    FileRead, shot, %Work%\shot.txt
+    shot := Trim(shot, " `r`n")
+    if (shot != "") {
+        DesktopShot(shot)
+        FileDelete, %Work%\shot.txt
+    }
+return
+
+GGuiClose:
+ExitApp
+
+OnKey(wParam, lParam, msg, hwnd) {
+    FileAppend, % "key," . wParam . "`n", %Work%\events.txt
+}
+
+OnClick(wParam, lParam, msg, hwnd) {
+    VarSetCapacity(pt, 8, 0)
+    NumPut(lParam << 48 >> 48, pt, 0, "Int"), NumPut(lParam << 32 >> 48, pt, 4, "Int")
+    DllCall("ClientToScreen", "Ptr", hwnd, "Ptr", &pt)
+    DllCall("ScreenToClient", "Ptr", GHwnd, "Ptr", &pt)
+    FileAppend, % "click," . NumGet(pt, 0, "Int") . "," . NumGet(pt, 4, "Int") . "`n", %Work%\events.txt
+}
+
+OnWheel(wParam, lParam, msg, hwnd) {
+    FileAppend, % "wheel," . (wParam << 32 >> 48) . "`n", %Work%\events.txt
+}
+
+; The screenshot, shrunk smoothly to the window (as GSPro draws at
+; this size), so the text is clean.
+ShowPicture(file) {
+    src := 0
+    DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", file, "Ptr*", src)
+    if (!src)
+        return false
+    dst := DrawScaled(src, 0, 0, 0, 0, GW, GH)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", src)
+    hbm := 0
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", dst, "Ptr*", hbm, "UInt", 0xFF000000)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
+    GuiControl, G:, GPic, *w0 *h0 HBITMAP:%hbm%
+    return true
+}
+
+; A new GDI+ bitmap tw x th with src (or its part sx, sy, sw, sh) drawn smoothly into it.
+DrawScaled(src, sx, sy, sw, sh, tw, th) {
+    if (!sw) {
+        DllCall("gdiplus\GdipGetImageWidth", "Ptr", src, "UInt*", sw)
+        DllCall("gdiplus\GdipGetImageHeight", "Ptr", src, "UInt*", sh)
+    }
+    dst := 0, g := 0, ia := 0
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "Int", tw, "Int", th, "Int", 0, "Int", 0x26200A, "Ptr", 0, "Ptr*", dst)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", dst, "Ptr*", g)
+    DllCall("gdiplus\GdipSetInterpolationMode", "Ptr", g, "Int", 7)
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", g, "Int", 2)
+    DllCall("gdiplus\GdipCreateImageAttributes", "Ptr*", ia)
+    DllCall("gdiplus\GdipSetImageAttributesWrapMode", "Ptr", ia, "Int", 3, "UInt", 0, "Int", 0)
+    DllCall("gdiplus\GdipDrawImageRectRectI", "Ptr", g, "Ptr", src, "Int", 0, "Int", 0, "Int", tw, "Int", th
+        , "Int", sx, "Int", sy, "Int", sw, "Int", sh, "Int", 2, "Ptr", ia, "Ptr", 0, "Ptr", 0)
+    DllCall("gdiplus\GdipDisposeImageAttributes", "Ptr", ia)
+    DllCall("gdiplus\GdipDeleteGraphics", "Ptr", g)
+    return dst
+}
+
+; The whole desktop in real pixels, half size, as a JPEG.
+DesktopShot(file) {
+    SysGet, vx, 76
+    SysGet, vy, 77
+    SysGet, vw, 78
+    SysGet, vh, 79
+    sdc := DllCall("GetDC", "Ptr", 0, "Ptr")
+    mdc := DllCall("CreateCompatibleDC", "Ptr", sdc, "Ptr")
+    hbm := DllCall("CreateCompatibleBitmap", "Ptr", sdc, "Int", vw, "Int", vh, "Ptr")
+    old := DllCall("SelectObject", "Ptr", mdc, "Ptr", hbm, "Ptr")
+    DllCall("BitBlt", "Ptr", mdc, "Int", 0, "Int", 0, "Int", vw, "Int", vh, "Ptr", sdc, "Int", vx, "Int", vy, "UInt", 0x40CC0020)
+    DllCall("SelectObject", "Ptr", mdc, "Ptr", old)
+    DllCall("DeleteDC", "Ptr", mdc)
+    DllCall("ReleaseDC", "Ptr", 0, "Ptr", sdc)
+    src := 0
+    DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "Ptr", hbm, "Ptr", 0, "Ptr*", src)
+    dst := DrawScaled(src, 0, 0, vw, vh, vw // 2, vh // 2)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", src)
+    DllCall("DeleteObject", "Ptr", hbm)
+    VarSetCapacity(clsid, 16, 0)
+    DllCall("ole32\CLSIDFromString", "WStr", "{557CF401-1A04-11D3-9A73-0000F81EF32E}", "Ptr", &clsid)
+    DllCall("gdiplus\GdipSaveImageToFile", "Ptr", dst, "WStr", file, "Ptr", &clsid, "Ptr", 0)
+    DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
+}

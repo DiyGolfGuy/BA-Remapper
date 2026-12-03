@@ -1,0 +1,249 @@
+; Appended to a copy of BARemapper.ahk by tests/multiscreen_check.py
+; (test PC only).  GSPro's stand-in (gspro-standin.ahk) is another
+; program, in its own screen's real pixels like the game.  Every
+; place below is measured in real pixels (DWM's frame bounds of the
+; windows, the stand-in's own record of its clicks), whatever this
+; program's own view of the screens is.  The box presses go through
+; the program's own HandleBoxKeyDown / HandleBoxKeyUp.
+MultiScreenSmoke:
+    SetTimer, ScrambleTick, Off
+    SetTimer, CdTick, Off
+    SetTimer, OcrWarmup, Off
+    SetTimer, ScreenWatchTick, Off
+    MsWork := A_Args[1], MsFix := A_Args[2]
+    MsFails := 0
+    try {
+        FileRead, msR, % MsWork . "\rect.txt"
+        msP := StrSplit(Trim(msR, " `r`n"), ",")
+        MsG := msP[1] + 0
+        MsGx := msP[2] + 0, MsGy := msP[3] + 0, MsGw := msP[4] + 0, MsGh := msP[5] + 0
+        msAw := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetThreadDpiAwarenessContext", "Ptr"))
+        WinGetPos, msLx, msLy, msLw, msLh, ahk_id %MsG%
+        MsNote("NOTE", "GSPro's stand-in: " . MsGw . "x" . MsGh . " at " . MsGx . "," . MsGy . " (real pixels) on a screen at " . Round(msP[6] * 100 / 96) . "%; this program (A_ScreenDPI " . A_ScreenDPI . ", DPI awareness " . msAw . ") sees it as " . msLw . "x" . msLh . " at " . msLx . "," . msLy . "; screens as this program sees them: " . MsScreens())
+        ScreenWatchOn := true
+        SetTimer, ScreenWatchTick, 400
+        MsPicture("relief-ob-red-nolist.jpg")
+        WinActivate, ahk_id %MsG%
+        WinWaitActive, ahk_id %MsG%, , 3
+        Sleep, 2500
+
+        ; 1. FN held over the round's view: the sheet comes up on GSPro
+        ; and stays; FN + Club Up = Clear View (B), FN + Tee Right =
+        ; Green Grid (G) reach GSPro.
+        msN0 := MsEventCount()
+        HandleBoxKeyDown("a")
+        msRes := MsSheet(3000, 3000)
+        MsShot("fn")
+        HandleBoxKeyDown("i")
+        HandleBoxKeyUp("i")
+        Sleep, 300
+        HandleBoxKeyDown("v")
+        HandleBoxKeyUp("v")
+        Sleep, 300
+        FnUsedAsModifier := true
+        HandleBoxKeyUp("a")
+        Sleep, 600
+        msKeys := MsKeysAfter(msN0)
+        msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.wins = 1 && msRes.inside && InStr(msKeys, "|66|") && InStr(msKeys, "|71|")
+        MsCheck(msOk, "FN held over the round's view: " . MsSheetText(msRes) . "; FN + Club Up and FN + Tee Right gave GSPro keys [" . msKeys . "] (want 66 = B and 71 = G)")
+        Sleep, 1000
+
+        ; 2. GSPro's relief list (water, mulligans on): the sheet comes
+        ; up by itself with the list's own Enter label and stays; Aim
+        ; Left (Next Option) gives GSPro the next choice's number, 2.
+        msN0 := MsEventCount()
+        MsPicture("relief-water-mulligan.jpg")
+        msRes := MsSheet(6000, 3000, "right=ENTER: LATERAL")
+        MsShot("relief")
+        HandleBoxKeyDown("Left")
+        HandleBoxKeyUp("Left")
+        Sleep, 600
+        msKeys := MsKeysAfter(msN0)
+        msOk := msRes.up >= 0 && msRes.up <= 3000 && msRes.hides = 0 && msRes.wins = 1 && msRes.inside && InStr(msKeys, "|50|")
+        MsCheck(msOk, "relief list: " . MsSheetText(msRes) . "; Aim Left gave GSPro keys [" . msKeys . "] (want 50 = the 2 of Next Option)")
+
+        ; 3. Recenter (a relief-list job): the bottom bar is read and its
+        ; RECENTER button clicked - the click must land on the button.
+        msT9 := A_TickCount
+        while (OcrBusy && A_TickCount - msT9 < 3000)
+            Sleep, 30
+        msN0 := MsEventCount()
+        msRc := ReliefClickRecenter()
+        Sleep, 600
+        msClk := MsClickAfter(msN0)
+        msWx := Round(MsGw * 1572 / 3427), msWy := Round(MsGh * 2036 / 2137)
+        msOk := msRc && msClk.found && Abs(msClk.x - msWx) <= MsGw * 0.02 && Abs(msClk.y - msWy) <= MsGh * 0.012
+        MsCheck(msOk, "Recenter: found " . (msRc ? 1 : 0) . ", GSPro got " . (msClk.found ? "a click at " . msClk.x . "," . msClk.y : "no click") . " (the button's middle is at " . msWx . "," . msWy . ")")
+        Sleep, 800
+
+        ; 4. Scramble cards (four players): the sheet comes up by
+        ; itself; Tee Left picks card 2 (a click on its name) and Aim
+        ; Right takes it (the key 2).
+        MsPicture("relief-ob-red-nolist.jpg")
+        Sleep, 2500
+        msN0 := MsEventCount()
+        MsPicture("gspro-4p.jpg")
+        msRes := MsSheet(8000, 2000, "SCRAMBLE")
+        MsShot("scramble")
+        HandleBoxKeyDown("c")
+        HandleBoxKeyUp("c")
+        Sleep, 300
+        HandleBoxKeyDown("Right")
+        HandleBoxKeyUp("Right")
+        Sleep, 600
+        msClk := MsClickAfter(msN0)
+        msKeys := MsKeysAfter(msN0)
+        ; card 2 (SAM) on that screenshot: 42.3 % to 49.9 % across,
+        ; 63.3 % to 77.8 % down
+        msIn := msClk.found && msClk.x >= MsGw * 0.423 && msClk.x <= MsGw * 0.499 && msClk.y >= MsGh * 0.633 && msClk.y <= MsGh * 0.778
+        msOk := msRes.up >= 0 && msRes.hides = 0 && msRes.inside && msIn && InStr(msKeys, "|50|")
+        MsCheck(msOk, "scramble cards: " . MsSheetText(msRes) . "; Tee Left: " . (msClk.found ? "a click at " . msClk.x . "," . msClk.y : "no click") . " (card 2 is " . Round(MsGw * 0.423) . "-" . Round(MsGw * 0.499) . " across, " . Round(MsGh * 0.633) . "-" . Round(MsGh * 0.778) . " down); Aim Right gave GSPro keys [" . msKeys . "] (want 50 = card 2)")
+    } catch msErr {
+        MsFails += 1
+        MsNote("FAIL", "the test stopped: " . msErr.Message . " " . msErr.What . " line " . msErr.Line)
+    }
+    SetTimer, ScreenWatchTick, Off
+    FileAppend, % (MsFails ? "FAIL: " . MsFails . " check(s) failed" : "PASS: every multi-screen check passed"), % MsWork . "\multi-result.txt"
+    ExitApp
+
+MsNote(kind, text) {
+    global MsWork
+    FileAppend, % kind . " " . text . "`n", % MsWork . "\multi-checks.txt"
+}
+
+MsCheck(ok, text) {
+    global MsFails
+    if (!ok)
+        MsFails += 1
+    MsNote(ok ? "PASS" : "FAIL", text)
+}
+
+; The screens as this program sees them (5.4.1 sees them in the main
+; screen's scale).
+MsScreens() {
+    SysGet, n, MonitorCount
+    t := ""
+    Loop, %n% {
+        SysGet, m, Monitor, %A_Index%
+        t .= (A_Index > 1 ? "; " : "") . A_Index . ": " . (mRight - mLeft) . "x" . (mBottom - mTop) . " at " . mLeft . "," . mTop
+    }
+    return t
+}
+
+; A window's place in real pixels.
+MsRect(h) {
+    VarSetCapacity(rc, 16, 0)
+    if (DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", h, "UInt", 9, "Ptr", &rc, "UInt", 16) != 0)
+        DllCall("GetWindowRect", "Ptr", h, "Ptr", &rc)
+    return {x: NumGet(rc, 0, "Int"), y: NumGet(rc, 4, "Int"), w: NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int"), h: NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")}
+}
+
+MsSheetUp(want) {
+    global CheatVisible, CheatHwnd, CheatShownText
+    return (CheatVisible && CheatHwnd && DllCall("IsWindowVisible", "Ptr", CheatHwnd) && (want = "" || InStr(CheatShownText, want))) ? 1 : 0
+}
+
+; Wait up to maxWait ms for the sheet (with want in it), then watch it
+; for watch ms: every time it went away, every new sheet window.
+MsSheet(maxWait, watch, want := "") {
+    global CheatVisible, CheatHwnd, CheatShownText, MsG
+    t0 := A_TickCount, up := -1
+    while (A_TickCount - t0 < maxWait) {
+        if (MsSheetUp(want)) {
+            up := A_TickCount - t0
+            break
+        }
+        Sleep, 30
+    }
+    r := {up: up, hides: 0, wins: 0, inside: 0, rect: "", text: CheatShownText}
+    if (up < 0)
+        return r
+    h0 := CheatHwnd, r.wins := 1, last := 1
+    t1 := A_TickCount
+    while (A_TickCount - t1 < watch) {
+        v := MsSheetUp(want)
+        if (!v && last)
+            r.hides += 1
+        if (v && CheatHwnd != h0)
+            r.wins += 1, h0 := CheatHwnd
+        last := v
+        Sleep, 30
+    }
+    if (CheatVisible && CheatHwnd) {
+        s := MsRect(CheatHwnd), g := MsRect(MsG)
+        cx := s.x + s.w // 2, cy := s.y + s.h // 2
+        r.inside := (cx >= g.x && cx < g.x + g.w && cy >= g.y && cy < g.y + g.h) ? 1 : 0
+        r.rect := s.w . "x" . s.h . " at " . s.x . "," . s.y
+    }
+    r.text := CheatShownText
+    return r
+}
+
+MsSheetText(msRes) {
+    if (r.up < 0)
+        return "the sheet did NOT come up [" . r.text . "]"
+    return "the sheet came up in " . r.up . " ms, then went away " . r.hides . " time(s) and used " . r.wins . " window(s) while watched; it stood " . r.rect . " (real pixels), its middle on GSPro: " . r.inside . " [" . SubStr(r.text, 1, 160) . "]"
+}
+
+; Show one of Bruce's screenshots in the stand-in and wait until it is up.
+MsPicture(name) {
+    global MsWork, MsFix
+    FileDelete, % MsWork . "\picture.txt"
+    FileAppend, % MsFix . "\" . name, % MsWork . "\picture.txt"
+    t0 := A_TickCount
+    while (A_TickCount - t0 < 5000) {
+        FileRead, s, % MsWork . "\shown.txt"
+        if (InStr(s, name))
+            return true
+        Sleep, 50
+    }
+    return false
+}
+
+; The whole desktop as it is, sheet and all (the sheet is kept out of
+; screen captures, so it is let in for this picture only).
+MsShot(name) {
+    global MsWork, CheatHwnd, CheatVisible
+    if (CheatVisible && CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0)
+    Sleep, 100
+    FileDelete, % MsWork . "\shot.txt"
+    FileAppend, % MsWork . "\desk-" . name . ".jpg", % MsWork . "\shot.txt"
+    t0 := A_TickCount
+    while (FileExist(MsWork . "\shot.txt") && A_TickCount - t0 < 5000)
+        Sleep, 50
+    if (CheatVisible && CheatHwnd)
+        DllCall("SetWindowDisplayAffinity", "Ptr", CheatHwnd, "UInt", 0x11)
+}
+
+MsEvents() {
+    global MsWork
+    FileRead, s, % MsWork . "\events.txt"
+    return StrSplit(Trim(s, " `r`n"), "`n", "`r")
+}
+
+MsEventCount() {
+    e := MsEvents()
+    return (e.MaxIndex() ? e.MaxIndex() : 0)
+}
+
+; "|vk|vk|..." of the keys GSPro got after event n0.
+MsKeysAfter(msN0) {
+    t := "|"
+    for i, l in MsEvents() {
+        if (i > n0 && SubStr(l, 1, 4) = "key,")
+            t .= SubStr(l, 5) . "|"
+    }
+    return t
+}
+
+; GSPro's first click after event n0, in its own pixels.
+MsClickAfter(msN0) {
+    for i, l in MsEvents() {
+        if (i > n0 && SubStr(l, 1, 6) = "click,") {
+            p := StrSplit(SubStr(l, 7), ",")
+            return {found: true, x: p[1] + 0, y: p[2] + 0}
+        }
+    }
+    return {found: false, x: 0, y: 0}
+}
