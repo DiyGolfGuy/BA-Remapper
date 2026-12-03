@@ -17,6 +17,23 @@ SetBatchLines, -1
 CoordMode, Mouse, Screen
 
 DllCall("SetProcessDPIAware")
+; v5.4.2 (Bruce, 2026-12-02: a customer's projector at 100 %, his other
+; screens at 150 % - the cheat sheet flickered and the FN jobs did
+; nothing): this thread - the one that does ALL of the program's
+; screen work, its windows, screen copies, the sheet and every click -
+; works in each screen's real pixels (per-monitor DPI aware, v2).
+; Before, Windows showed the program every screen at the main screen's
+; scale and converted GSPro's position on a screen with another scale;
+; GSPro then looked 1.5 times its size and the sheet and the reads
+; could land beside it.  Still ONE coordinate space (see the click
+; layer): an earlier build switched only the click thread into another
+; mode - two spaces, reverted; this is set once, first thing, before
+; any window or position exists.  Windows 10 before 1607 has no such
+; mode: the program then stays as it was.  On a single screen, or
+; screens that share one scale, nothing changes.
+DpiPerMonitor := false
+if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32", "Ptr"), "AStr", "SetThreadDpiAwarenessContext", "Ptr"))
+    DpiPerMonitor := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr") ? true : false
 
 ; ============================================================
 ;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.1
@@ -977,6 +994,8 @@ llMode := isStartupLaunch ? "WINDOWS-STARTUP" : (LaunchHow = "program" ? "opened
 llFrom := (LaunchParent != "") ? LaunchParent : "unknown"
 llLine := A_YYYY . "-" . A_MM . "-" . A_DD . " " . A_Hour . ":" . A_Min . ":" . A_Sec
 llLine .= "  v" . AppVersion . "  " . llMode . "  " . A_ScriptFullPath . "  from " . llFrom . "`n"
+; v5.4.2, for support: every screen with its size and Windows scale
+llLine .= "    screens: " . ScreensNote() . "; pixels: " . (DpiPerMonitor ? "each screen's own" : "the main screen's scale") . "`n"
 FileAppend, %llLine%, %llFile%
 
 ; Strip our own Mark-of-the-Web.  Downloaded files carry a
@@ -3082,6 +3101,7 @@ ReliefWatchWin() {
         win := WatchClient(h)
         if (win.found) {
             win.front := true
+            WatchNoteGame(win)
             return win
         }
     }
@@ -3100,7 +3120,21 @@ ReliefWatchWin() {
     if (!win.found || !WatchUncovered(win))
         return {found: false}
     win.front := false
+    WatchNoteGame(win)
     return win
+}
+
+; v5.4.2, for support: once per GSPro window (and when it changes
+; size or place), the trace says which window the watch follows, where
+; and on a screen at which Windows scale.
+WatchNoteGame(win) {
+    static last := ""
+    k := win.hwnd . "|" . win.x . "," . win.y . "," . win.w . "x" . win.h
+    if (k = last)
+        return
+    last := k
+    if (AnyOcrSecondary())
+        OcrTrace("screen watch: GSPro is " . WinNote(win.hwnd) . ", picture " . win.w . "x" . win.h . " at " . win.x . "," . win.y . " on a screen at " . ScreenScaleAt(win.x + win.w // 2, win.y + win.h // 2) . "%; screens: " . ScreensNote())
 }
 
 ; The GSPro game window (see WHICH WINDOW IS GSPRO).
@@ -6393,11 +6427,34 @@ OcrNorm(t) {
     return RegExReplace(LowerStr(t), "[^a-z0-9]", "")
 }
 
+; v5.4.2, for support: the Windows scale (percent) of the screen at
+; a point, "?" when Windows cannot say.
+ScreenScaleAt(x, y) {
+    hm := DllCall("MonitorFromPoint", "Int64", (x & 0xFFFFFFFF) | (y << 32), "UInt", 2, "Ptr")
+    dx := 0, dy := 0
+    if (!hm || DllCall("shcore\GetDpiForMonitor", "Ptr", hm, "Int", 0, "UInt*", dx, "UInt*", dy) != 0 || !dx)
+        return "?"
+    return Round(dx * 100 / 96)
+}
+
+; Every screen: "1: 3840x2160 at 150% (main); 2: ..."
+ScreensNote() {
+    SysGet, mCount, MonitorCount
+    SysGet, mMain, MonitorPrimary
+    out := ""
+    Loop, %mCount% {
+        SysGet, m, Monitor, %A_Index%
+        out .= (out = "" ? "" : "; ") . A_Index . ": " . (mRight - mLeft) . "x" . (mBottom - mTop) . " at " . ScreenScaleAt((mLeft + mRight) // 2, (mTop + mBottom) // 2) . "%" . (A_Index = mMain ? " (main)" : "")
+    }
+    return out
+}
+
 ; ============================================================
 ;  SINGLE-SPACE CLICK LAYER  (the closed-loop rule)
 ;
 ;  Everything here lives in ONE coordinate space: the process's
-;  screen space.  AHK v1.1 declares DPI awareness, so capture
+;  screen space (v5.4.2: each screen's real pixels - see the top of
+;  the script).  AHK v1.1 declares DPI awareness, so capture
 ;  (BitBlt), OCR boxes (+origin), WinGetPos, SysGet and AHK
 ;  mouse commands under CoordMode Screen all speak the same
 ;  physical pixels: screen -> bitmap -> text box -> +origin ->
