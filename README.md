@@ -52,7 +52,7 @@ Each button's secondary can be one of three types:
 | Type | What it does |
 |---|---|
 | **GSPro Hotkey** | Sends any GSPro key, including scramble Select Shot 1–4, Camera Clip / Clear View (B), Mulligan, and every standard binding |
-| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution, any monitor count, any Windows scaling |
+| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution and with any number of screens (keep every screen at the same Windows scale - see [Troubleshooting](#troubleshooting)) |
 | **Taught Screen Click** | Clicks a fixed position you capture yourself (the classic method, still available) |
 
 ### Smart Clicks
@@ -189,6 +189,10 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 **Didn't start with Windows** — check `launch_log.txt`. No WINDOWS-STARTUP line after a reboot means Windows didn't run it: check Task Manager → Startup apps → BARemapper is Enabled (the app re-enables this itself on next manual run), and see the Smart App Control note above. A WINDOWS-STARTUP line present means it ran — check the tray for the green BA icon.
 
+**Several screens: the cheat sheet flickers or never comes up, and the buttons don't change on the relief list, the scramble cards or SCOUT** — check each screen's Windows scale: Settings → System → Display, click each screen and look at **Scale**. Every screen must use the **same** scale (all 100 %, or all 150 %). When GSPro's screen has a different scale from the others (for example the projector at 100 % and the monitors at 150 %), BA Remapper 5.4.1 looks at the wrong part of GSPro's picture. Set them all the same, then sign out of Windows and back in (or restart) so every program picks up the change. The screens' resolutions may differ; only the scale must match. This has fixed it on every PC where we have seen it.
+
+**Mulligan or Rehit moves the highlight but the choice isn't taken, Aim Right acts like the arrow key, or FN jobs don't work** — GSPro, or the program that starts it (GSPro's launcher, your launch monitor's connector), is probably running **as administrator** while BA Remapper is not. Windows does not let a normal program send keys to a program running as administrator, and BA Remapper then cannot see the box's buttons while GSPro is in front; the box's own keys still reach GSPro, so Mulligan moves the highlight but nothing presses Enter. Check: Task Manager → Details → right-click a column heading → Select columns → tick **Elevated**; GSPro.exe should say **No**. Fix: right-click GSPro and the program that starts it → Properties → Compatibility → untick **Run this program as an administrator**, then start them again. (Running BA Remapper as administrator too also works, but Windows then asks every time it opens and may not start it with Windows.) Also confirm Button Mapping is ON and the intended profile is selected.
+
 **The sheet stayed up, or a button did the wrong job on the relief list, the scramble cards or SCOUT** — Ctrl+F12 twice (mapping off and on) clears it. Then send `ocr_trace.txt` (and `ocr_trace_old.txt` if present) from the settings folder: it lists what Remapper saw and which keys it sent, with the time of day.
 
 **A Smart Click missed** — press OCR Test with the menu on screen and send in `ocr_last_scan.txt`, plus `ocr_trace.txt` and `error_log.txt` if present. Nearly every miss is wording or layout the dump reveals immediately.
@@ -197,7 +201,7 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 **A box button does nothing** — press it a few times, then open tray menu → **Key Test (last keys received)** (F5 in that window refreshes it). A button that never shows up there isn't reaching the PC at all — a hardware problem, not a settings one.
 
-**FN keyboard actions are missed** — the app focuses GSPro and holds each secondary key for 60 ms. If GSPro runs as administrator and BA Remapper does not, Windows can block injected input; run both at the same privilege level. Confirm Button Mapping is ON and the intended profile is selected. Smart Clicks and primary key behavior are separate paths.
+**FN keyboard actions are missed** — the app focuses GSPro and holds each secondary key for 60 ms. If GSPro runs as administrator, see the entry above. Confirm Button Mapping is ON and the intended profile is selected. Smart Clicks and primary key behavior are separate paths.
 
 **Typing goes weird in other apps** — mapping is ON and catching your keys. Ctrl+F12 toggles it off instantly.
 
