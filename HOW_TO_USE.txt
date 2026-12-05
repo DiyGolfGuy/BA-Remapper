@@ -290,28 +290,10 @@ Double-click the green BA tray icon to open the window.
 More than one screen, and the cheat sheet flickers or never comes up,
 the buttons don't change on the relief list, the scramble cards or
 SCOUT, or Mulligan / Rehit moves the highlight but the choice is not
-taken: check each screen's Windows scale (Settings > System > Display,
-click each screen, Scale). Every screen must use the SAME scale - all
-100 %, or all 150 %. With GSPro's screen at another scale than the
-others (say the projector at 100 % and the monitors at 150 %), this
-version looks at the wrong part of GSPro's picture: it does not see
-the list, so Aim Right stays the arrow key and the Mulligan button sends
-only GSPro's Ctrl+M (the highlight moves, no Enter). Set them the same,
-then sign out of Windows and back in (or restart). The resolutions may
-differ; only the scale must match.
-
-Still, with every screen at the same scale: Mulligan or Rehit moves
-the highlight but the choice is not taken, Aim Right acts like the
-arrow key, or FN jobs do not work: GSPro, or the
-program that starts it (GSPro's launcher, the launch monitor's
-connector), is probably running as administrator while BA Remapper is
-not. Windows does not let a normal program send keys to a program
-running as administrator. Check: Task Manager > Details > right-click
-a column heading > Select columns > tick Elevated; GSPro.exe should say
-No. Fix: right-click GSPro and the program that starts it > Properties
-> Compatibility > untick "Run this program as an administrator", then
-start them again. (BA Remapper as administrator too also works, but
-Windows then asks each time it opens and may not start it with Windows.)
+taken: set every screen to the same Windows scale (Settings > System >
+Display, click each screen, set Scale to the same value - all 100 %,
+or all 150 %). Then sign out of Windows and back in (or restart). The
+resolutions may differ; only the scale must match.
 
 A relief button did nothing: the GSPro 4 relief list must be on screen
 (top left). Use OCR Test on the main window and send the saved file
