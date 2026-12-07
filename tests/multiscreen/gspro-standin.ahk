@@ -32,7 +32,7 @@
 SetBatchLines, -1
 SetWinDelay, -1
 DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
-global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := "", ReactFile := "", ReactHbm := 0
+global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := "", ReactFile := "", ReactHbm := 0, LastWant := ""
 where := A_Args[2], most := A_Args[3]
 DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
 VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
@@ -103,10 +103,16 @@ Poll:
         ReactFile := react
         ReactHbm := (react != "") ? PictureHbm(react) : 0
     }
+    ; A picture is shown when the harness NAMES a new one, not whenever
+    ; another is up: the Ctrl+M picture stays until the next one is
+    ; named.  (Until 2026-12-07 this put the named picture straight
+    ; back after Ctrl+M; a slow redraw hid that - the highlight lasted
+    ; about as long as decoding the next picture took.)
     FileRead, want, %Work%\picture.txt
     want := Trim(want, " `r`n")
-    if (want != "" && want != Shown) {
+    if (want != "" && want != LastWant) {
         if (ShowPicture(want)) {
+            LastWant := want
             Shown := want
             FileDelete, %Work%\shown.txt
             FileAppend, %want%, %Work%\shown.txt
