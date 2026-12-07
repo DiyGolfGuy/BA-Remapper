@@ -26,7 +26,7 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 ## The updates in 5.4.2
 
 1. **Fixed: screens with different Windows scales.** With GSPro on a screen at a different scale from the others (say the projector at 100 % and the monitors at 150 %), the cheat sheet could flicker or never come up, the buttons did not change on the relief list, the scramble cards or SCOUT, and Mulligan or Rehit moved GSPro's highlight without taking the choice. 5.4.2 works with any mix of scales.
-2. **Fixed: GSPro's relief list with five choices** (penalty area, no penalty: 1 Lateral Drop, 2 Play It As It Lies, 3 Flag Line, 4 Rehit, 5 Mulligan). On a smaller GSPro picture the choices could be numbered one off; every choice now keeps GSPro's own number.
+2. **Fixed: GSPro's relief list with five choices** (penalty area, no penalty: 1 Lateral Drop, 2 Play It As It Lies, 3 Flag Line, 4 Rehit, 5 Mulligan). On a smaller GSPro picture the choices could be numbered one off, or Rehit or Mulligan missed; every choice now keeps GSPro's own number, and Rehit and Mulligan are found even when their title is hard to read.
 
 ## Wording for the page
 

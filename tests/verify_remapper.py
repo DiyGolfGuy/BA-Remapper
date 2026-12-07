@@ -2060,11 +2060,14 @@ ReliefShotSmoke:
             ; built from Bruce's screenshots after a customer's photo
             ; (tests/multiscreen/make_five_choice.py); as highlighted when
             ; it comes up, and after the Mulligan button's Ctrl+M.
-            ; Read also at 1152 and 1024 wide (a 10th field that is a list
-            ; of widths): 5.4.1 numbered this list one off on small
-            ; pictures; the docs promise screens down to 1024 x 768.
-            , ["relief-nopenalty-five.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 2, "4 {Enter}", "3", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152, 1024]]
-            , ["relief-nopenalty-five-mulligan.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 5, "4 {Enter}", "1", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152, 1024]]]
+            ; Read also at 1152 wide (716 lines - GSPro on a 1280 x 720
+            ; screen; a 10th field that is a list of widths): 5.4.1
+            ; numbered this list one off on small pictures.  (1024 wide
+            ; was tried too: 637 lines, smaller than GSPro is on any
+            ; screen BA Remapper supports - 1280 x 720 and 1024 x 768 give
+            ; 720 and 768 - and FLAG LINE was not read there at all.)
+            , ["relief-nopenalty-five.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 2, "4 {Enter}", "3", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152]]
+            , ["relief-nopenalty-five-mulligan.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 5, "4 {Enter}", "1", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152]]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -2236,6 +2239,42 @@ ReliefShotSmoke:
                 for j, o in nRel.opts
                     nNames .= (j > 1 ? "|" : "") . o.text
                 ScrambleNote(ok ? "PASS" : "FAIL", "GSPro's numbers kept, " . cs[1] . ": " . nk . " place(s) added (want " . cs[4] . ") [" . nNames . "]" . (cs[4] ? "; Rehit [" . ReliefKeysText(ReliefPlan("Rehit", nRel, 2).keys) . "] Mulligan [" . ReliefKeysText(MulliganFollowKeys(nRel, 2)) . "]" : ""))
+                if (!ok)
+                    fails += 1
+            }
+        }
+        ; ---- v5.4.2: Rehit and Mulligan named by their detail lines
+        ; (GSPro's fixed "From your last spot" / "Replay the shot, it
+        ; doesn't count") when the title above was not read or is no
+        ; known name; titles 50 apart at x 100, "~" = a place kept as
+        ; "(not read)"; [what, the titles, detail lines as [row, words],
+        ; the list wanted, how many named or added].
+        nfd := Func("ReliefNamesFromDetails")
+        if (!nfd) {
+            fails += 1
+            ScrambleNote("FAIL", "Rehit and Mulligan by their detail lines: this build has no ReliefNamesFromDetails")
+        } else {
+            for ci, cs in [["REHIT's title not read, its detail line read", ["LATERAL DROP", "FLAG LINE", "~", "MULLIGAN"], [[3, "From your last spot . 74 yd to pin"]], "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1]
+                , ["MULLIGAN read as UUIIIGAN", ["REHIT", "UUIIIGAN"], [[2, "Replay the shot, it doesn't count"]], "REHIT|MULLIGAN", 1]
+                , ["a known title is never changed", ["LATERAL DROP", "FLAG LINE"], [[2, "From your last spot . 74 yd to pin"]], "LATERAL DROP|FLAG LINE", 0]
+                , ["a name already on the list is not given twice", ["REHIT", "~", "MULLIGAN"], [[2, "From your last spot . 74 yd to pin"]], "REHIT|(not read)|MULLIGAN", 0]
+                , ["MULLIGAN's title not read at the bottom: added one card below", ["LATERAL DROP", "FLAG LINE", "REHIT"], [[4, "Replay the shot, it doesn't count"]], "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1]
+                , ["a detail line two cards below the last adds nothing", ["LATERAL DROP", "FLAG LINE", "REHIT"], [[5, "Replay the shot, it doesn't count"]], "LATERAL DROP|FLAG LINE|REHIT", 0]
+                , ["six choices already: nothing added", ["LATERAL DROP", "PLAY IT AS IT LIES", "FLAG LINE", "DROP ZONE", "REHIT", "~"], [[7, "Replay the shot, it doesn't count"]], "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|DROP ZONE|REHIT|(not read)", 0]] {
+                dOpts := [], dGaps := 0, dLines := []
+                for j, nm in cs[2] {
+                    dOpts.Push({x: 100, y: 50 + 50 * j, w: 200, h: 20, text: nm = "~" ? "(not read)" : nm, lead: false, ax: 100, num: 0, gap: nm = "~"})
+                    dGaps += (nm = "~") ? 1 : 0
+                }
+                for j, dl in cs[3]
+                    dLines.Push({x: 100, y: 75 + 50 * dl[1], w: 220, h: 14, text: dl[2]})
+                dRel := {found: true, opts: dOpts, gaps: dGaps}
+                dn := nfd.Call(dRel, dLines)
+                dNames := "", dLeft := 0
+                for j, o in dRel.opts
+                    dNames .= (j > 1 ? "|" : "") . o.text, dLeft += o.gap ? 1 : 0
+                ok := dn = cs[5] && dNames = cs[4] && dRel.gaps = dLeft
+                ScrambleNote(ok ? "PASS" : "FAIL", "Rehit and Mulligan by their detail lines, " . cs[1] . ": [" . dNames . "] (want [" . cs[4] . "]), " . dn . " named or added (want " . cs[5] . "); Rehit [" . ReliefKeysText(ReliefPlan("Rehit", dRel, 0).keys) . "] Mulligan [" . ReliefKeysText(MulliganFollowKeys(dRel)) . "]")
                 if (!ok)
                     fails += 1
             }

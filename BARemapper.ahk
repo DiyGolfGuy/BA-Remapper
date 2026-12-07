@@ -56,10 +56,11 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ;    customer's photo, Dec 2 2026): on a small GSPro picture the reader
 ;    could miss the top card, and the choices below moved up a number
 ;    (Rehit sent as 3; "1 PLAY IT AS LIES" on the sheet).  GSPro's own
-;    numbers in the circles now keep every choice on its number; PLAY IT
-;    AS IT LIES is printed by name.  Checked with a five-choice picture
-;    built from Bruce's screenshots, highlighted as it comes up and after
-;    the Mulligan button, at 4K, 2560, 1920 and 1280 wide.
+;    numbers in the circles now keep every choice on its number; Rehit and
+;    Mulligan are also found by their own second lines when their title
+;    is not read; PLAY IT AS IT LIES is printed by name.  Checked with a
+;    five-choice picture built from Bruce's screenshots, highlighted as
+;    it comes up and after the Mulligan button, from 4K down to 1152 wide.
 ;
 ;  CHANGES IN v5.4.1  (released Dec 1 2026 on Bruce's word)
 ;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
@@ -5696,8 +5697,10 @@ ReliefRead(win, reader := "") {
         if (relB.found && gB < rel.gaps && relB.opts.MaxIndex() >= rel.opts.MaxIndex())
             rel := relB, o := oB
     }
-    if (rel.found)
+    if (rel.found) {
         ReliefNumberFromCircles(rel, o.lines)
+        ReliefNamesFromDetails(rel, o.lines)
+    }
     rel.win := win
     rel.lines := o.lines     ; kept for the trace when a read surprises
     rel.at := A_TickCount
@@ -6115,6 +6118,73 @@ ReliefCircleDigit(o, lines) {
         return t + 0
     }
     return 0
+}
+
+; v5.4.2: Rehit and Mulligan by their detail lines.  Their second lines
+; are GSPro's own fixed words - "From your last spot" and "Replay the
+; shot, it doesn't count" - and are often read when the title above is
+; not (Windows tests of the five-choice list: at 1152 x 716 REHIT's
+; title was not returned while its detail line was, so the Rehit button
+; had no choice to press; at 1024 x 637 MULLIGAN came back as
+; "UUIIIGAN", and on the list with Mulligan picked not at all).  A choice
+; kept as "(not read)", or one whose title is no known name, takes the
+; name its detail line gives; a title read as a known name is never
+; changed, and a name already on the list is not given twice.  Such a
+; detail line one card spacing below the last choice, with no title
+; read above it, adds that choice at the end (six at most).  Returns
+; how many choices were named or added.
+ReliefNamesFromDetails(rel, lines) {
+    n := rel.opts.MaxIndex()
+    if (!n || !IsObject(lines))
+        return 0
+    step := 0
+    Loop, % n - 1 {
+        dd := rel.opts[A_Index + 1].y - rel.opts[A_Index].y
+        if (dd > 0 && (!step || dd < step))
+            step := dd
+    }
+    done := 0
+    for j, ln in lines {
+        t := OcrNorm(ln.text)
+        name := InStr(t, "lastspot") ? "REHIT" : RegExMatch(t, "replaytheshot|doesntcount") ? "MULLIGAN" : ""
+        if (name = "" || ReliefFind(rel, name))
+            continue
+        ; the choice whose title row this detail line sits under
+        hit := 0
+        for i, o in rel.opts {
+            if (ln.y > o.y + o.h * 0.6 && ln.y <= o.y + o.h * 2.8 && ln.x >= o.ax - o.h * 4.5 && ln.x <= o.ax + o.h * 14)
+                hit := i
+        }
+        if (hit) {
+            o := rel.opts[hit]
+            if (!o.gap && ReliefKnownName(o.text))
+                continue
+            if (o.gap)
+                rel.gaps -= 1
+            o.text := name, o.gap := false
+            done += 1
+            continue
+        }
+        ; under no title: one card spacing below the last choice
+        last := rel.opts[rel.opts.MaxIndex()]
+        if (!step || rel.opts.MaxIndex() >= 6)
+            continue
+        py := last.y + step
+        if (ln.y > py + last.h * 0.6 && ln.y <= py + last.h * 2.8 && ln.x >= last.ax - last.h * 4.5 && ln.x <= last.ax + last.h * 14) {
+            rel.opts.Push({x: last.ax, y: py, w: last.w, h: last.h, text: name, lead: false, ax: last.ax, num: 0})
+            done += 1
+        }
+    }
+    return done
+}
+
+; A title GSPro's relief list is known to have.
+ReliefKnownName(t) {
+    for i, name in ["LATERAL DROP", "FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE", "PLAY IT AS IT LIES"] {
+        if (FuzzyIs(t, name))
+            return true
+    }
+    return false
 }
 
 ReliefMedian(vals) {
@@ -11377,11 +11447,12 @@ YellowReliefLabel(actionId, rel, sel) {
     plan := ReliefPlan(actionId, rel, sel)
     if (!plan.keys.MaxIndex())
         return ""
+    ; (v5.4.2: a choice kept as "(not read)" shows its number only)
     if (actionId = "DropRehit")
-        return (sel && rel.opts.HasKey(sel)) ? "ENTER: " . ReliefShortName(rel.opts[sel].text) : "ENTER"
+        return (sel && rel.opts.HasKey(sel) && !rel.opts[sel].gap) ? "ENTER: " . ReliefShortName(rel.opts[sel].text) : "ENTER"
     if (actionId = "NextOption") {
         k := plan.keys[1] + 0
-        return "NEXT: " . k . (rel.opts.HasKey(k) ? " " . ReliefShortName(rel.opts[k].text) : "")
+        return "NEXT: " . k . ((rel.opts.HasKey(k) && !rel.opts[k].gap) ? " " . ReliefShortName(rel.opts[k].text) : "")
     }
     return YellowReliefName(actionId)
 }
