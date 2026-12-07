@@ -2,7 +2,7 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.4.1.md](WEBSITE-UPDATE-5.4.1.md); it replaces the wording in [WEBSITE-NOTE-SCREENS.md](WEBSITE-NOTE-SCREENS.md). Nothing here asks for emails, payments or any other change. Written 2026-12-07 by the Claude Code session that built 5.4.2.
 
-**Status: release asked for by Bruce on 2026-12-07 ("go ahead and build and release the newest one"). The release facts below are filled in once the public files have been downloaded again and checked.**
+**Status: RELEASED 2026-12-07** on Bruce's word ("go ahead and build and release the newest one", 12:45). Source: squash commit `7204aa49c0ec0760e9ae38a61732f384b6f7b87e` (PR #17); release workflow run 47927899940 passed (the full test suite, installer, upgrade over 5.0.9, packages). The public files below were downloaded again after publication and match their published SHA-256; the program inside says 5.4.2.
 
 ## Do this, in order (after the release)
 
@@ -16,10 +16,10 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 | | |
 |---|---|
 | Version | **5.4.2** |
-| Released | (filled in after the release) |
-| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.2 |
-| Setup | `BARemapper_Setup_v5.4.2.zip` (size and SHA-256 filled in after the release) |
-| Portable | `BARemapper_v5.4.2_portable.zip` (size and SHA-256 filled in after the release) |
+| Released | 2026-12-07 (22:05 UTC, 4:05 pm Central) |
+| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.2 (marked latest) |
+| Setup | `BARemapper_Setup_v5.4.2.zip`, 1,385,060 bytes, SHA-256 `c56ca9f3f432c0e021404d7e95036c852b6ae606c768c977836808c9b4c80644` |
+| Portable | `BARemapper_v5.4.2_portable.zip`, 1,440,204 bytes, SHA-256 `1035180d0ef465b9172843a663d2f4278442bedd2bc55b2ca471197b11bce340` |
 | Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
 | Upgrade | Run the new setup over the old version; profiles and settings are kept. |
 
@@ -42,5 +42,5 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 ## Keep the claims accurate
 
-- Checked on a Windows test PC with a second, virtual screen at mixed scales and 4K; 5.4.1 failed the mixed layouts and 5.4.2 passed them all. The five-choice list was checked with a picture built from real GSPro screenshots (no screenshot of that exact list yet). Not yet tried on a bay or with a projector at release: say "works with", not "proven on every PC".
+- Checked on a Windows test PC with a second, virtual screen at mixed scales and 4K; 5.4.1 failed the mixed layouts and 5.4.2 passed them all. The five-choice list was checked with a picture built from real GSPro screenshots (no screenshot of that exact list yet). Not yet tried on a bay or with a projector at release: say "works with", not "proven on every PC". The two customers' mixed-scale problems went away with the same scale on every screen (Bruce, 2026-12-04); 5.4.2 on their PCs is not reported yet.
 - Keep it to what to do: no explanations of why (Bruce, 2026-12-04: "they dont care how or why it just needs to work"). Nothing about administrator rights.
