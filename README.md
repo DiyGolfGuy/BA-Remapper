@@ -52,7 +52,7 @@ Each button's secondary can be one of three types:
 | Type | What it does |
 |---|---|
 | **GSPro Hotkey** | Sends any GSPro key, including scramble Select Shot 1–4, Camera Clip / Clear View (B), Mulligan, and every standard binding |
-| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution, any monitor count, any Windows scaling |
+| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution and with any number of screens (keep every screen at the same Windows scale - see [Troubleshooting](#troubleshooting)) |
 | **Taught Screen Click** | Clicks a fixed position you capture yourself (the classic method, still available) |
 
 ### Smart Clicks
@@ -189,6 +189,8 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 **Didn't start with Windows** — check `launch_log.txt`. No WINDOWS-STARTUP line after a reboot means Windows didn't run it: check Task Manager → Startup apps → BARemapper is Enabled (the app re-enables this itself on next manual run), and see the Smart App Control note above. A WINDOWS-STARTUP line present means it ran — check the tray for the green BA icon.
 
+**Several screens: the cheat sheet flickers or never comes up, the buttons don't change on the relief list, the scramble cards or SCOUT, or Mulligan / Rehit moves the highlight but the choice isn't taken** — set every screen to the same Windows scale: Settings → System → Display, click each screen and set **Scale** to the same value (all 100 %, or all 150 %). Then sign out of Windows and back in (or restart). The screens' resolutions may differ; only the scale must match.
+
 **The sheet stayed up, or a button did the wrong job on the relief list, the scramble cards or SCOUT** — Ctrl+F12 twice (mapping off and on) clears it. Then send `ocr_trace.txt` (and `ocr_trace_old.txt` if present) from the settings folder: it lists what Remapper saw and which keys it sent, with the time of day.
 
 **A Smart Click missed** — press OCR Test with the menu on screen and send in `ocr_last_scan.txt`, plus `ocr_trace.txt` and `error_log.txt` if present. Nearly every miss is wording or layout the dump reveals immediately.
@@ -197,7 +199,7 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 **A box button does nothing** — press it a few times, then open tray menu → **Key Test (last keys received)** (F5 in that window refreshes it). A button that never shows up there isn't reaching the PC at all — a hardware problem, not a settings one.
 
-**FN keyboard actions are missed** — the app focuses GSPro and holds each secondary key for 60 ms. If GSPro runs as administrator and BA Remapper does not, Windows can block injected input; run both at the same privilege level. Confirm Button Mapping is ON and the intended profile is selected. Smart Clicks and primary key behavior are separate paths.
+**FN keyboard actions are missed** — the app focuses GSPro and holds each secondary key for 60 ms. Confirm Button Mapping is ON and the intended profile is selected. Smart Clicks and primary key behavior are separate paths.
 
 **Typing goes weird in other apps** — mapping is ON and catching your keys. Ctrl+F12 toggles it off instantly.
 

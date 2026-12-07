@@ -133,13 +133,15 @@ it when the list or the cards may have come up. It does not go by exact
 colours: a dark panel in the corner, a strongly coloured button of any
 colour on a card and the words themselves are what count. Whether the
 list or the cards are still up is checked by the words that were read
-still being in place. It works at any resolution, Windows scale and
-screen count.
+still being in place. It works at any resolution and screen count, and
+at any Windows scale as long as every screen uses the SAME scale (see 6.
+IF SOMETHING LOOKS WRONG).
 It keeps working after a click on another screen (a video on screen 2),
 as long as no window covers the GSPro picture.
 Screens: any size from 1024 x 768 to 4K, any shape (4:3, 16:9, 16:10,
-ultrawide) and any Windows scale. On screens smaller than 4K the list
-and the cards are read enlarged so no choice or card is missed.
+ultrawide) and any Windows scale that is the same on every screen. On
+screens smaller than 4K the list and the cards are read enlarged so no
+choice or card is missed.
 Each time the scramble cards are read, Remapper also remembers what
 your GSPro draws there, so it spots them quicker and more surely.
 Until it has, and when nothing on screen looks like cards to it, it
@@ -284,6 +286,14 @@ running, mapping turns back ON and the window stays hidden.
 Double-click the green BA tray icon to open the window.
 
 6. IF SOMETHING LOOKS WRONG
+
+More than one screen, and the cheat sheet flickers or never comes up,
+the buttons don't change on the relief list, the scramble cards or
+SCOUT, or Mulligan / Rehit moves the highlight but the choice is not
+taken: set every screen to the same Windows scale (Settings > System >
+Display, click each screen, set Scale to the same value - all 100 %,
+or all 150 %). Then sign out of Windows and back in (or restart). The
+resolutions may differ; only the scale must match.
 
 A relief button did nothing: the GSPro 4 relief list must be on screen
 (top left). Use OCR Test on the main window and send the saved file
