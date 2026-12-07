@@ -5,8 +5,15 @@ name: Multi-screen test
 # Nothing here runs on main, on a pull request or in a release.
 #
 # GSPro's stand-in shows Bruce's screenshots on the second screen in that
-# screen's real pixels, like the game; the released 5.4.1 and this branch
-# each run the same checks against it (tests/multiscreen_check.py).
+# screen's real pixels, like the game (tests/multiscreen_check.py).
+#
+# The job judges itself (last step): every "this branch" step must pass;
+# each "5.4.1, must fail" step must FAIL - a check that also passes on the
+# released 5.4.1 does not catch what 5.4.2 fixed; the 5.4.1 control (one
+# scale) must pass, or the test itself is broken.  (Until 2026-12-07 every
+# step had continue-on-error and the job was green whatever happened; the
+# 5.4.1 size sweep and the administrator steps are gone: measured once,
+# recorded in AI_HANDOFF.md entry 30, nothing in them changes with 5.4.2.)
 on:
   push:
     branches: ['claude/multiscreen-*']
@@ -34,119 +41,73 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
           git worktree add "$env:RUNNER_TEMP/v541" v5.4.1
           Select-String -Path "$env:RUNNER_TEMP/v541/BARemapper.ahk" -SimpleMatch 'AppVersion := "5.4.1"' | ForEach-Object { Write-Host $_.Line }
-      - name: What the test PC is (integrity, UAC)
+      - name: Relief-screenshot checks on 5.4.1 - the new five-choice checks must FAIL there
+        id: v541_relief
         continue-on-error: true
         shell: pwsh
         run: |
-          whoami /groups | Select-String "Mandatory Label"
-          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin, PromptOnSecureDesktop | Format-List | Out-String | Write-Host
-      - name: The box's keys, BA Remapper and GSPro both as administrator - 5.4.1
+          $out = python tests/verify_remapper.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --screen-watch-only --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" 2>&1 | Out-String
+          Write-Host $out
+          $five = ([regex]::Matches($out, "SCALE RUN FAIL: relief-nopenalty-five")).Count
+          $numbers = ([regex]::Matches($out, "SCALE RUN FAIL: GSPro.s numbers kept")).Count
+          $other = ([regex]::Matches($out, "SCALE RUN FAIL: relief-(?!nopenalty-five)")).Count
+          Write-Host "5.4.1: five-choice picture reads failed $five time(s), the numbers check $numbers, other relief pictures $other"
+          if ($five -lt 1 -or $numbers -lt 1) { throw "the new checks do not catch 5.4.1" }
+          if ($other -gt 0) { throw "other relief pictures fail on 5.4.1 too: the test itself may be broken" }
+          exit 0
+      - name: One scale, GSPro's window small (1280x800, 1280x720, 1366x768, 1024x640), relief, five-choice and Mulligan - this branch
+        id: br_small
         continue-on-error: true
         shell: pwsh
         run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks box --trace 25 --name "5.4.1, box keys, both as administrator" --pictures pictures/n1-541-box-same
-          if ($LASTEXITCODE) { exit 1 }
-      - name: The box's keys, GSPro as administrator, BA Remapper as a normal user (the theory for the customer) - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks box,mulligan --remapper-normal-user --trace 25 --name "5.4.1, box keys, GSPro as administrator, Remapper normal" --pictures pictures/n2-541-box-elevated
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Five-choice list on small GSPro windows, with the lines read - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x800 --name "5.4.1, five, window 1280x800" --pictures pictures/n3-541-five-800
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x720 --name "5.4.1, five, window 1280x720" --pictures pictures/n4-541-five-720
-      - name: Five-choice list and the water list on small GSPro windows - this branch
-        continue-on-error: true
-        shell: pwsh
-        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
           $fail = 0
-          foreach ($sz in @("1280x800", "1280x720", "1024x640", "1366x768")) {
-            python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five --size $sz --name "branch, window $sz" --pictures pictures/p-branch-five-$sz
+          foreach ($sz in @("1280x800", "1280x720", "1366x768", "1024x640")) {
+            python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five,mulligan --size $sz --name "branch, window $sz" --pictures pictures/p-branch-$sz
             if ($LASTEXITCODE) { $fail = 1 }
           }
           exit $fail
-      - name: One scale (100 %), the Mulligan button on the relief list - 5.4.1
+      - name: One scale, GSPro's window 1280x800, the five-choice list - 5.4.1, must fail
+        id: v541_small
         continue-on-error: true
         shell: pwsh
         run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks mulligan --name "5.4.1, one scale, Mulligan button" --pictures pictures/m-541-mulligan
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks five --size 1280x800 --name "5.4.1, window 1280x800" --pictures pictures/q-541-1280x800
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 1920 x 1080, water list and the five-choice list - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 1920x1080" --pictures pictures/k0-541-five-1920x1080
-          if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 1920 x 1080, water list and the five-choice list - this branch
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five --name "branch, one scale, GSPro 1920x1080" --pictures pictures/l0-br-five-1920x1080
-          if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's window 1280 x 800 (16:10 inside), water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's screen 1920x1080, every check - this branch
+        id: br_1920
         continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1280x800 --name "5.4.1, one scale, GSPro window 1280x800" --pictures pictures/k1-541-five-1280x800
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, one scale, GSPro 1920x1080" --pictures pictures/r-branch-1920x1080
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's window 1280 x 720 (16:10 inside), water list and the five-choice list - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1280x720 --name "5.4.1, one scale, GSPro window 1280x720" --pictures pictures/k2-541-five-1280x720
-          if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's window 1366 x 768 (16:10 inside), water list and the five-choice list - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
-          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1366x768 --name "5.4.1, one scale, GSPro window 1366x768" --pictures pictures/k3-541-five-1366x768
-          if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's window 1024 x 640, water list and the five-choice list - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --size 1024x640 --name "5.4.1, one scale, GSPro window 1024x640" --pictures pictures/k9-541-five-1024x640
-          if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 2560 x 1440, water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's screen 2560x1440, every check - this branch
+        id: br_2560
         continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 2560 1440
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 2560x1440" --pictures pictures/k4-541-five-2560x1440
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, one scale, GSPro 2560x1440" --pictures pictures/r-branch-2560x1440
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 3840 x 2160, water list and the five-choice list - 5.4.1
+      - name: One scale (100 %), GSPro's screen 3840x2160, every check - this branch
+        id: br_3840
         continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 3840 2160
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --checks relief,five --name "5.4.1, one scale, GSPro 3840x2160" --pictures pictures/k5-541-five-3840x2160
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, one scale, GSPro 3840x2160" --pictures pictures/r-branch-3840x2160
           if ($LASTEXITCODE) { exit 1 }
-      - name: One scale (100 %), GSPro's screen 3840 x 2160, water list and the five-choice list - this branch
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five --name "branch, one scale, GSPro 3840x2160" --pictures pictures/l5-br-five-3840x2160
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Both screens at 100 % (the test itself must pass here) - 5.4.1
+      - name: Both screens at 100 %, every check - 5.4.1, the control (must pass, or the test is broken)
+        id: v541_same
         continue-on-error: true
         shell: pwsh
         run: |
@@ -155,60 +116,66 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
           python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, both 100%" --pictures pictures/a-541-same
           if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 150 %, GSPro's screen 100 % (the customer's) - 5.4.1
+      - name: Main screen 150 %, GSPro's screen 100 % (the customer's), every check - 5.4.1, must fail
+        id: v541_customer
         continue-on-error: true
         shell: pwsh
         run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 150
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 150% / GSPro 100%" --pictures pictures/b-541-customer
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, customer" --pictures pictures/b-541-customer
           if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 150 %, GSPro's screen 100 % (the customer's) - this branch
+      - name: Main screen 150 %, GSPro's screen 100 % (the customer's), every check - this branch
+        id: br_customer
         continue-on-error: true
         shell: pwsh
         run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 150% / GSPro 100%" --pictures pictures/c-branch-customer
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, customer" --pictures pictures/c-branch-customer
           if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 100 %, GSPro's screen 150 % - 5.4.1
+      - name: Main screen 100 %, GSPro's screen 150 %, every check - 5.4.1, must fail
+        id: v541_other
         continue-on-error: true
         shell: pwsh
         run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 150
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 100% / GSPro 150%" --pictures pictures/d-541-other
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, other" --pictures pictures/b-541-other
           if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 100 %, GSPro's screen 150 % - this branch
+      - name: Main screen 100 %, GSPro's screen 150 %, every check - this branch
+        id: br_other
         continue-on-error: true
         shell: pwsh
         run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 100% / GSPro 150%" --pictures pictures/e-branch-other
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, other" --pictures pictures/c-branch-other
           if ($LASTEXITCODE) { exit 1 }
-      - name: GSPro on the main screen at 100 %, the other screen 150 % - 5.4.1
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, GSPro on main 100% / other 150%" --pictures pictures/f-541-onmain --gspro main
-          if ($LASTEXITCODE) { exit 1 }
-      - name: GSPro on the main screen at 100 %, the other screen 150 % - this branch
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, GSPro on main 100% / other 150%" --pictures pictures/g-branch-onmain --gspro main
-          if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 150 %, GSPro's screen 4K at 100 % - 5.4.1
+      - name: Main screen 150 %, GSPro's screen 4K at 100 %, every check - 5.4.1, must fail
+        id: v541_4k
         continue-on-error: true
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 3840 2160
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 150
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, main 150% / GSPro 4K 100%" --pictures pictures/h-541-4k
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --source "$env:RUNNER_TEMP/v541/BARemapper.ahk" --name "5.4.1, 4k" --pictures pictures/b-541-4k
           if ($LASTEXITCODE) { exit 1 }
-      - name: Main screen 150 %, GSPro's screen 4K at 100 % - this branch
+      - name: Main screen 150 %, GSPro's screen 4K at 100 %, every check - this branch
+        id: br_4k
         continue-on-error: true
         shell: pwsh
         run: |
-          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, main 150% / GSPro 4K 100%" --pictures pictures/i-branch-4k
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, 4k" --pictures pictures/c-branch-4k
+          if ($LASTEXITCODE) { exit 1 }
+      - name: GSPro on the main screen at 100 %, the other screen 150 %, every check - this branch
+        id: br_onmain
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 1920 1080
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 150
+          python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, GSPro on main 100% / other 150%" --pictures pictures/g-branch-onmain --gspro main
           if ($LASTEXITCODE) { exit 1 }
       - name: Desktop pictures into the log (readable where the artifact download is not)
         if: always()
@@ -220,3 +187,15 @@ jobs:
             for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
             Write-Host "END-PIC"
           }
+      - name: The verdict (this branch must pass every step; 5.4.1 must fail where marked; the control must pass)
+        if: always()
+        shell: pwsh
+        env:
+          MUST_PASS: "v541_relief=${{ steps.v541_relief.outcome }} br_small=${{ steps.br_small.outcome }} br_1920=${{ steps.br_1920.outcome }} br_2560=${{ steps.br_2560.outcome }} br_3840=${{ steps.br_3840.outcome }} v541_same=${{ steps.v541_same.outcome }} br_customer=${{ steps.br_customer.outcome }} br_other=${{ steps.br_other.outcome }} br_4k=${{ steps.br_4k.outcome }} br_onmain=${{ steps.br_onmain.outcome }}"
+          MUST_FAIL: "v541_small=${{ steps.v541_small.outcome }} v541_customer=${{ steps.v541_customer.outcome }} v541_other=${{ steps.v541_other.outcome }} v541_4k=${{ steps.v541_4k.outcome }}"
+        run: |
+          $bad = @()
+          foreach ($p in $env:MUST_PASS.Split(" ")) { $k, $v = $p.Split("="); Write-Host "must pass: $k -> $v"; if ($v -ne "success") { $bad += "$k ($v, must pass)" } }
+          foreach ($p in $env:MUST_FAIL.Split(" ")) { $k, $v = $p.Split("="); Write-Host "must fail: $k -> $v"; if ($v -ne "failure") { $bad += "$k ($v, must fail on 5.4.1)" } }
+          if ($bad.Count) { Write-Host ("VERDICT: NOT OK - " + ($bad -join "; ")); exit 1 }
+          Write-Host "VERDICT: OK - this branch passed every step, 5.4.1 failed every step it must fail, the control passed"

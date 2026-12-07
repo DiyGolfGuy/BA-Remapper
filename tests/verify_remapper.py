@@ -178,13 +178,36 @@ UiSmoke:
         Assert(LaunchHow = "show" && RemapActive, "Opened with /show turns mapping on")
         Assert(DllCall("IsWindowVisible", "Ptr", MainHwnd), "Opened with /show shows the window")
         ; v5.4.2: each screen's real pixels (per-monitor aware, v2) for
-        ; the thread that does the screen work and for its windows
+        ; the thread that does the screen work and for its windows.
+        ; (The 5.4.2 functions are called by name here, so this test code
+        ; also loads with an older build: the multi-screen rig runs the
+        ; relief checks on 5.4.1, where they must fail.)
         dpiThread := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetThreadDpiAwarenessContext", "Ptr"), "Int")
         dpiWin := DllCall("GetAwarenessFromDpiAwarenessContext", "Ptr", DllCall("GetWindowDpiAwarenessContext", "Ptr", MainHwnd, "Ptr"), "Int")
         FileRead, llText, % ConfigDir . "\launch_log.txt"
-        scrNote := ScreensNote()
+        scrNote := Func("ScreensNote").Call()
         Assert(DpiPerMonitor && dpiThread = 2 && dpiWin = 2 && InStr(llText, "pixels: each screen's own") && InStr(llText, "screens: 1: ") && InStr(scrNote, "(main)") && RegExMatch(scrNote, "at \d+%"), "The program works in each screen's real pixels (thread " . dpiThread . ", main window " . dpiWin . "); the launch log names the screens and their scale [" . scrNote . "]")
         FileAppend, % "NOTE: screens on this test PC: " . scrNote . " (A_ScreenDPI " . A_ScreenDPI . ")`n", % A_ScriptDir . "\checks.txt"
+        ; v5.4.2: the scale of a point (for support): the main screen's
+        ; middle as Windows says it; a point off every screen takes the
+        ; nearest screen's
+        midScale := Func("ScreenScaleAt").Call(A_ScreenWidth // 2, A_ScreenHeight // 2)
+        farScale := Func("ScreenScaleAt").Call(-100000, -100000)
+        Assert(midScale = Round(A_ScreenDPI * 100 / 96) && InStr(scrNote, "at " . midScale . "% (main)") && farScale = midScale, "The Windows scale of a point: the main screen's middle " . midScale . "% (A_ScreenDPI " . A_ScreenDPI . "), off every screen " . farScale . "%")
+        ; v5.4.2: the trace names GSPro's window once per place and size
+        wnFile := ConfigDir . "\ocr_trace.txt"
+        wnAt := SafeFileSize(wnFile)
+        wnWin := {found: true, hwnd: MainHwnd, x: 11, y: 22, w: 640, h: 360}
+        Func("WatchNoteGame").Call(wnWin)
+        Func("WatchNoteGame").Call(wnWin)
+        Func("WatchNoteGame").Call({found: true, hwnd: MainHwnd, x: 11, y: 22, w: 800, h: 450})
+        wnNew := ""
+        if (FileExist(wnFile)) {
+            FileRead, wnAll, %wnFile%
+            wnNew := SubStr(wnAll, wnAt + 1)
+        }
+        StrReplace(wnNew, "screen watch: GSPro is", "", wnCount)
+        Assert(wnCount = 2 && InStr(wnNew, "picture 640x360 at 11,22 on a screen at " . midScale . "%") && InStr(wnNew, "picture 800x450 at 11,22") && InStr(wnNew, "screens: 1: "), "The trace names GSPro's window once per place and size, with its screen's scale (" . wnCount . " lines; FN jobs that read the screen in this profile: " . AnyOcrSecondary() . ") [" . SubStr(StrReplace(wnNew, "`n", " | "), 1, 600) . "]")
         ToggleRemap()   ; the UI checks below start from mapping off, as before
         Assert(!RemapActive, "Mapping button turns mapping off")
         ScrambleAutoPick := true
@@ -2003,6 +2026,11 @@ ReliefShotSmoke:
     fails := 0
     try {
         dir := A_Args[1]
+        ; v5.4.2: the screens as the program sees them (each with its
+        ; Windows scale), so a run at another scale shows it ran there.
+        ; (Called by name: a build before 5.4.2 has no ScreensNote.)
+        scrFn := Func("ScreensNote")
+        ScrambleNote("NOTE", "screens as the program sees them: " . (scrFn ? scrFn.Call() : "(no ScreensNote in this build)") . " (A_ScreenDPI " . A_ScreenDPI . ")")
         ; Bruce's own GSPro 4 relief screenshots.  [file, choices top to
         ; bottom, highlighted, OB Rehit keys, Next Option keys, Move
         ; Forward keys, Move Back keys]; Drop Ball / Rehit is always Enter.
@@ -2032,8 +2060,11 @@ ReliefShotSmoke:
             ; built from Bruce's screenshots after a customer's photo
             ; (tests/multiscreen/make_five_choice.py); as highlighted when
             ; it comes up, and after the Mulligan button's Ctrl+M.
-            , ["relief-nopenalty-five.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 2, "4 {Enter}", "3", "", "", 1562, 2031, 1]
-            , ["relief-nopenalty-five-mulligan.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 5, "4 {Enter}", "1", "", "", 1562, 2031, 1]]
+            ; Read also at 1152 and 1024 wide (a 10th field that is a list
+            ; of widths): 5.4.1 numbered this list one off on small
+            ; pictures; the docs promise screens down to 1024 x 768.
+            , ["relief-nopenalty-five.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 2, "4 {Enter}", "3", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152, 1024]]
+            , ["relief-nopenalty-five-mulligan.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 5, "4 {Enter}", "1", "", "", 1562, 2031, [0, 2560, 1920, 1280, 1152, 1024]]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -2087,7 +2118,9 @@ ReliefShotSmoke:
             wantShort := ""
             for j, nm in StrSplit(s[2], "|")
                 wantShort .= (j > 1 ? "|" : "") . ReliefShortName(nm)
-            for k, tw in (s.MaxIndex() >= 10 ? [W, 2560, 1920, 1280] : [W, 1920]) {
+            widths := s.MaxIndex() < 10 ? [W, 1920] : IsObject(s[10]) ? s[10] : [W, 2560, 1920, 1280]
+            for k, tw in widths {
+                tw := tw ? tw : W
                 th := Round(H * tw / W)
                 hbm := (tw = W) ? src : ShotScaled(src, W, H, tw, th)
                 win := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
@@ -2160,6 +2193,68 @@ ReliefShotSmoke:
         ok := ok && ReliefTitleText("1 LATERAL DROP +1") = "LATERAL DROP" && ReliefTitleText("REHlT") = "REHlT" && ReliefTitleText("MULLIGAN NO STROKE") = "MULLIGAN"
             && ReliefTitleText("Rough") = "" && ReliefTitleText("From your last spot") = "" && ReliefTitleText("RELIEF OPTIONS") = "" && ReliefTitleText("160 yd") = ""
         ScrambleNote(ok ? "PASS" : "FAIL", "panel rules: old-menu words veto, title needs its detail line, badges stripped, I/l misread kept")
+        if (!ok)
+            fails += 1
+        ; ---- v5.4.2: GSPro takes a choice by its number, so every choice
+        ; keeps GSPro's number when the reader missed the TOP card (the
+        ; five-choice list on small pictures).  Made-up reads, so each
+        ; rule is checked every run whatever the OCR does: four titles
+        ; read, 50 apart at x 100; the number circles as lines of their
+        ; own; [what, circle digits on the four rows (0 = not read),
+        ; anything read on the row above, places wanted, numbers read at
+        ; the start of the titles instead].  (Called by name: a build
+        ; before 5.4.2 has no ReliefNumberFromCircles - that is a FAIL.)
+        nfc := Func("ReliefNumberFromCircles")
+        if (!nfc) {
+            fails += 1
+            ScrambleNote("FAIL", "GSPro's numbers kept: this build has no ReliefNumberFromCircles")
+        } else {
+            for ci, cs in [["the top card's title missed, its circle and detail line read", [2, 3, 4, 5], 1, 1, 0]
+                , ["circles that do not agree (2, 3, 5, 5)", [2, 3, 5, 5], 1, 0, 0]
+                , ["nothing read on the row above (no place made up)", [2, 3, 4, 5], 0, 0, 0]
+                , ["circles in the order read (1, 2, 3, 4): nothing missing", [1, 2, 3, 4], 1, 0, 0]
+                , ["more than six choices (4, 5, 6, 7)", [4, 5, 6, 7], 1, 0, 0]
+                , ["one circle read (3, on the second title)", [0, 3, 0, 0], 1, 1, 0]
+                , ["no circles, the numbers read at the start of the titles", [0, 0, 0, 0], 1, 1, 1]] {
+                nOpts := [], nLines := []
+                for j, nm in ["PLAY IT AS IT LIES", "FLAG LINE", "REHIT", "MULLIGAN"] {
+                    nOpts.Push({x: 100, y: 50 + 50 * j, w: 200, h: 20, text: nm, lead: false, ax: 100, num: cs[5] ? j + 1 : 0})
+                    if (cs[2][j])
+                        nLines.Push({x: 60, y: 53 + 50 * j, w: 12, h: 16, text: cs[2][j] . ""})
+                    nLines.Push({x: 100, y: 75 + 50 * j, w: 220, h: 14, text: "Rough . 9" . j . " yd to pin"})
+                }
+                if (cs[3])
+                    nLines.Push({x: 60, y: 53, w: 12, h: 16, text: "1"}, {x: 100, y: 75, w: 220, h: 14, text: "Rough . 75 yd to pin"})
+                nRel := {found: true, opts: nOpts, gaps: 0}
+                nk := nfc.Call(nRel, nLines)
+                ok := (nk = cs[4]) && nRel.opts.MaxIndex() = 4 + cs[4] && nRel.gaps = cs[4]
+                if (ok && cs[4])
+                    ok := nRel.opts[1].gap && nRel.opts[1].y = 50 && nRel.opts[2].text = "PLAY IT AS IT LIES"
+                        && ReliefKeysText(ReliefPlan("Rehit", nRel, 2).keys) = "4 {Enter}" && ReliefKeysText(MulliganFollowKeys(nRel, 2)) = "5 {Enter}"
+                        && ReliefKeysText(ReliefPlan("NextOption", nRel, 2).keys) = "3" && YellowReliefLabel("DropRehit", nRel, 2) = "ENTER: PLAY IT AS IT LIES"
+                nNames := ""
+                for j, o in nRel.opts
+                    nNames .= (j > 1 ? "|" : "") . o.text
+                ScrambleNote(ok ? "PASS" : "FAIL", "GSPro's numbers kept, " . cs[1] . ": " . nk . " place(s) added (want " . cs[4] . ") [" . nNames . "]" . (cs[4] ? "; Rehit [" . ReliefKeysText(ReliefPlan("Rehit", nRel, 2).keys) . "] Mulligan [" . ReliefKeysText(MulliganFollowKeys(nRel, 2)) . "]" : ""))
+                if (!ok)
+                    fails += 1
+            }
+        }
+        ; v5.4.2: the number at the start of a title is kept; a detail
+        ; line with the picked card's circle read into its start ("V
+        ; Rough ...") may begin up to 3.5 title heights left of the
+        ; title, a plain detail line that far left still does not count.
+        rpN := ReliefParse([{x: 100, y: 100, w: 300, h: 30, text: "2 PLAY IT AS IT LIES"}, {x: 100, y: 140, w: 220, h: 20, text: "Rough . 62 yd to pin"}])
+        rpV := ReliefParse([{x: 100, y: 100, w: 240, h: 30, text: "LATERAL DROP"}, {x: 20, y: 140, w: 300, h: 20, text: "V Rough . 75 yd to pin"}])
+        rpP := ReliefParse([{x: 100, y: 100, w: 240, h: 30, text: "LATERAL DROP"}, {x: 20, y: 140, w: 300, h: 20, text: "Rough . 75 yd to pin"}])
+        ok := rpN.found && rpN.opts[1].text = "PLAY IT AS IT LIES" && rpN.opts[1].num = 2 && rpV.found && !rpP.found
+        ScrambleNote(ok ? "PASS" : "FAIL", "titles: '2 PLAY IT AS IT LIES' keeps its number (" . (rpN.found ? rpN.opts[1].num : "not found") . "); a detail line with the circle read into it may start left of the title (" . (rpV.found ? "taken" : "NOT taken") . "), a plain one that far left may not (" . (rpP.found ? "TAKEN" : "not taken") . ")")
+        if (!ok)
+            fails += 1
+        ; v5.4.2: PLAY IT AS IT LIES is printed by name, also when read
+        ; as PLAY IT AS LIES on a small picture
+        ok := ReliefShortName("PLAY IT AS IT LIES") = "PLAY IT AS IT LIES" && ReliefShortName("PLAY IT AS LIES") = "PLAY IT AS IT LIES" && ReliefShortName("lateral drop") = "LATERAL" && ReliefShortName("PLAY") = "PLAY"
+        ScrambleNote(ok ? "PASS" : "FAIL", "names on the sheet: PLAY IT AS IT LIES (read whole or as PLAY IT AS LIES), LATERAL; a word that is no choice stays as read")
         if (!ok)
             fails += 1
         ; Mulligans on: OB shows 1 Rehit, 2 Mulligan.
@@ -4670,9 +4765,16 @@ def screen_watch_only(source, ahk):
         shown = [line for line in notes.splitlines() if line.startswith("FAIL") or any(word in line for word in ("on screen", "watch cost", "another program", "small picture", "Auto-Pick ON", "screen gone", "picture shape", "a screen left", "GSPro 4", "no fixed colours"))]
         for line in shown:
             print("SCALE RUN " + line)
+        screens = next((line for line in notes.splitlines() if "screens as the program sees them" in line), "NOTE: no screens line")
+        print("SCALE RUN " + screens)
         report = (work / "result.txt").read_text() if (work / "result.txt").exists() else "No result"
+        expect = os.environ.get("BA_EXPECT_SCALE", "")
+        if expect:
+            # the run must really be at that scale: the step changed it
+            # for the main screen, the program must see it so
+            assert f"at {expect}% (main)" in screens, f"Scale run: the main screen is not at {expect}% for the program: {screens}"
         assert returncode == 0 and report.startswith("PASS:"), "Scale run: " + report + output
-        print("PASS: the on-screen screen-watch checks passed at this Windows display scale")
+        print("PASS: the on-screen screen-watch checks passed at this Windows display scale" + (f" ({expect}%, as the program sees it)" if expect else ""))
 
 
 def main():
@@ -4680,8 +4782,15 @@ def main():
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--ahk", type=Path)
     parser.add_argument("--screen-watch-only", action="store_true")
+    # another build's script for the screen-watch-only run (the multi-
+    # screen rig runs these checks on the released 5.4.1, where the new
+    # checks must FAIL: a check that passes on the old build too does
+    # not catch what was fixed)
+    parser.add_argument("--source", type=Path)
     args = parser.parse_args()
-    source = (ROOT / "BARemapper.ahk").read_text(encoding="utf-8-sig")
+    source = (args.source or (ROOT / "BARemapper.ahk")).read_text(encoding="utf-8-sig")
+    if args.source and not args.screen_watch_only:
+        parser.error("--source is for --screen-watch-only runs")
     if args.screen_watch_only:
         for stream in (sys.stdout, sys.stderr):
             if hasattr(stream, "reconfigure"):
