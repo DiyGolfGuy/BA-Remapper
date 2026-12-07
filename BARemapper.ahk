@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.4.1
+;@Ahk2Exe-SetVersion 5.4.2
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -17,10 +17,50 @@ SetBatchLines, -1
 CoordMode, Mouse, Screen
 
 DllCall("SetProcessDPIAware")
+; v5.4.2 (Bruce, 2026-12-02: a customer's projector at 100 %, his other
+; screens at 150 % - the cheat sheet flickered and the FN jobs did
+; nothing): this thread - the one that does ALL of the program's
+; screen work, its windows, screen copies, the sheet and every click -
+; works in each screen's real pixels (per-monitor DPI aware, v2).
+; Before, Windows showed the program every screen at the main screen's
+; scale and converted GSPro's position on a screen with another scale;
+; GSPro then looked 1.5 times its size and the sheet and the reads
+; could land beside it.  Still ONE coordinate space (see the click
+; layer): an earlier build switched only the click thread into another
+; mode - two spaces, reverted; this is set once, first thing, before
+; any window or position exists.  Windows 10 before 1607 has no such
+; mode: the program then stays as it was.  On a single screen, or
+; screens that share one scale, nothing changes.
+DpiPerMonitor := false
+if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32", "Ptr"), "AStr", "SetThreadDpiAwarenessContext", "Ptr"))
+    DpiPerMonitor := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr") ? true : false
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.1
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.2
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.2  (released Dec 7 2026 on Bruce's word)
+;  - SCREENS WITH DIFFERENT WINDOWS SCALES (two customers, Dec 2026:
+;    the cheat sheet flickered or never came up, the buttons did not
+;    change on the relief list, the scramble cards or SCOUT, and
+;    Mulligan / Rehit moved GSPro's highlight but the choice was not
+;    taken; all of it went away with the same scale on every screen):
+;    the program now works in each screen's own pixels (see the top of
+;    this file), so GSPro's window, the reads, the sheet and the clicks
+;    agree on any mix of scales.  Checked on the test PC with a virtual
+;    second screen (100 % / 150 %, 150 % / 100 %, 4K): 5.4.1 failed the
+;    mixed layouts, this passes them all.  One scale everywhere works
+;    as before.
+;  - FIVE-CHOICE RELIEF LIST (penalty area, no penalty: 1 LATERAL DROP,
+;    2 PLAY IT AS IT LIES, 3 FLAG LINE, 4 REHIT, 5 MULLIGAN; seen in a
+;    customer's photo, Dec 2 2026): on a small GSPro picture the reader
+;    could miss the top card, and the choices below moved up a number
+;    (Rehit sent as 3; "1 PLAY IT AS LIES" on the sheet).  GSPro's own
+;    numbers in the circles now keep every choice on its number; Rehit and
+;    Mulligan are also found by their own second lines when their title
+;    is not read; PLAY IT AS IT LIES is printed by name.  Checked with a
+;    five-choice picture built from Bruce's screenshots, highlighted as
+;    it comes up and after the Mulligan button, from 4K down to 1152 wide.
 ;
 ;  CHANGES IN v5.4.1  (released Dec 1 2026 on Bruce's word)
 ;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
@@ -521,7 +561,7 @@ DllCall("SetProcessDPIAware")
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.4.1"
+AppVersion := "5.4.2"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
@@ -977,6 +1017,8 @@ llMode := isStartupLaunch ? "WINDOWS-STARTUP" : (LaunchHow = "program" ? "opened
 llFrom := (LaunchParent != "") ? LaunchParent : "unknown"
 llLine := A_YYYY . "-" . A_MM . "-" . A_DD . " " . A_Hour . ":" . A_Min . ":" . A_Sec
 llLine .= "  v" . AppVersion . "  " . llMode . "  " . A_ScriptFullPath . "  from " . llFrom . "`n"
+; v5.4.2, for support: every screen with its size and Windows scale
+llLine .= "    screens: " . ScreensNote() . "; pixels: " . (DpiPerMonitor ? "each screen's own" : "the main screen's scale") . "`n"
 FileAppend, %llLine%, %llFile%
 
 ; Strip our own Mark-of-the-Web.  Downloaded files carry a
@@ -1498,8 +1540,9 @@ ReliefShortName(t) {
         return "LATERAL"
     ; v5.3.0: a known choice is printed by its name, also when the
     ; reader got a letter wrong on a very small picture ("FUG LINE").
-    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.)
-    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE"] {
+    ; (v5.4.0: DROP ZONE - Bruce's screenshots, 2026-11-30.  v5.4.2:
+    ; PLAY IT AS IT LIES - read as "PLAY IT AS LIES" on a small picture.)
+    for i, name in ["FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE", "PLAY IT AS IT LIES"] {
         if (FuzzyIs(t, name))
             return name
     }
@@ -3082,6 +3125,7 @@ ReliefWatchWin() {
         win := WatchClient(h)
         if (win.found) {
             win.front := true
+            WatchNoteGame(win)
             return win
         }
     }
@@ -3100,7 +3144,21 @@ ReliefWatchWin() {
     if (!win.found || !WatchUncovered(win))
         return {found: false}
     win.front := false
+    WatchNoteGame(win)
     return win
+}
+
+; v5.4.2, for support: once per GSPro window (and when it changes
+; size or place), the trace says which window the watch follows, where
+; and on a screen at which Windows scale.
+WatchNoteGame(win) {
+    static last := ""
+    k := win.hwnd . "|" . win.x . "," . win.y . "," . win.w . "x" . win.h
+    if (k = last)
+        return
+    last := k
+    if (AnyOcrSecondary())
+        OcrTrace("screen watch: GSPro is " . WinNote(win.hwnd) . ", picture " . win.w . "x" . win.h . " at " . win.x . "," . win.y . " on a screen at " . ScreenScaleAt(win.x + win.w // 2, win.y + win.h // 2) . "%; screens: " . ScreensNote())
 }
 
 ; The GSPro game window (see WHICH WINDOW IS GSPRO).
@@ -5639,6 +5697,10 @@ ReliefRead(win, reader := "") {
         if (relB.found && gB < rel.gaps && relB.opts.MaxIndex() >= rel.opts.MaxIndex())
             rel := relB, o := oB
     }
+    if (rel.found) {
+        ReliefNumberFromCircles(rel, o.lines)
+        ReliefNamesFromDetails(rel, o.lines)
+    }
     rel.win := win
     rel.lines := o.lines     ; kept for the trace when a read surprises
     rel.at := A_TickCount
@@ -5743,7 +5805,9 @@ ReliefParse(lines) {
             ; that card as off-column: on water the highlighted Mulligan,
             ; card 4 - Bruce's log, 2026-11-24).  ax = the title's column.
             lead := RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? true : false
-            cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0)})
+            ; (v5.4.2) the number itself, when the circle read as a digit
+            num := RegExMatch(Trim(ln.text), "^([1-9])\s", nm) ? nm1 + 0 : 0
+            cands.Push({x: ln.x, y: ln.y, w: ln.w, h: ln.h, text: t, lead: lead, ax: ln.x + (lead ? Round(ln.h * 1.6) : 0), num: num})
         }
     }
     ; v5.4.0: a title read in part.  On Bruce's penalty-area screenshots
@@ -5776,12 +5840,16 @@ ReliefParse(lines) {
         }
     }
     ; A title counts only with its detail line right under it.
+    ; v5.4.2: the picked card's number circle can be read into the start
+    ; of its detail line ("V Rough - 62 yd to pin", Windows tests of a
+    ; five-choice list at 1280 x 800): that line starts in the circle's
+    ; column, up to 3.5 title heights left of the title.
     rows := []
     for i, c in cands {
         for j, ln in lines {
             if (ln.y <= c.y + c.h * 0.6 || ln.y > c.y + c.h * 2.8)
                 continue
-            if (ln.x < c.x - c.h * 1.5 || ln.x > c.x + c.h * 14)
+            if (ln.x < c.x - c.h * (RegExMatch(Trim(ln.text), "^\S{1,2}\s") ? 3.5 : 1.5) || ln.x > c.x + c.h * 14)
                 continue
             if (RegExMatch(OcrNorm(ln.text), "ydtopin|topin|lastspot|replaytheshot|doesntcount")) {
                 rows.Push(c)
@@ -5812,14 +5880,14 @@ ReliefParse(lines) {
                 last.text := c.text . " " . last.text
                 last.w := last.x + last.w - c.x
                 last.x := c.x
-                last.lead := c.lead, last.ax := c.ax
+                last.lead := c.lead, last.ax := c.ax, last.num := c.num
             } else {
                 last.text := last.text . " " . c.text
                 last.w := c.x + c.w - last.x
             }
             continue
         }
-        opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+        opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
     }
     ; One column: the panel's titles share their left edge.  The
     ; column is the largest group of titles lined up; on a tie the
@@ -5850,7 +5918,18 @@ ReliefParse(lines) {
         for i, c in cands {
             dy := c.y - last.y
             if (pitch > 0 && dy >= pitch * 0.7 && dy <= pitch * 1.3 && Abs(c.ax - mx) <= c.h * 1.5) {
-                rel.opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+                rel.opts.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
+                break
+            }
+        }
+        ; v5.4.2: the same one card spacing ABOVE the first one.  (A
+        ; five-choice list at 1280 x 800 in the Windows tests: the picked
+        ; card's detail line was read with its number circle in it, the
+        ; card was left out, and every choice under it moved up a number.)
+        for i, c in cands {
+            dy := first.y - c.y
+            if (pitch > 0 && dy >= pitch * 0.7 && dy <= pitch * 1.3 && Abs(c.ax - mx) <= c.h * 1.5) {
+                rel.opts.InsertAt(1, {x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
                 break
             }
         }
@@ -5875,7 +5954,7 @@ ReliefParse(lines) {
                     near := true
             }
             if (!near)
-                more.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax})
+                more.Push({x: c.x, y: c.y, w: c.w, h: c.h, text: c.text, lead: c.lead, ax: c.ax, num: c.num})
         }
         if (more.Length()) {
             for i, c in more
@@ -5960,6 +6039,152 @@ ReliefFillGaps(rel, winH) {
     else
         rel.gaps := 0
     return rel.gaps
+}
+
+; v5.4.2: GSPro takes a choice by its number, so each choice must keep
+; GSPro's number.  The choices are numbered top to bottom as read, so a
+; title the reader missed at the TOP of the list moved every choice
+; under it up (Windows tests of a five-choice list - PENALTY AREA, NO
+; PENALTY - at 1280 x 800 and 1152 x 720: LATERAL DROP's title was not
+; returned while its number circle and detail line were; Rehit's button
+; would have pressed Play It As It Lies).  The number circles are read
+; too - as lines of their own ("3") or at the start of a title ("1
+; LATERAL DROP").  When every circle read says the same - each choice k
+; places further down than read - the k places above are kept as "(not
+; read)", each only where something was read on that row.  Circles that
+; do not agree change nothing.  Returns k (also added to rel.gaps).
+ReliefNumberFromCircles(rel, lines) {
+    n := rel.opts.MaxIndex()
+    if (!n || !IsObject(lines))
+        return 0
+    k := "", seen := 0
+    for i, o in rel.opts {
+        if (o.gap)
+            continue
+        d := o.num ? o.num : ReliefCircleDigit(o, lines)
+        if (!d)
+            continue
+        if (k = "")
+            k := d - i
+        else if (d - i != k)
+            return 0
+        seen += 1
+    }
+    if (!seen || k < 1 || k > 3 || n + k > 6)
+        return 0
+    first := rel.opts[1]
+    step := 0
+    Loop, % n - 1 {
+        dd := rel.opts[A_Index + 1].y - rel.opts[A_Index].y
+        if (dd > 0 && (!step || dd < step))
+            step := dd
+    }
+    if (!step)
+        step := first.h * 4.4
+    out := []
+    Loop, %k% {
+        py := Round(first.y - step * (k - A_Index + 1))
+        ; something read on that row of the panel (a circle, a title or
+        ; a detail line): never a place made up from nothing
+        found := false
+        for j, ln in lines {
+            if (ln.y + ln.h >= py - first.h * 0.5 && ln.y <= py + first.h * 2.5 && ln.x <= first.ax + first.h * 14 && ln.x + ln.w >= first.ax - first.h * 4.5)
+                found := true
+        }
+        if (!found)
+            return 0
+        out.Push({x: first.ax, y: py, w: first.w, h: first.h, text: "(not read)", lead: false, ax: first.ax, gap: true})
+    }
+    for i, o in rel.opts
+        out.Push(o)
+    rel.opts := out
+    rel.gaps := (rel.gaps ? rel.gaps : 0) + k
+    return k
+}
+
+; The digit of a choice's number circle, read as a line of its own just
+; left of the title, between the title's top and its detail line (0 =
+; not read).
+ReliefCircleDigit(o, lines) {
+    for i, ln in lines {
+        t := Trim(ln.text)
+        if (!RegExMatch(t, "^[1-9]$"))
+            continue
+        cy := ln.y + ln.h / 2
+        if (ln.x + ln.w > o.ax - o.h * 0.3 || ln.x < o.ax - o.h * 4.5)
+            continue
+        if (cy < o.y - o.h * 0.3 || cy > o.y + o.h * 2.2)
+            continue
+        return t + 0
+    }
+    return 0
+}
+
+; v5.4.2: Rehit and Mulligan by their detail lines.  Their second lines
+; are GSPro's own fixed words - "From your last spot" and "Replay the
+; shot, it doesn't count" - and are often read when the title above is
+; not (Windows tests of the five-choice list: at 1152 x 716 REHIT's
+; title was not returned while its detail line was, so the Rehit button
+; had no choice to press; at 1024 x 637 MULLIGAN came back as
+; "UUIIIGAN", and on the list with Mulligan picked not at all).  A choice
+; kept as "(not read)", or one whose title is no known name, takes the
+; name its detail line gives; a title read as a known name is never
+; changed, and a name already on the list is not given twice.  Such a
+; detail line one card spacing below the last choice, with no title
+; read above it, adds that choice at the end (six at most).  Returns
+; how many choices were named or added.
+ReliefNamesFromDetails(rel, lines) {
+    n := rel.opts.MaxIndex()
+    if (!n || !IsObject(lines))
+        return 0
+    step := 0
+    Loop, % n - 1 {
+        dd := rel.opts[A_Index + 1].y - rel.opts[A_Index].y
+        if (dd > 0 && (!step || dd < step))
+            step := dd
+    }
+    done := 0
+    for j, ln in lines {
+        t := OcrNorm(ln.text)
+        name := InStr(t, "lastspot") ? "REHIT" : RegExMatch(t, "replaytheshot|doesntcount") ? "MULLIGAN" : ""
+        if (name = "" || ReliefFind(rel, name))
+            continue
+        ; the choice whose title row this detail line sits under
+        hit := 0
+        for i, o in rel.opts {
+            if (ln.y > o.y + o.h * 0.6 && ln.y <= o.y + o.h * 2.8 && ln.x >= o.ax - o.h * 4.5 && ln.x <= o.ax + o.h * 14)
+                hit := i
+        }
+        if (hit) {
+            o := rel.opts[hit]
+            if (!o.gap && ReliefKnownName(o.text))
+                continue
+            if (o.gap)
+                rel.gaps -= 1
+            o.text := name, o.gap := false
+            done += 1
+            continue
+        }
+        ; under no title: one card spacing below the last choice
+        last := rel.opts[rel.opts.MaxIndex()]
+        if (!step || rel.opts.MaxIndex() >= 6)
+            continue
+        py := last.y + step
+        if (ln.y > py + last.h * 0.6 && ln.y <= py + last.h * 2.8 && ln.x >= last.ax - last.h * 4.5 && ln.x <= last.ax + last.h * 14) {
+            rel.opts.Push({x: last.ax, y: py, w: last.w, h: last.h, text: name, lead: false, ax: last.ax, num: 0})
+            done += 1
+        }
+    }
+    return done
+}
+
+; A title GSPro's relief list is known to have.
+ReliefKnownName(t) {
+    for i, name in ["LATERAL DROP", "FLAG LINE", "REHIT", "MULLIGAN", "DROP ZONE", "PLAY IT AS IT LIES"] {
+        if (FuzzyIs(t, name))
+            return true
+    }
+    return false
 }
 
 ReliefMedian(vals) {
@@ -6393,11 +6618,34 @@ OcrNorm(t) {
     return RegExReplace(LowerStr(t), "[^a-z0-9]", "")
 }
 
+; v5.4.2, for support: the Windows scale (percent) of the screen at
+; a point, "?" when Windows cannot say.
+ScreenScaleAt(x, y) {
+    hm := DllCall("MonitorFromPoint", "Int64", (x & 0xFFFFFFFF) | (y << 32), "UInt", 2, "Ptr")
+    dx := 0, dy := 0
+    if (!hm || DllCall("shcore\GetDpiForMonitor", "Ptr", hm, "Int", 0, "UInt*", dx, "UInt*", dy) != 0 || !dx)
+        return "?"
+    return Round(dx * 100 / 96)
+}
+
+; Every screen: "1: 3840x2160 at 150% (main); 2: ..."
+ScreensNote() {
+    SysGet, mCount, MonitorCount
+    SysGet, mMain, MonitorPrimary
+    out := ""
+    Loop, %mCount% {
+        SysGet, m, Monitor, %A_Index%
+        out .= (out = "" ? "" : "; ") . A_Index . ": " . (mRight - mLeft) . "x" . (mBottom - mTop) . " at " . ScreenScaleAt((mLeft + mRight) // 2, (mTop + mBottom) // 2) . "%" . (A_Index = mMain ? " (main)" : "")
+    }
+    return out
+}
+
 ; ============================================================
 ;  SINGLE-SPACE CLICK LAYER  (the closed-loop rule)
 ;
 ;  Everything here lives in ONE coordinate space: the process's
-;  screen space.  AHK v1.1 declares DPI awareness, so capture
+;  screen space (v5.4.2: each screen's real pixels - see the top of
+;  the script).  AHK v1.1 declares DPI awareness, so capture
 ;  (BitBlt), OCR boxes (+origin), WinGetPos, SysGet and AHK
 ;  mouse commands under CoordMode Screen all speak the same
 ;  physical pixels: screen -> bitmap -> text box -> +origin ->
@@ -11199,11 +11447,12 @@ YellowReliefLabel(actionId, rel, sel) {
     plan := ReliefPlan(actionId, rel, sel)
     if (!plan.keys.MaxIndex())
         return ""
+    ; (v5.4.2: a choice kept as "(not read)" shows its number only)
     if (actionId = "DropRehit")
-        return (sel && rel.opts.HasKey(sel)) ? "ENTER: " . ReliefShortName(rel.opts[sel].text) : "ENTER"
+        return (sel && rel.opts.HasKey(sel) && !rel.opts[sel].gap) ? "ENTER: " . ReliefShortName(rel.opts[sel].text) : "ENTER"
     if (actionId = "NextOption") {
         k := plan.keys[1] + 0
-        return "NEXT: " . k . (rel.opts.HasKey(k) ? " " . ReliefShortName(rel.opts[k].text) : "")
+        return "NEXT: " . k . ((rel.opts.HasKey(k) && !rel.opts[k].gap) ? " " . ReliefShortName(rel.opts[k].text) : "")
     }
     return YellowReliefName(actionId)
 }

@@ -52,7 +52,7 @@ Each button's secondary can be one of three types:
 | Type | What it does |
 |---|---|
 | **GSPro Hotkey** | Sends any GSPro key, including scramble Select Shot 1–4, Camera Clip / Clear View (B), Mulligan, and every standard binding |
-| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution and with any number of screens (keep every screen at the same Windows scale - see [Troubleshooting](#troubleshooting)) |
+| **Smart Click (OCR)** | Reads the live GSPro screen, finds the menu button by its text, and clicks it — zero setup, works at any resolution and with any number of screens, also when they use different Windows scales |
 | **Taught Screen Click** | Clicks a fixed position you capture yourself (the classic method, still available) |
 
 ### Smart Clicks
@@ -189,7 +189,7 @@ The main window, Builder and action editor can be resized and scrolled when they
 
 **Didn't start with Windows** — check `launch_log.txt`. No WINDOWS-STARTUP line after a reboot means Windows didn't run it: check Task Manager → Startup apps → BARemapper is Enabled (the app re-enables this itself on next manual run), and see the Smart App Control note above. A WINDOWS-STARTUP line present means it ran — check the tray for the green BA icon.
 
-**Several screens: the cheat sheet flickers or never comes up, the buttons don't change on the relief list, the scramble cards or SCOUT, or Mulligan / Rehit moves the highlight but the choice isn't taken** — set every screen to the same Windows scale: Settings → System → Display, click each screen and set **Scale** to the same value (all 100 %, or all 150 %). Then sign out of Windows and back in (or restart). The screens' resolutions may differ; only the scale must match.
+**Several screens: the cheat sheet flickers or never comes up, the buttons don't change on the relief list, the scramble cards or SCOUT, or Mulligan / Rehit moves the highlight but the choice isn't taken** — update to 5.4.2 or later. If it still happens, set every screen to the same Windows scale: Settings → System → Display, click each screen and set **Scale** to the same value (all 100 %, or all 150 %). Then sign out of Windows and back in (or restart). The screens' resolutions may differ; only the scale must match.
 
 **The sheet stayed up, or a button did the wrong job on the relief list, the scramble cards or SCOUT** — Ctrl+F12 twice (mapping off and on) clears it. Then send `ocr_trace.txt` (and `ocr_trace_old.txt` if present) from the settings folder: it lists what Remapper saw and which keys it sent, with the time of day.
 
@@ -206,6 +206,8 @@ The main window, Builder and action editor can be resized and scrolled when they
 ---
 
 ## Version History
+
+**v5.4.2** — Fixed: GSPro on a screen at a different Windows scale from the others (the cheat sheet flickered or never came up, the buttons did not change on the relief list, the scramble cards or SCOUT, Mulligan / Rehit moved the highlight without taking the choice) - any mix of scales now works. Fixed: on GSPro's relief list with five choices (1 Lateral Drop, 2 Play It As It Lies, 3 Flag Line, 4 Rehit, 5 Mulligan) a smaller GSPro picture could number the choices one off or miss Rehit or Mulligan; every choice now keeps GSPro's own number and Rehit and Mulligan are found even when their title is hard to read. `launch_log.txt` and `ocr_trace.txt` list each screen's size and scale.
 
 **v5.4.1** — Fixed, from the bay with 5.4.0: on an out-of-bounds list over GSPro's red tint the cheat sheet did not come up until the view moved. Not reproduced with the screenshot of that list (the sheet comes up within a second on 5.4.0 too); the likeliest cause - the red ground's shadows looking like panel paint, read in vain before the list came up, then a wait - is ruled out: GSPro's own list colours appearing are now read at once, and the trace says what a read saw when it found no list. Recenter is read once more, larger, when it was missed. Button Mapping OFF gives Ctrl+M back to the keyboard. A custom tap key with Ctrl, Alt or Shift goes out as a normal press. New: SCOUT without FN (Tee Left / Right turn, Club Up / Down zoom, Putt = Go to pin, Flyover = Grid, Heat Map = Cancel); Basic Secondary's FN + Tee Right = Green Grid and FN + Heat Map = Club Throw; your own layout per screen (relief list, scramble cards, SCOUT); your own labels; the Screen Guide with a real picture of each screen. Export carries screen layouts and labels.
 
