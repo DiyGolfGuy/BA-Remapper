@@ -32,7 +32,7 @@
 SetBatchLines, -1
 SetWinDelay, -1
 DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr")
-global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := ""
+global Work := A_Args[1], GHwnd := 0, GW := 0, GH := 0, Shown := "", ReactFile := "", ReactHbm := 0
 where := A_Args[2], most := A_Args[3]
 DllCall("LoadLibrary", "Str", "gdiplus", "Ptr")
 VarSetCapacity(si, 24, 0), NumPut(1, si, 0, "UInt")
@@ -89,6 +89,20 @@ return
 Poll:
     if FileExist(Work . "\quit.txt")
         ExitApp
+    ; The picture for Ctrl+M is made ready as soon as react.txt names
+    ; it, so the switch on Ctrl+M is instant like GSPro's highlight
+    ; (decoding and scaling a 4K screenshot took longer than the 0.35 s
+    ; after which BA Remapper looks at the highlight: run 47906623500
+    ; saw the old picture still up at 2560 and 3840 wide).
+    react := ""
+    if FileExist(Work . "\react.txt") {
+        FileRead, react, %Work%\react.txt
+        react := Trim(react, " `r`n")
+    }
+    if (react != ReactFile) {
+        ReactFile := react
+        ReactHbm := (react != "") ? PictureHbm(react) : 0
+    }
     FileRead, want, %Work%\picture.txt
     want := Trim(want, " `r`n")
     if (want != "" && want != Shown) {
@@ -122,15 +136,15 @@ ExitApp
 OnKey(wParam, lParam, msg, hwnd) {
     c := GetKeyState("Ctrl") ? ",c" : ""
     FileAppend, % "key," . wParam . c . "`n", %Work%\events.txt
-    if (wParam = 77 && c != "" && FileExist(Work . "\react.txt")) {
-        FileRead, r, %Work%\react.txt
+    if (wParam = 77 && c != "" && ReactHbm) {
+        hbm := ReactHbm, r := ReactFile
+        GuiControl, G:, GPic, *w0 *h0 HBITMAP:%hbm%
+        ReactHbm := 0
         FileDelete, %Work%\react.txt
-        r := Trim(r, " `r`n")
-        if (r != "" && ShowPicture(r)) {
-            Shown := r
-            FileDelete, %Work%\shown.txt
-            FileAppend, %r%, %Work%\shown.txt
-        }
+        ReactFile := ""
+        Shown := r
+        FileDelete, %Work%\shown.txt
+        FileAppend, %r%, %Work%\shown.txt
     }
 }
 
@@ -149,17 +163,25 @@ OnWheel(wParam, lParam, msg, hwnd) {
 ; The screenshot, shrunk smoothly to the window (as GSPro draws at
 ; this size), so the text is clean.
 ShowPicture(file) {
+    hbm := PictureHbm(file)
+    if (!hbm)
+        return false
+    GuiControl, G:, GPic, *w0 *h0 HBITMAP:%hbm%
+    return true
+}
+
+; The screenshot decoded and scaled to the window, as a bitmap handle (0: no such file).
+PictureHbm(file) {
     src := 0
     DllCall("gdiplus\GdipCreateBitmapFromFile", "WStr", file, "Ptr*", src)
     if (!src)
-        return false
+        return 0
     dst := DrawScaled(src, 0, 0, 0, 0, GW, GH)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", src)
     hbm := 0
     DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "Ptr", dst, "Ptr*", hbm, "UInt", 0xFF000000)
     DllCall("gdiplus\GdipDisposeImage", "Ptr", dst)
-    GuiControl, G:, GPic, *w0 *h0 HBITMAP:%hbm%
-    return true
+    return hbm
 }
 
 ; A new GDI+ bitmap tw x th with src (or its part sx, sy, sw, sh) drawn smoothly into it.

@@ -55,7 +55,12 @@ jobs:
           if ($five -lt 1 -or $numbers -lt 1) { throw "the new checks do not catch 5.4.1" }
           if ($other -gt 0) { throw "other relief pictures fail on 5.4.1 too: the test itself may be broken" }
           exit 0
-      - name: One scale, GSPro's window small (1280x800, 1280x720, 1366x768, 1024x640), relief, five-choice and Mulligan - this branch
+      # (1024 x 640 was tried too: 640 lines, smaller than GSPro is on any
+      # screen BA Remapper supports - 1280 x 720 and 1024 x 768 give 720
+      # and 768 - and MULLIGAN on the water list was not read there;
+      # run 47906623500.  The verify suite dropped 1024 wide for the
+      # same reason.)
+      - name: One scale, GSPro's window small (1280x800, 1280x720, 1366x768), relief, five-choice and Mulligan - this branch
         id: br_small
         continue-on-error: true
         shell: pwsh
@@ -64,7 +69,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
           powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
           $fail = 0
-          foreach ($sz in @("1280x800", "1280x720", "1366x768", "1024x640")) {
+          foreach ($sz in @("1280x800", "1280x720", "1366x768")) {
             python tests/multiscreen_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --checks relief,five,mulligan --size $sz --name "branch, window $sz" --pictures pictures/p-branch-$sz
             if ($LASTEXITCODE) { $fail = 1 }
           }
