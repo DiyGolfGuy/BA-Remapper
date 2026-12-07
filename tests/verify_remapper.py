@@ -2027,7 +2027,13 @@ ReliefShotSmoke:
             , ["relief-preview-lateral.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 1, "3 {Enter}", "2", "", "", 0, 0, 1]
             , ["relief-preview-flagline.jpg", "LATERAL DROP|FLAG LINE|REHIT|MULLIGAN", 2, "3 {Enter}", "3", "f", "b", 0, 0, 1]
             , ["relief-ob-mulligan.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1568, 2033, 1]
-            , ["relief-ob-red.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1566, 2031, 1]]
+            , ["relief-ob-red.jpg", "REHIT|MULLIGAN", 1, "1 {Enter}", "2", "", "", 1566, 2031, 1]
+            ; v5.4.2: GSPro's five-choice list (penalty area, no penalty),
+            ; built from Bruce's screenshots after a customer's photo
+            ; (tests/multiscreen/make_five_choice.py); as highlighted when
+            ; it comes up, and after the Mulligan button's Ctrl+M.
+            , ["relief-nopenalty-five.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 2, "4 {Enter}", "3", "", "", 1562, 2031, 1]
+            , ["relief-nopenalty-five-mulligan.jpg", "LATERAL DROP|PLAY IT AS IT LIES|FLAG LINE|REHIT|MULLIGAN", 5, "4 {Enter}", "1", "", "", 1562, 2031, 1]]
         ; v5.2.0 relief-list actions: [Choice 1, Choice 2, Choice 3, Lateral, Flag Line, Mulligan, Rotate L, Rotate R, Zoom In, Zoom Out, Recenter]
         more := {}
         more["relief-water-lateral.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|2 {Enter}||q|e|@wheelup|@wheeldown|@recenter"
@@ -2043,6 +2049,8 @@ ReliefShotSmoke:
             more[f] := more["relief-water-mulligan.jpg"]
         more["relief-ob-mulligan.jpg"] := "1 {Enter}|2 {Enter}||||2 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
         more["relief-ob-red.jpg"] := more["relief-ob-mulligan.jpg"]
+        more["relief-nopenalty-five.jpg"] := "1 {Enter}|2 {Enter}|3 {Enter}|1 {Enter}|3 {Enter}|5 {Enter}|q|e|@wheelup|@wheeldown|@recenter"
+        more["relief-nopenalty-five-mulligan.jpg"] := more["relief-nopenalty-five.jpg"]
         ; v5.2.1 cheat sheet labels [Drop Ball, Next Option, Move Forward, Move Back, OB Rehit] and the Mulligan button's follow-up
         labels := {}
         labels["relief-water-lateral.jpg"] := "ENTER: LATERAL|NEXT: 2 FLAG LINE|||REHIT + ENTER|mulligan:"
@@ -2063,6 +2071,8 @@ ReliefShotSmoke:
         labels["relief-preview-flagline.jpg"] := labels["relief-penalty-flagline.jpg"]
         labels["relief-ob-mulligan.jpg"] := "ENTER: REHIT|NEXT: 2 MULLIGAN|||REHIT + ENTER|mulligan:2 {Enter}"
         labels["relief-ob-red.jpg"] := labels["relief-ob-mulligan.jpg"]
+        labels["relief-nopenalty-five.jpg"] := "ENTER: PLAY IT AS IT LIES|NEXT: 3 FLAG LINE|||REHIT + ENTER|mulligan:5 {Enter}"
+        labels["relief-nopenalty-five-mulligan.jpg"] := "ENTER: MULLIGAN|NEXT: 1 LATERAL|||REHIT + ENTER|mulligan:{Enter}"
         for i, s in shots {
             src := LoadPicture(dir . "\" . s[1])
             VarSetCapacity(bm, 32, 0)
@@ -2083,9 +2093,18 @@ ReliefShotSmoke:
                 win := {found: true, x: 0, y: 0, w: tw, h: th, hwnd: 0}
                 rel := ReliefRead(win, Func("ShotRead").Bind(hbm))
                 sel := ReliefSelected(rel, Func("ShotPixel").Bind(hbm))
-                names := "", gotShort := ""
-                for j, o in rel.opts
-                    names .= (j > 1 ? "|" : "") . o.text, gotShort .= (j > 1 ? "|" : "") . ReliefShortName(o.text)
+                ; (v5.4.2: a card the reader saw but could not read - a
+                ; "(not read)" place kept so GSPro's numbers stay right -
+                ; counts as the name wanted there on the two small sizes;
+                ; the keys and the sheet below are still checked as they are.)
+                names := "", gotShort := "", notRead := 0, wantList := StrSplit(wantShort, "|")
+                for j, o in rel.opts {
+                    names .= (j > 1 ? "|" : "") . o.text
+                    gotShort .= (j > 1 ? "|" : "") . ((o.gap && wantList.HasKey(j)) ? wantList[j] : ReliefShortName(o.text))
+                    notRead += o.gap ? 1 : 0
+                }
+                if (notRead)
+                    ScrambleNote("NOTE", "  " . notRead . " card(s) seen but not read: " . names)
                 if (tw != W && tw != 1920 && gotShort = wantShort)
                     names := s[2]
                 plans := []

@@ -12,6 +12,12 @@ grey cards are renumbered, and the highlighted card's words are drawn in
 drawn words are not GSPro's own: replace this picture with a real screenshot
 of that list when one comes.
 
+It also makes relief-nopenalty-five-mulligan.jpg: the same list after the box's
+Mulligan button (Ctrl+M) moved GSPro's highlight to 5 MULLIGAN. Card 5 is the
+highlighted MULLIGAN card of relief-penalty-mulligan.jpg (renumbered); card 2
+is that screenshot's card 1 (grey, with the blue edge GSPro leaves on the card
+that was highlighted) with the words of PLAY IT AS IT LIES drawn in.
+
     python3 tests/multiscreen/make_five_choice.py
 """
 from pathlib import Path
@@ -52,6 +58,44 @@ def renumber(img, top, digit):
     d.text((cx - (r - l) / 2 - l, cy - (b - t) / 2 - t), digit, font=f, fill=(214, 220, 230, 255))
 
 
+def renumber_lit(img, top, digit):
+    """The highlighted card's blue number circle: a new number in white."""
+    cx, cy = CIRCLE[0], top + CIRCLE[1]
+    px = img.getpixel((cx - 18, cy))
+    d = ImageDraw.Draw(img)
+    d.ellipse((cx - 22, cy - 22, cx + 22, cy + 22), fill=px)
+    f = ImageFont.truetype(BOLD, 30)
+    l, t, r, b = f.getbbox(digit)
+    d.text((cx - (r - l) / 2 - l, cy - (b - t) / 2 - t), digit, font=f, fill=(255, 255, 255, 255))
+
+
+def mulligan_picked(five):
+    """The five-choice list with 5 MULLIGAN highlighted (after Ctrl+M)."""
+    mul = Image.open(FIX / "relief-penalty-mulligan.jpg").convert("RGBA")
+    out = five.copy()
+    DX = 3                      # that screenshot's panel sits 3 px right
+    L, R = 14, 774              # the panel, left and right edge (this picture)
+    # card 2: card 1 of the Mulligan screenshot (grey, blue edge)
+    c2 = BLOCKS[1][0]
+    out.paste(mul.crop((L + DX, BLOCKS[0][0], R + DX, BLOCKS[0][1])), (L, c2))
+    # card 5: the highlighted MULLIGAN card (card 4 there)
+    c5 = BLOCKS[0][0] + 4 * PITCH
+    out.paste(mul.crop((L + DX, BLOCKS[3][0], R + DX, BLOCKS[3][1])), (L, c5))
+    renumber_lit(out, c5, "5")
+    renumber(out, c2, "2")
+    # card 2's words: LATERAL DROP, its detail and its +1 painted over
+    d = ImageDraw.Draw(out)
+    grey = out.getpixel((300, c2 + 125))
+    d.rectangle((140, c2 + 22, 728, c2 + 128), fill=grey)
+    text_box(d, (143, c2 + 36), "PLAY IT AS IT LIES", ImageFont.truetype(BOLD, 44), (255, 255, 255, 255), squeeze=0.62, base=out)
+    text_box(d, (145, c2 + 88), "Rough  ·  62 yd to pin", ImageFont.truetype(SANS, 27), (160, 168, 182, 255), base=out)
+    bw = 190
+    green = five.getpixel((720 - bw + 6, c2 + 73))     # the five picture's NO PENALTY green
+    d.rounded_rectangle((720 - bw, c2 + 54, 718, c2 + 92), radius=5, fill=green)
+    text_box(d, (720 - bw + 12, c2 + 62), "NO PENALTY", ImageFont.truetype(BOLD, 21), (255, 255, 255, 255), base=out)
+    return out
+
+
 def main():
     base = Image.open(FIX / "relief-penalty-flagline.jpg").convert("RGBA")
     lat = Image.open(FIX / "relief-penalty-lateral.jpg").convert("RGBA")
@@ -90,6 +134,9 @@ def main():
     text_box(d, (720 - bw + 12, top + 62), "NO PENALTY", ImageFont.truetype(BOLD, 21), (255, 255, 255, 255), base=out)
     out.convert("RGB").save(FIX / "relief-nopenalty-five.jpg", quality=92, subsampling=0)
     print("wrote", FIX / "relief-nopenalty-five.jpg", out.size)
+    pick = mulligan_picked(out)
+    pick.convert("RGB").save(FIX / "relief-nopenalty-five-mulligan.jpg", quality=92, subsampling=0)
+    print("wrote", FIX / "relief-nopenalty-five-mulligan.jpg", pick.size)
 
 
 if __name__ == "__main__":

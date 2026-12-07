@@ -167,7 +167,9 @@ MultiScreenSmoke:
             RemapActive := true
             for msI, msM in [["relief-water-mulligan.jpg", "relief-water-mulligan-picked.jpg", "|13|", "water list, GSPro highlights Mulligan on Ctrl+M: want Ctrl+M then Enter (13)"]
                 , ["relief-water-mulligan.jpg", "", "|52|13|", "water list, GSPro does not highlight on Ctrl+M: want Ctrl+M then 4 and Enter (52, 13)"]
-                , ["relief-ob-mulligan.jpg", "", "|50|13|", "out of bounds (Rehit, Mulligan): want Ctrl+M then 2 and Enter (50, 13)"]] {
+                , ["relief-ob-mulligan.jpg", "", "|50|13|", "out of bounds (Rehit, Mulligan): want Ctrl+M then 2 and Enter (50, 13)"]
+                , ["relief-nopenalty-five.jpg", "relief-nopenalty-five-mulligan.jpg", "|13|", "five choices, GSPro highlights 5 MULLIGAN on Ctrl+M: want Ctrl+M then Enter (13)"]
+                , ["relief-nopenalty-five.jpg", "", "|53|13|", "five choices, GSPro does not highlight on Ctrl+M: want Ctrl+M then 5 and Enter (53, 13)"]] {
                 MsPicture("relief-ob-red-nolist.jpg")
                 Sleep, 3000
                 if (msM[2] != "")
