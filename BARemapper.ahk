@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.4.1
+;@Ahk2Exe-SetVersion 5.4.2
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -36,8 +36,30 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
     DpiPerMonitor := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr") ? true : false
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.1
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.2
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.2  (released Dec 7 2026 on Bruce's word)
+;  - SCREENS WITH DIFFERENT WINDOWS SCALES (two customers, Dec 2026:
+;    the cheat sheet flickered or never came up, the buttons did not
+;    change on the relief list, the scramble cards or SCOUT, and
+;    Mulligan / Rehit moved GSPro's highlight but the choice was not
+;    taken; all of it went away with the same scale on every screen):
+;    the program now works in each screen's own pixels (see the top of
+;    this file), so GSPro's window, the reads, the sheet and the clicks
+;    agree on any mix of scales.  Checked on the test PC with a virtual
+;    second screen (100 % / 150 %, 150 % / 100 %, 4K): 5.4.1 failed the
+;    mixed layouts, this passes them all.  One scale everywhere works
+;    as before.
+;  - FIVE-CHOICE RELIEF LIST (penalty area, no penalty: 1 LATERAL DROP,
+;    2 PLAY IT AS IT LIES, 3 FLAG LINE, 4 REHIT, 5 MULLIGAN; seen in a
+;    customer's photo, Dec 2 2026): on a small GSPro picture the reader
+;    could miss the top card, and the choices below moved up a number
+;    (Rehit sent as 3; "1 PLAY IT AS LIES" on the sheet).  GSPro's own
+;    numbers in the circles now keep every choice on its number; PLAY IT
+;    AS IT LIES is printed by name.  Checked with a five-choice picture
+;    built from Bruce's screenshots, highlighted as it comes up and after
+;    the Mulligan button, at 4K, 2560, 1920 and 1280 wide.
 ;
 ;  CHANGES IN v5.4.1  (released Dec 1 2026 on Bruce's word)
 ;  - Button Mapping OFF gives Ctrl+M back to the keyboard: 5.4.0 took
@@ -538,7 +560,7 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.4.1"
+AppVersion := "5.4.2"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"

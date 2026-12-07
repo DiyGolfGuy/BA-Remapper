@@ -1,9 +1,9 @@
-BA REMAPPER 5.4.1 - HOW TO USE
+BA REMAPPER 5.4.2 - HOW TO USE
 BA Custom Products LLC | bacustomproducts.com
 
 1. INSTALL OR UPDATE
 
-Download BARemapper_Setup_v5.4.1.zip from the BA website or:
+Download BARemapper_Setup_v5.4.2.zip from the BA website or:
 https://github.com/DiyGolfGuy/BA-Remapper/releases/latest
 
 Extract the ZIP. If Remapper is running, right-click its green BA tray
@@ -134,12 +134,11 @@ colours: a dark panel in the corner, a strongly coloured button of any
 colour on a card and the words themselves are what count. Whether the
 list or the cards are still up is checked by the words that were read
 still being in place. It works at any resolution and screen count, and
-at any Windows scale as long as every screen uses the SAME scale (see 6.
-IF SOMETHING LOOKS WRONG).
+at any Windows scale, also when the screens use different scales.
 It keeps working after a click on another screen (a video on screen 2),
 as long as no window covers the GSPro picture.
 Screens: any size from 1024 x 768 to 4K, any shape (4:3, 16:9, 16:10,
-ultrawide) and any Windows scale that is the same on every screen. On
+ultrawide) and any Windows scale, the same or not on every screen. On
 screens smaller than 4K the list and the cards are read enlarged so no
 choice or card is missed.
 Each time the scramble cards are read, Remapper also remembers what
@@ -290,10 +289,11 @@ Double-click the green BA tray icon to open the window.
 More than one screen, and the cheat sheet flickers or never comes up,
 the buttons don't change on the relief list, the scramble cards or
 SCOUT, or Mulligan / Rehit moves the highlight but the choice is not
-taken: set every screen to the same Windows scale (Settings > System >
-Display, click each screen, set Scale to the same value - all 100 %,
-or all 150 %). Then sign out of Windows and back in (or restart). The
-resolutions may differ; only the scale must match.
+taken: update to 5.4.2 or later. If it still happens, set every screen
+to the same Windows scale (Settings > System > Display, click each
+screen, set Scale to the same value - all 100 %, or all 150 %). Then
+sign out of Windows and back in (or restart). The resolutions may
+differ; only the scale must match.
 
 A relief button did nothing: the GSPro 4 relief list must be on screen
 (top left). Use OCR Test on the main window and send the saved file

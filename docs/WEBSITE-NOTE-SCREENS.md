@@ -1,5 +1,7 @@
 # Website note: BA Remapper and screens at different Windows scales
 
+**Replaced by [WEBSITE-UPDATE-5.4.2.md](WEBSITE-UPDATE-5.4.2.md) once 5.4.2 is released** (it works with mixed scales; the same-scale step stays as the fallback).
+
 A note for the bacustomproducts.com (store) session. Written 2026-12-04 by the Claude Code session working on BA Remapper. **No new version, no download change, no email.** It adds help wording for the BA Remapper page; apply it whenever Bruce says.
 
 ## Why

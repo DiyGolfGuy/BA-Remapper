@@ -12,8 +12,8 @@
 
 !define APPNAME "BA Remapper"
 !define COMPANY "BA Custom Products LLC"
-!define VERSION "5.4.1"
-!define VERSION4 "5.4.1.0"
+!define VERSION "5.4.2"
+!define VERSION4 "5.4.2.0"
 !define EXENAME "BARemapper.exe"
 !define MUTEX "BARemapper_BACustomProducts_SingleInstance"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\BARemapper"
