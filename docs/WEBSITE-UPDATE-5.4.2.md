@@ -42,5 +42,5 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 
 ## Keep the claims accurate
 
-- Checked on a Windows test PC with a second, virtual screen at mixed scales and 4K; 5.4.1 failed the mixed layouts and 5.4.2 passed them all. The five-choice list was checked with a picture built from real GSPro screenshots (no screenshot of that exact list yet). Not yet tried on a bay or with a projector at release: say "works with", not "proven on every PC". The two customers' mixed-scale problems went away with the same scale on every screen (Bruce, 2026-12-04); 5.4.2 on their PCs is not reported yet.
+- Checked on a Windows test PC with a second, virtual screen at mixed scales and 4K; 5.4.1 failed the mixed layouts and 5.4.2 passed them all. The five-choice list was checked with a picture built from real GSPro screenshots (no screenshot of that exact list yet). Running on Bruce's own bays since the evening of 2026-12-07 ("its working on my bays good"); not tried on a customer's mixed-scale PC yet: say "works with", not "proven on every PC". The two customers' mixed-scale problems went away with the same scale on every screen (Bruce, 2026-12-04); 5.4.2 on their PCs is not reported yet.
 - Keep it to what to do: no explanations of why (Bruce, 2026-12-04: "they dont care how or why it just needs to work"). Nothing about administrator rights.
