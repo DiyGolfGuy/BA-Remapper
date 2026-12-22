@@ -22,6 +22,10 @@ Return
 BkState:
     if (FileExist(BkWork . "\quit-app.txt"))
         ExitApp
+    if (FileExist(BkWork . "\busy.txt")) {     ; the program answers nothing for 0.6 s, as during a slow screen read
+        FileDelete, %BkWork%\busy.txt
+        DllCall("Sleep", "UInt", 600)
+    }
     bkF := FileOpen(BkWork . "\state.txt", "w")
     if (IsObject(bkF)) {
         bkF.Write((ScoutUp ? 1 : 0) . "," . (ReliefWatchUp ? 1 : 0) . "," . (CheatVisible ? 1 : 0) . "," . (WinActive("ahk_id " . BkG) ? 1 : 0))

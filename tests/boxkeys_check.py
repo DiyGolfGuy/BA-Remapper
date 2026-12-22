@@ -304,6 +304,26 @@ def main():
             slow = sorted(x for x in late if x > 200)
             check(len(slow) <= 2, f"60 taps: reached GSPro after {statistics.median(late):.0f} ms, {len(slow)} later than 200 ms ({' '.join(f'{x:.0f}' for x in slow)}; 999 = not before the next tap)")
 
+            say("--- SCOUT, taps that pile up while the program answers nothing for 0.6 s: nothing stays held")
+            for label, k, want in (JOBS[1], JOBS[3], JOBS[5]):
+                worst, stuck, n = 0, 0, 0
+                for _ in range(4):
+                    t = now()
+                    (work / "busy.txt").write_text("1")
+                    time.sleep(0.16)
+                    for _ in range(3):
+                        tap(k, 0.05)
+                        time.sleep(0.08)
+                    time.sleep(2.2)
+                    e = got(t)
+                    n += len([x for x in e if is_right(x, want)])
+                    if want == "w":
+                        stuck += len([x for x in e if x[2] > 1700])
+                    else:
+                        mine = [x for x in e if x[1] == want]
+                        stuck += (not mine or mine[-1][0] != "u" or mine[-1][2] > 1700)
+                check(stuck == 0 and 4 <= n <= 14, f"{label}: 4 times 3 piled-up taps -> {n} press(es) or steps, still going long after: {stuck} (want 0)")
+
             say("--- SCOUT closes while a button is held: its key comes up")
             t = now()
             threading.Thread(target=hold, args=("c", 4.0), daemon=True).start()
@@ -327,8 +347,8 @@ def main():
             time.sleep(1.5)
             taps("relief list, Aim Left = NEXT", "Left", (49, 50, 51, 52))
             taps("relief list, Aim Left = NEXT, quicker", "Left", (49, 50, 51, 52), every=0.3)
-            taps("relief list, Tee Left = REHIT (3, Enter)", "c", 51, 4, every=1.7)
-            taps("relief list, Aim Right = ENTER", "Right", 13, 4, every=1.7)
+            taps("relief list, Tee Left = REHIT (3, Enter)", "c", 51, 4, every=2.6)
+            taps("relief list, Aim Right = ENTER", "Right", 13, 4, every=2.6)
         finally:
             (work / "quit.txt").write_text("1")
             (work / "quit-app.txt").write_text("1")
