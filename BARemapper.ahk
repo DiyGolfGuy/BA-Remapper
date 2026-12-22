@@ -39,7 +39,7 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.3
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
 ;
-;  CHANGES IN v5.4.3  (Dec 2026)
+;  CHANGES IN v5.4.3  (released Dec 22 2026 on Bruce's word)
 ;  - TAPS THAT DID NOTHING (Bruce, Dec 22 2026: SCOUT's zoom, turn and
 ;    Go To Pin "kinda hit or miss"; Dec 13: Next on the water / OB list).
 ;    From v5.3.0 on, a second tap of the same button within about 0.6 s
