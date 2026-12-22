@@ -106,6 +106,7 @@ def main():
     ap.add_argument("--gspro", default="main", choices=["main", "other"])
     ap.add_argument("--must-fail", action="store_true",
                     help="an older build with the lost taps: the run is good when the checks catch it")
+    ap.add_argument("--no-autopick", action="store_true", help="Scramble Auto-Pick off (its watcher reads GSPro every 2 s)")
     ap.add_argument("--trace", type=int, default=0)
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
@@ -134,7 +135,7 @@ def main():
             while not (work / "rect.txt").exists() and time.time() - t0 < 20:
                 time.sleep(0.2)
             time.sleep(1)
-            app = subprocess.Popen([str(a.ahk), "/ErrorStdOut", str(script), str(work)])
+            app = subprocess.Popen([str(a.ahk), "/ErrorStdOut", str(script), str(work)] + ([] if a.no_autopick else ["autopick"]))
             fix = ROOT / "tests/fixtures/gspro"
 
             def state():
@@ -292,6 +293,16 @@ def main():
             say("--- SCOUT, down and up in one instant")
             taps("instant Putt", "u", 87, 8, every=0.7, instant=True)
             taps("instant Tee Left", "c", 81, 8, every=0.7, instant=True)
+
+            say("--- SCOUT, how long a press waits: 60 Turn taps, one every 0.4 s and a bit")
+            late = []
+            for n in range(60):
+                t = tap("v")
+                time.sleep(0.33 + 0.013 * (n % 7))
+                e = [x[2] for x in got(t) if x[0] == "d" and x[1] == 69]
+                late.append(e[0] if e else 999)
+            slow = sorted(x for x in late if x > 200)
+            check(len(slow) <= 2, f"60 taps: reached GSPro after {statistics.median(late):.0f} ms, {len(slow)} later than 200 ms ({' '.join(f'{x:.0f}' for x in slow)}; 999 = not before the next tap)")
 
             say("--- SCOUT closes while a button is held: its key comes up")
             t = now()

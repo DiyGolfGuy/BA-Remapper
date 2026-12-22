@@ -10,6 +10,10 @@ MultiScreenSmoke:
     RemapActive := true
     MulliganHotkeySync()
     ScreenWatchOn := true
+    if (A_Args[2] = "autopick") {       ; Auto-Pick on: its watcher reads GSPro every 2 s
+        ScrambleAutoPick := true
+        SetTimer, ScrambleTick, 2000
+    }
     SetTimer, ScreenWatchTick, 400
     WinActivate, ahk_id %BkG%
     SetTimer, BkState, 100
