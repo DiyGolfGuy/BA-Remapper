@@ -324,6 +324,18 @@ def main():
                         stuck += (not mine or mine[-1][0] != "u" or mine[-1][2] > 1700)
                 check(stuck == 0 and 4 <= n <= 14, f"{label}: 4 times 3 piled-up taps -> {n} press(es) or steps, still going long after: {stuck} (want 0)")
 
+            say("--- SCOUT, a button whose release never arrives: its key comes up by itself")
+            for label, k, want in (JOBS[1], JOBS[3]):
+                t = now()
+                bg((k, False))
+                time.sleep(3.0)
+                e = got(t)
+                mine = [x for x in e if is_right(x, "w") or x[1] == want]
+                last = mine[-1][2] if mine else -1
+                check(bool(mine) and last < 1700 and (want == "w" or mine[-1][0] == "u"), f"{label}: the last of it {last:.0f} ms after the press (want under 1700, a turn's key up)")
+                bg((k, True))
+                time.sleep(1.0)
+
             say("--- SCOUT closes while a button is held: its key comes up")
             t = now()
             threading.Thread(target=hold, args=("c", 4.0), daemon=True).start()

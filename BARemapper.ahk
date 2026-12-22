@@ -52,6 +52,10 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ;  - HOLDING A BUTTON ON THE SCOUT BAR WORKS LIKE HOLDING THE KEY ("q and
 ;    e work really well on a keyboard holding it down but not the box"):
 ;    turn, zoom and the aim arrows go on until the button is let go.
+;  - LATE OR DOUBLE PRESSES WITH SCRAMBLE AUTO-PICK ON: its watcher read
+;    GSPro's whole window every 2 s, also on the SCOUT bar and the relief
+;    list, and a press during a read had to wait.  It stands aside there
+;    now, and the check reads wait for a quiet moment.
 ;
 ;  CHANGES IN v5.4.2  (released Dec 7 2026 on Bruce's word)
 ;  - SCREENS WITH DIFFERENT WINDOWS SCALES (two customers, Dec 2026:
@@ -941,7 +945,7 @@ ScrambleAutoGoneId := ""     ; Auto-Pick's cards the watch saw go (picked by mou
 ScrambleAutoMiss := 0
 BoxKeyUps := {}              ; how often each box button has come up: a press is over when this count has moved on since it began
 ScreenJobHeld := {}          ; buttons pressed for a screen job {btn: {ups: that count at the press, at: last sign of it}} (one press per push)
-ScoutHeld := {}              ; SCOUT buttons whose key is down in GSPro now {btn: {key, at, up, ...}} (see ScoutHoldStart)
+ScoutHeld := {}              ; SCOUT buttons whose key is down in GSPro now {btn: {key, at, ups, ...}} (see ScoutHoldStart)
 ScoutPressAt := 0            ; the last box press on the SCOUT bar, or the last held button let go
 ScoutWheelBack := ""         ; where the pointer was before a SCOUT zoom put it on GSPro's picture {x, y, tx, ty, at}
 ReliefWatchWait := 0         ; back-off after a look the OCR read did not confirm
@@ -4599,8 +4603,9 @@ ScoutInPlace() {
 ; do.  The wheel has nothing to hold: one step at the press, then a
 ; step every 70 ms from 0.3 s on.
 ;   A key never stays down: it is let go when the button is (also when
-; its release got lost on the way: the hook knows the button is up),
-; when the bar goes, GSPro is no longer in front or the mapping is
+; its release got lost on the way: the hook knows the button is up, or
+; a button whose press was seen late does not repeat for 1.1 s - Windows
+; waits 1 s at most before it repeats a held key), when the bar goes, GSPro is no longer in front or the mapping is
 ; switched off, and after 20 s at the latest (ScoutHoldStep).
 ;
 ; The key a button holds down on the SCOUT bar: turning, zooming, an
@@ -4642,7 +4647,7 @@ ScoutHoldStart(btnId, key, ups := "") {
     }
     if (ScoutHeld.HasKey(btnId))
         return true             ; (a newer press went first, in one of the waits above)
-    h := {key: key, at: A_TickCount, ups: ups, box: box, phys: GetKeyState(box, "P") ? 1 : 0, last: 0, wheel: wheel, n: 0}
+    h := {key: key, at: A_TickCount, ups: ups, box: box, phys: GetKeyState(box, "P") ? 1 : 0, rep: A_TickCount, last: 0, wheel: wheel, n: 0}
     ScoutHeld[btnId] := h
     if (wheel)
         ScoutWheelTurn(h)
@@ -4655,7 +4660,10 @@ ScoutHoldStart(btnId, key, ups := "") {
 ; The box button repeats (Windows repeats a held key): so does its key.
 ScoutHoldRepeat(btnId) {
     global ScoutHeld
-    if (ScoutHoldIsDown(btnId) && !ScoutHeld[btnId].wheel)
+    if (!ScoutHoldIsDown(btnId))
+        return
+    ScoutHeld[btnId].rep := A_TickCount
+    if (!ScoutHeld[btnId].wheel)
         ScoutKeySend(ScoutHeld[btnId].key, "down")
 }
 
@@ -4691,7 +4699,7 @@ ScoutHoldStep() {
         if (!ScoutHeld.HasKey(id))
             continue
         h := ScoutHeld[id], t := A_TickCount - h.at
-        if (h.ups != BoxUps(id) || !front || !ScoutUp || !RemapActive || t > 20000 || (h.phys && !GetKeyState(h.box, "P"))) {
+        if (h.ups != BoxUps(id) || !front || !ScoutUp || !RemapActive || t > 20000 || (h.phys ? !GetKeyState(h.box, "P") : A_TickCount - h.rep > 1100)) {
             if (t >= 60 || !front)
                 ScoutHoldEnd(id)
         } else if (h.wheel && t >= 300 && A_TickCount - h.last >= 70)
