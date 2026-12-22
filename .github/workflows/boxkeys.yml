@@ -1,0 +1,30 @@
+name: Box keys test
+# Test PC only, and only on the claude/boxkeys-* branches: the box's keys
+# as real keystrokes through BA Remapper to GSPro's stand-in
+# (tests/boxkeys_check.py).  Nothing here runs on main, on a pull request
+# or in a release.
+on:
+  push:
+    branches: ['claude/boxkeys-*']
+permissions:
+  contents: read
+jobs:
+  keys:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Full HD, AutoHotkey 1.1.37.02
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Set-DisplayResolution: $_" }
+          $p = Get-ItemProperty 'HKCU:\Control Panel\Desktop'
+          Write-Host "LowLevelHooksTimeout: $($p.LowLevelHooksTimeout) (empty = Windows' default); $((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).Version)"
+          Invoke-WebRequest https://github.com/AutoHotkey/AutoHotkey/releases/download/v1.1.37.02/AutoHotkey_1.1.37.02.zip -OutFile "$env:RUNNER_TEMP/ahk.zip"
+          Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
+      - name: 5.4.2 as released
+        shell: pwsh
+        run: python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "5.4.2" --trace 60
+      - name: The box hotkeys without the condition (a try-out)
+        shell: pwsh
+        run: python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "5.4.2 no #If" --no-if --trace 20
