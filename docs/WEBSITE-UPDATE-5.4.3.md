@@ -2,7 +2,7 @@
 
 A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE-UPDATE-5.4.2.md](WEBSITE-UPDATE-5.4.2.md); the screens wording there stays. Nothing here asks for emails, payments or any other change. Written 2026-12-22 by the Claude Code session that built 5.4.3.
 
-**Status: NOT RELEASED YET.** It waits for Bruce's word. The facts marked "after the release" are filled in once the public files have been downloaded again and checked.
+**Status: RELEASED 2026-12-22** on Bruce's word ("Yes push it out now and I'll sync it and try it on a bay", 17:20). Source: squash commit `392cec1718480774ff11238c8b1db3330f26b338` (PR #18); release workflow run 51196497676 passed. The public files below were downloaded again after publication and match their published SHA-256; the program inside says 5.4.3.
 
 ## Do this, in order (after the release)
 
@@ -16,10 +16,10 @@ A note for the bacustomproducts.com (store) session. Apply it on top of [WEBSITE
 | | |
 |---|---|
 | Version | **5.4.3** |
-| Released | (after the release) |
-| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.3 |
-| Setup | `BARemapper_Setup_v5.4.3.zip` (size and SHA-256 after the release) |
-| Portable | `BARemapper_v5.4.3_portable.zip` (size and SHA-256 after the release) |
+| Released | 2026-12-22 (23:32 UTC, 5:32 pm Central) |
+| Release page | https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.3 (marked latest) |
+| Setup | `BARemapper_Setup_v5.4.3.zip`, 1,386,084 bytes, SHA-256 `4656e5e877cfc80653221c4bed11e828c78836ecc51c3dbf4149708e62435904` |
+| Portable | `BARemapper_v5.4.3_portable.zip`, 1,441,818 bytes, SHA-256 `8dd73825b32febefb927fb5823cbe433defd3595d472d3592e01500e93823a1d` |
 | Requirements | Unchanged: 64-bit Windows 10 or 11, GSPro, a BA Custom Products control box |
 | Upgrade | Run the new setup over the old version; profiles and settings are kept. |
 
