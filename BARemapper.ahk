@@ -4803,6 +4803,13 @@ ReliefNoFnPress(btnId) {
         return true
     }
     OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . job)
+    ; v5.4.3: a held button's repeats do not get here (ScreenJobHeld), so
+    ; this is a new press, however quick: ReliefRun's 120 ms rule against
+    ; repeats dropped quick Next Option taps.  (Its 0.9 s rule for a press
+    ; that takes a choice and closes the list stays.)
+    global ReliefLastAct
+    if (!ReliefCloses(job))
+        ReliefLastAct := ""
     SmartAction(job)
     return true
 }
@@ -6736,13 +6743,21 @@ ReliefKeysText(keys) {
     return t
 }
 
+; Does this job take a choice (Enter), after which GSPro closes the list?
+ReliefCloses(actionId) {
+    return (actionId = "Rehit" || actionId = "DropRehit" || RegExMatch(actionId, "^Relief(Choice\d|Lateral|FlagLine|Mulligan)$")) ? true : false
+}
+
 ReliefRun(actionId, rel) {
     global ReliefLast, ReliefLastAct, ReliefLastActTick, ReliefExpectSel, ReliefExpectTick
-    closes := (actionId = "Rehit" || actionId = "DropRehit" || RegExMatch(actionId, "^Relief(Choice\d|Lateral|FlagLine|Mulligan)$"))
+    closes := ReliefCloses(actionId)
     ; Same timing rules as the older menu: OS auto-repeat is not a
     ; new request, and a closing action never repeats into the fade.
-    if (actionId = ReliefLastAct && (A_TickCount - ReliefLastActTick) < (closes ? 900 : 120))
+    if (actionId = ReliefLastAct && (A_TickCount - ReliefLastActTick) < (closes ? 900 : 120)) {
+        if (closes)
+            OcrTrace("press " . actionId . ": " . (A_TickCount - ReliefLastActTick) . " ms after the last one - not sent twice")
         return
+    }
     sel := ReliefSelected(rel)
     if (ReliefExpectSel && (A_TickCount - ReliefExpectTick) < 700)
         sel := ReliefExpectSel

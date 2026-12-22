@@ -270,6 +270,8 @@ def main():
             time.sleep(1.5)
             taps("relief list, Aim Left = NEXT", "Left", (49, 50, 51, 52))
             taps("relief list, Aim Left = NEXT, quicker", "Left", (49, 50, 51, 52), every=0.3)
+            taps("relief list, Tee Left = REHIT (3, Enter)", "c", 51, 4, every=1.7)
+            taps("relief list, Aim Right = ENTER", "Right", 13, 4, every=1.7)
         finally:
             (work / "quit.txt").write_text("1")
             (work / "quit-app.txt").write_text("1")
