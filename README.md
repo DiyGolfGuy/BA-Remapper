@@ -62,7 +62,7 @@ Five relief actions are built in: **Move Forward, Move Back, Next Option, Drop B
 
 **No FN needed on GSPro 4's screens (5.3.0).** A light screen watch spots the relief list and the scramble cards; the cheat sheet comes up by itself and the buttons do that screen's jobs without FN (see the how-to guide).
 
-**GSPro's SCOUT bar.** Shot Cam (J) opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, with no FN needed: **Tee Left / Tee Right** turn the view, **Club Up / Club Down** zoom, **Putt** = Go to pin, **Flyover** = Grid, **Heat Map** = Cancel. FN keeps your FN functions. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
+**GSPro's SCOUT bar.** Shot Cam (J) opens SCOUT in GSPro: a target on the hole and a bar at the bottom of the screen. The aim arrows move the target, Shot Cam is AIM HERE and Reset Aim is RESET, as printed. While the bar is up, with no FN needed: **Tee Left / Tee Right** turn the view, **Club Up / Club Down** zoom (hold a button to keep turning, zooming or moving the target), **Putt** = Go to pin, **Flyover** = Grid, **Heat Map** = Cancel. FN keeps your FN functions. The cheat sheet shows these at the top right. When SCOUT closes, every button is back to normal.
 
 **Your own layout per screen.** In Button Builder, choose a screen under the box (Relief list, Scramble cards or SCOUT) and click a button to pick its job there: one of that screen's jobs, its own key, or nothing. The first change gives your profile its own layout for that screen, starting from the Basic one; **Use Basic Layout** takes it back. Basic Secondary always uses the Basic layouts (use Customize a Copy to change them).
 
@@ -206,6 +206,8 @@ The main window, Builder and action editor can be resized and scrolled when they
 ---
 
 ## Version History
+
+**v5.4.3** — Fixed: on GSPro's SCOUT bar, the relief list and the scramble cards a second quick tap of the same button could do nothing; every tap counts now. On the SCOUT bar, hold a button to keep turning (Tee Left / Tee Right), zooming (Club Up / Club Down) or moving the target (aim arrows), like holding the key on a keyboard.
 
 **v5.4.2** — Fixed: GSPro on a screen at a different Windows scale from the others (the cheat sheet flickered or never came up, the buttons did not change on the relief list, the scramble cards or SCOUT, Mulligan / Rehit moved the highlight without taking the choice) - any mix of scales now works. Fixed: on GSPro's relief list with five choices (1 Lateral Drop, 2 Play It As It Lies, 3 Flag Line, 4 Rehit, 5 Mulligan) a smaller GSPro picture could number the choices one off or miss Rehit or Mulligan; every choice now keeps GSPro's own number and Rehit and Mulligan are found even when their title is hard to read. `launch_log.txt` and `ocr_trace.txt` list each screen's size and scale.
 

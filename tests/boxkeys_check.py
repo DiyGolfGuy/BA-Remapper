@@ -243,6 +243,27 @@ def main():
                     check(n == 1 and down is None and 1350 <= total <= 1650,
                           f"{label}: held -> GSPro saw the key down {total:.0f} ms of 1500, in {n} press(es)" + (", and it never came up" if down is not None else ""))
 
+            say("--- SCOUT, Go To Pin in between the others, as a player does it")
+            seq = [("c", 81), ("u", 87), ("i", "w"), ("u", 87), ("v", 69), ("u", 87), ("k", "w"), ("u", 87)] * 3
+            miss = []
+            for n, (k, want) in enumerate(seq):
+                t = tap(k)
+                time.sleep(0.24)
+                if not [e for e in got(t) if is_right(e, want)]:
+                    miss.append(f"{n + 1}:{k}")
+            check(not miss, f"turn, pin, zoom, pin ... 24 taps, one every 0.31 s: missed [{' '.join(miss)}]")
+            t = now()
+            th = threading.Thread(target=hold, args=("c", 1.6), daemon=True)
+            th.start()
+            time.sleep(0.8)
+            t2 = tap("u")
+            th.join()
+            time.sleep(0.5)
+            e = got(t)
+            pin = [x for x in e if x[0] == "d" and x[1] == 87]
+            q = [x[2] for x in e if x[0] == "u" and x[1] == 81]
+            check(len(pin) == 1 and len(q) == 1 and q[0] >= 1400, f"Go To Pin tapped while Turn Left is held: pin {len(pin)} time(s), the turn went on until {q[0] if q else -1:.0f} ms (held 1600)")
+
             say("--- SCOUT, down and up in one instant")
             taps("instant Putt", "u", 87, 8, every=0.7, instant=True)
             taps("instant Tee Left", "c", 81, 8, every=0.7, instant=True)

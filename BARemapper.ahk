@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.4.2
+;@Ahk2Exe-SetVersion 5.4.3
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -36,8 +36,22 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
     DpiPerMonitor := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr") ? true : false
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.2
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.3
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.3  (Dec 2026)
+;  - TAPS THAT DID NOTHING (Bruce, Dec 22 2026: SCOUT's zoom, turn and
+;    Go To Pin "kinda hit or miss"; Dec 13: Next on the water / OB list).
+;    From v5.3.0 on, a second tap of the same button within about 0.6 s
+;    on GSPro's relief list, scramble cards or SCOUT bar was taken for
+;    the first one still held, and dropped: the button came up while the
+;    press was still being worked on, and the program noted it as held
+;    afterwards.  Quick Next Option taps on the relief list were also
+;    taken for repeats.  Shown and tested with the box's keys as real
+;    keystrokes (tests/boxkeys_check.py): 5.4.2 loses every second tap.
+;  - HOLDING A BUTTON ON THE SCOUT BAR WORKS LIKE HOLDING THE KEY ("q and
+;    e work really well on a keyboard holding it down but not the box"):
+;    turn, zoom and the aim arrows go on until the button is let go.
 ;
 ;  CHANGES IN v5.4.2  (released Dec 7 2026 on Bruce's word)
 ;  - SCREENS WITH DIFFERENT WINDOWS SCALES (two customers, Dec 2026:
@@ -561,7 +575,7 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.4.2"
+AppVersion := "5.4.3"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"

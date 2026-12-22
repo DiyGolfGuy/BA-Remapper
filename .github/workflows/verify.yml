@@ -22,6 +22,12 @@ jobs:
       - name: Verify app, compile 64-bit builds and test installer upgrade
         shell: pwsh
         run: ./scripts/package-release.ps1
+      # The box's keys as real keystrokes, let go while the press is being
+      # worked on (the checks above call the key handlers one after the
+      # other and did not see the taps 5.3.0 to 5.4.2 lost).
+      - name: The box's keys through BA Remapper to GSPro's stand-in (SCOUT, relief list, the round)
+        shell: pwsh
+        run: python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "box keys" --trace 30
       # The second run must really be at 150 %: the scale is set the way
       # the multi-screen rig sets it (proven there), and the run fails
       # unless the program itself sees its main screen at 150 %.  (Until

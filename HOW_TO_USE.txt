@@ -1,9 +1,9 @@
-BA REMAPPER 5.4.2 - HOW TO USE
+BA REMAPPER 5.4.3 - HOW TO USE
 BA Custom Products LLC | bacustomproducts.com
 
 1. INSTALL OR UPDATE
 
-Download BARemapper_Setup_v5.4.2.zip from the BA website or:
+Download BARemapper_Setup_v5.4.3.zip from the BA website or:
 https://github.com/DiyGolfGuy/BA-Remapper/releases/latest
 
 Extract the ZIP. If Remapper is running, right-click its green BA tray
@@ -79,11 +79,11 @@ cards; everywhere else it is where you placed it (Size and Place).
 SCOUT FROM THE BOX: in GSPro, Shot Cam (J) opens SCOUT - a target on the
 hole and a bar at the bottom of the screen (CANCEL, CLUBS, RESET, GO TO
 PIN, AIM HERE). While that bar is up, no FN needed:
-  Aim arrows:            move the target, as always
+  Aim arrows:            move the target (hold to keep moving)
   Shot Cam:              AIM HERE - takes the target and closes SCOUT
   Reset Aim (tap):       RESET
-  Tee Left / Tee Right:  turn the view left / right
-  Club Up / Club Down:   zoom in / out
+  Tee Left / Tee Right:  turn the view left / right (hold to keep turning)
+  Club Up / Club Down:   zoom in / out (hold to keep zooming)
   Putt:                  GO TO PIN
   Flyover:               GRID (GSPro's Green Grid)
   Heat Map:              CANCEL - closes SCOUT
