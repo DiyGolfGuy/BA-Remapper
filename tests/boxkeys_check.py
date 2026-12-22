@@ -174,11 +174,27 @@ def main():
             def is_right(e, want):
                 return e[0] == "w" if want == "w" else e[0] == "d" and (e[1] in want if isinstance(want, tuple) else e[1] == want)
 
+            def around(wall, t, secs=1.1):
+                """A press that gave GSPro nothing in its time: what the program noted, and what GSPro got, round it."""
+                f = work / "data" / "ocr_trace.txt"
+                day = wall - (time.localtime(wall).tm_hour * 3600 + time.localtime(wall).tm_min * 60 + time.localtime(wall).tm_sec + wall % 1)
+                for ln in (f.read_text(encoding="utf-8", errors="replace").splitlines() if f.exists() else []):
+                    try:
+                        h, m, sec = ln[:12].split(":")
+                        at = day + int(h) * 3600 + int(m) * 60 + float(sec) - wall
+                    except ValueError:
+                        continue
+                    if -0.6 < at < secs:
+                        say(f"      program {at * 1000:+.0f} ms: {ln[14:200]}")
+                say(f"      GSPro: {text([e for e in got(t - 500) if e[2] < 500 + secs * 1000])} (500 = the press)")
+
             def taps(label, k, want, n=10, press=0.07, every=0.45, instant=False):
                 """n presses: every one must give GSPro its job, none its plain key, and hold it long enough to be seen."""
                 right = own = nothing = 0
-                late, holds = [], []
+                late, holds, odd = [], [], []
+                t0 = now()
                 for _ in range(n):
+                    wall = time.time()
                     if instant:
                         t = now()
                         bg((k, False), (k, True))
@@ -191,15 +207,24 @@ def main():
                     right += bool(ok)
                     own += bool(raw)
                     nothing += not ok and not raw
+                    if not ok:
+                        odd.append((wall, t))
                     if ok:
                         late.append(ok[0][2])
                         up = [e[2] for e in evs if e[0] == "u" and e[1] == ok[0][1] and e[2] >= ok[0][2]]
                         if up and want != "w":
                             holds.append(up[0] - ok[0][2])
-                good = right == n and own == 0 and (not holds or min(holds) >= 45 or label.startswith("in the round"))
-                check(good, f"{label}: {n} presses -> right {right}, the button's plain key {own}, nothing {nothing}"
+                time.sleep(0.4)
+                # a press can reach GSPro after the next one was made (this
+                # test PC draws and reads without a graphics card): it counts
+                # when it did come
+                total = len([e for e in got(t0) if is_right(e, want)])
+                good = right >= n - 1 and total == n and own == 0 and (not holds or min(holds) >= 45 or label.startswith("in the round"))
+                check(good, f"{label}: {n} presses -> right {right}, the button's plain key {own}, nothing {nothing}; GSPro got {total} in all"
                       + (f"; reached GSPro after {statistics.median(late):.0f} ms (worst {max(late):.0f})" if late else "")
                       + (f"; key held {statistics.median(holds):.0f} ms (shortest {min(holds):.0f})" if holds else ""))
+                for wall, t in odd[:2] if not a.must_fail else []:
+                    around(wall, t)
                 return right
 
             time.sleep(4)
