@@ -1,0 +1,53 @@
+name: Box keys test
+# Test PC only, and only on the claude/boxkeys-* branches: the box's keys
+# as real keystrokes through BA Remapper to GSPro's stand-in
+# (tests/boxkeys_check.py) - this branch must pass, also with GSPro on a
+# 4K screen as on Bruce's bays; the released 5.4.2 must lose taps (a
+# check that passes there does not catch what was fixed).  The same check
+# runs at Full HD on every pull request (verify.yml).
+on:
+  push:
+    branches: ['claude/boxkeys-*']
+permissions:
+  contents: read
+jobs:
+  keys:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Full HD, AutoHotkey 1.1.37.02, and BA Remapper 5.4.2 as released
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { Write-Host "Set-DisplayResolution: $_" }
+          Invoke-WebRequest https://github.com/AutoHotkey/AutoHotkey/releases/download/v1.1.37.02/AutoHotkey_1.1.37.02.zip -OutFile "$env:RUNNER_TEMP/ahk.zip"
+          Expand-Archive "$env:RUNNER_TEMP/ahk.zip" "$env:RUNNER_TEMP/ahk" -Force
+          git worktree add "$env:RUNNER_TEMP/v542" v5.4.2
+      - name: This branch, Full HD
+        id: hd
+        continue-on-error: true
+        shell: pwsh
+        run: python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch" --trace 40
+      - name: 5.4.2 as released, must lose taps
+        id: old
+        continue-on-error: true
+        shell: pwsh
+        run: python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "5.4.2" --source "$env:RUNNER_TEMP/v542/BARemapper.ahk" --must-fail
+      - name: This branch, GSPro on a 4K screen
+        id: uhd
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 add
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 mode other 3840 2160
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale main 100
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/multiscreen.ps1 scale other 100
+          python tests/boxkeys_check.py --ahk "$env:RUNNER_TEMP/ahk/AutoHotkeyU64.exe" --name "branch, 4K" --gspro other --trace 20
+          exit $LASTEXITCODE
+      - name: The result
+        shell: pwsh
+        env:
+          ALL: "hd=${{ steps.hd.outcome }} old=${{ steps.old.outcome }} uhd=${{ steps.uhd.outcome }}"
+        run: Write-Host "VERDICT $env:ALL (every one must be success)"

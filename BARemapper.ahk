@@ -3,7 +3,7 @@
 ;@Ahk2Exe-SetDescription BA Custom Products Control Box Remapper
 ;@Ahk2Exe-SetCompanyName BA Custom Products LLC
 ;@Ahk2Exe-SetCopyright (c) 2026 BA Custom Products LLC
-;@Ahk2Exe-SetVersion 5.4.2
+;@Ahk2Exe-SetVersion 5.4.3
 ;@Ahk2Exe-SetOrigFilename BARemapper.exe
 ;@Ahk2Exe-SetMainIcon BARemapper.ico
 #SingleInstance Off
@@ -36,8 +36,26 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
     DpiPerMonitor := DllCall("SetThreadDpiAwarenessContext", "Ptr", -4, "Ptr") ? true : false
 
 ; ============================================================
-;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.2
+;  BA CUSTOM PRODUCTS - CONTROL BOX REMAPPER v5.4.3
 ;  bacustomproducts@gmail.com   GitHub: DiyGolfGuy
+;
+;  CHANGES IN v5.4.3  (released Dec 22 2026 on Bruce's word)
+;  - TAPS THAT DID NOTHING (Bruce, Dec 22 2026: SCOUT's zoom, turn and
+;    Go To Pin "kinda hit or miss"; Dec 13: Next on the water / OB list).
+;    From v5.3.0 on, a second tap of the same button within about 0.6 s
+;    on GSPro's relief list, scramble cards or SCOUT bar was taken for
+;    the first one still held, and dropped: the button came up while the
+;    press was still being worked on, and the program noted it as held
+;    afterwards.  Quick Next Option taps on the relief list were also
+;    taken for repeats.  Shown and tested with the box's keys as real
+;    keystrokes (tests/boxkeys_check.py): 5.4.2 loses every second tap.
+;  - HOLDING A BUTTON ON THE SCOUT BAR WORKS LIKE HOLDING THE KEY ("q and
+;    e work really well on a keyboard holding it down but not the box"):
+;    turn, zoom and the aim arrows go on until the button is let go.
+;  - LATE OR DOUBLE PRESSES WITH SCRAMBLE AUTO-PICK ON: its watcher read
+;    GSPro's whole window every 2 s, also on the SCOUT bar and the relief
+;    list, and a press during a read had to wait.  It stands aside there
+;    now, and the check reads wait for a quiet moment.
 ;
 ;  CHANGES IN v5.4.2  (released Dec 7 2026 on Bruce's word)
 ;  - SCREENS WITH DIFFERENT WINDOWS SCALES (two customers, Dec 2026:
@@ -561,7 +579,7 @@ if (DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "user32",
 ; ============================================================
 ;  CONSTANTS / PATHS
 ; ============================================================
-AppVersion := "5.4.2"
+AppVersion := "5.4.3"
 MainWinTitle    := "BA Custom Control Box Remapper"
 BuilderWinTitle := "BA Custom Control Box - Button Builder"
 HelpWinTitle    := "BA Custom Control Box - Help"
@@ -925,7 +943,11 @@ ScrambleBoxBest := ""        ; Auto-Pick on: the fullest read of the cards on sc
 ScrambleBoxDeepId := ""      ; ... and the cards the box has read enlarged itself (small pictures)
 ScrambleAutoGoneId := ""     ; Auto-Pick's cards the watch saw go (picked by mouse): sheet and frame go at once
 ScrambleAutoMiss := 0
-ScreenJobHeld := {}          ; buttons pressed for a screen job, held down (one press per push)
+BoxKeyUps := {}              ; how often each box button has come up: a press is over when this count has moved on since it began
+ScreenJobHeld := {}          ; buttons pressed for a screen job {btn: {ups: that count at the press, at: last sign of it}} (one press per push)
+ScoutHeld := {}              ; SCOUT buttons whose key is down in GSPro now {btn: {key, at, ups, ...}} (see ScoutHoldStart)
+ScoutPressAt := 0            ; the last box press on the SCOUT bar, or the last held button let go
+ScoutWheelBack := ""         ; where the pointer was before a SCOUT zoom put it on GSPro's picture {x, y, tx, ty, at}
 ReliefWatchWait := 0         ; back-off after a look the OCR read did not confirm
 ReliefWatchUpRun := 0        ; looks in a row with GSPro 4's own panel colours in the corner (v5.4.1)
 ReliefWatchUpTried := false  ; that run of looks has had its read (v5.4.1)
@@ -2794,6 +2816,7 @@ HandleBoxKeyDown(keyName) {
     btnId := KeyToBtnId[keyName]
     if (btnId = "")
         return
+    ups := BoxUps(btnId)
     ; v5.2.0: Builder test mode shows the press instead of sending it;
     ; typing in this app's own text boxes gets the plain key.
     if (BuilderTestActive()) {
@@ -2848,15 +2871,25 @@ HandleBoxKeyDown(keyName) {
     ; FN; on the scramble screen the bottom row picks a card.  A button
     ; held down after such a press stays quiet: its auto-repeat must
     ; not become its own key (an aim move) once the screen has closed.
+    ; v5.4.3: "held" is no key-up since that press began.  Until then
+    ; the mark was made after the job and taken away by the key-up; a
+    ; job takes 0.1 s or more, a tap is let go in that time, so the mark
+    ; stayed behind and the next press of that button within 0.6 s was
+    ; dropped as still held - every second tap (Bruce, 2026-12-22:
+    ; "kinda hit or miss").
     global ScreenJobHeld
-    if (ScreenJobHeld.HasKey(btnId) && A_TickCount - ScreenJobHeld[btnId] < 600) {
-        ScreenJobHeld[btnId] := A_TickCount
+    m := ScreenJobHeld[btnId]
+    if (IsObject(m) && m.ups = ups && (ScoutHoldIsDown(btnId) || A_TickCount - m.at < 600)) {
+        m.at := A_TickCount
+        ScoutHoldRepeat(btnId)
         return
     }
-    if (ScreenPress(btnId)) {
-        ScreenJobHeld[btnId] := A_TickCount
+    m := ScreenJobHeld[btnId] := {ups: ups, at: A_TickCount}
+    if (ScreenPress(btnId, ups)) {
+        m.at := A_TickCount
         return
     }
+    ScreenJobHeld.Delete(btnId)
     pk := BoxTapKey(btnId)
     if (AnyOcrSecondary())
         OcrTrace("key " . keyName . " (" . btnId . ") down, FN not held -> sent " . pk)
@@ -2872,27 +2905,35 @@ HandleBoxKeyDown(keyName) {
 ; A press on one of the three screens (relief list, scramble cards,
 ; SCOUT): true = that screen's job was done (or the layout says
 ; nothing).  The FN button's job is done by its tap (on release).
-ScreenPress(btnId) {
-    return ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId)
+; ups: how often the button had come up when this press began (BoxUps).
+ScreenPress(btnId, ups := "") {
+    return ReliefNoFnPress(btnId) || ScrambleBoxPress(btnId) || ScoutPress(btnId, ups)
+}
+
+BoxUps(btnId) {
+    global BoxKeyUps
+    return BoxKeyUps.HasKey(btnId) ? BoxKeyUps[btnId] : 0
 }
 
 HandleBoxKeyUp(keyName) {
     global KeyToBtnId, FnButtonId, FnIsDown, FnUsedAsModifier
     global FnLastDownTime, BtnPrimary
-    global ScreenJobHeld
+    global BoxKeyUps, ScoutHeld
     btnId := KeyToBtnId[keyName]
     if (btnId = "")
         return
+    BoxKeyUps[btnId] := BoxUps(btnId) + 1
     if (BuilderTestActive()) {
         BuilderTestKey(btnId, false)
         return
     }
-    ScreenJobHeld.Delete(btnId)
+    if (ScoutHeld.Count())
+        ScoutHoldStep()             ; a key held down on the SCOUT bar comes up now
     if (btnId = FnButtonId) {
         CheatFnReleased()
         if (AnyOcrSecondary())
             OcrTrace("key FN (" . keyName . ") up" . (FnUsedAsModifier ? "" : " - tapped alone, sent its own key"))
-        if (!FnUsedAsModifier && !OwnTextFocus() && !ScreenPress(btnId)) {
+        if (!FnUsedAsModifier && !OwnTextFocus() && !ScreenPress(btnId, BoxUps(btnId) - 1)) {
             pk := BoxTapKey(btnId)
             if (pk != "") {
                 GsproToFront()
@@ -3543,7 +3584,7 @@ ScreenWatchHurry() {
 
 ; The screen watch timer (ScreenWatchTick, every 400 ms).
 ScreenWatchStep() {
-    global RemapActive, ReliefAutoSheet, ReliefNoFn, ReliefWatchHits, ScrambleBoxCards, CheatVisible, FnIsDown
+    global RemapActive, ReliefAutoSheet, ReliefNoFn, ReliefWatchHits, ScrambleBoxCards, CheatVisible, FnIsDown, ReliefWatchUp
     if (!RemapActive || (!ReliefAutoSheet && !ReliefNoFn)) {
         ReliefWatchSet(false)
         ScoutSet(false)
@@ -3570,8 +3611,15 @@ ScreenWatchStep() {
         OcrTrace("screen watch: GSPro window " . WinNote(win.hwnd) . ", picture " . win.w . " x " . win.h . " at " . win.x . ", " . win.y . (win.front ? "" : " (another program in front)"))
     }
     WatchSeenHwnd := win.hwnd, WatchSeenTick := A_TickCount
-    ReliefWatchLook(win)
-    ScrambleBoxWatchStep(win)
+    ; v5.4.3: while GSPro's SCOUT bar is up there is no relief list and
+    ; no scramble screen, so nothing is read for them (the player board in
+    ; the corner was read every few seconds; a box press during a read
+    ; waited up to half a second on the test PC).
+    global ScoutUp
+    if (!ScoutUp || ReliefWatchUp || IsObject(ScrambleBoxCardsNow())) {
+        ReliefWatchLook(win)
+        ScrambleBoxWatchStep(win)
+    }
     ScoutWatchStep(win)
     global ScrambleLearnedId, ScrambleBoxDeepId, ScrambleBoxDeepHow, OcrBusy, ScrambleBusy
     lc := ScrambleBoxCardsNow()
@@ -3679,6 +3727,10 @@ ReliefWatchLook(win) {
                 ; there, and it must not blink every 8 s.)
                 ra := ReliefLast.HasKey("readAt") ? ReliefLast.readAt : A_TickCount
                 if ((A_TickCount - ra < 8000 && !ReliefLast.doubt) || (CheatVisible && !CheatExcluded))
+                    return
+                ; v5.4.3: not right after a press - a read would hold up
+                ; the next one (after 30 s it is made all the same)
+                if (A_TickCount - ra < 30000 && A_TickCount - ReliefLastActTick < 1500)
                     return
                 check := true
             }
@@ -4391,7 +4443,7 @@ ScoutAskNow() {
 ; and the scramble cards, which come first - neither has this bar).
 ScoutWatchStep(win) {
     global ReliefNoFn, ReliefWatchUp, ScoutUp, ScoutLast, ScoutMiss, ScoutSeen, ScoutWait, ScoutNext, ScoutAsk, ScoutHold, ScoutTicks
-    global OcrBusy, CheatVisible, CheatExcluded, ScoutFails
+    global OcrBusy, CheatVisible, CheatExcluded, ScoutFails, ScoutHeld, ScoutPressAt
     if (!ReliefNoFn || ReliefWatchUp || IsObject(ScrambleBoxCardsNow())) {
         ScoutSet(false, "another screen is up")
         ScoutAsk := 0
@@ -4418,6 +4470,11 @@ ScoutWatchStep(win) {
             ScoutLast.at := A_TickCount
             ; the same check read as on the relief list
             if ((A_TickCount - ScoutLast.readAt < 8000 && !ScoutLast.doubt) || (CheatVisible && !CheatExcluded))
+                return
+            ; v5.4.3: not while the box is being used here (a button held,
+            ; or pressed in the last 1.5 s) - a read would hold up the next
+            ; press; after 30 s without a read it is made all the same
+            if (A_TickCount - ScoutLast.readAt < 30000 && (ScoutHeld.Count() || A_TickCount - ScoutPressAt < 1500))
                 return
             check := true
         }
@@ -4485,14 +4542,27 @@ ScoutWatchStep(win) {
 ; only while the bar's words are in place right now; every other
 ; button, and every button off the bar, does its own job.  No FN form
 ; (option 2): FN on SCOUT does the profile's FN jobs.
-ScoutPress(btnId) {
-    global ReliefNoFn, ScoutUp, ScoutLast, ScoutLastJob
+;   v5.4.3 (Bruce, 2026-12-22: "zoom in or out in scout. And left
+; right ... not smoth", "Not like they would be on a keyboard"):
+; turning, zooming and the aim arrows go on for as long as the button
+; is held, as a key does (ScoutHoldStart).
+ScoutPress(btnId, ups := "") {
+    global ReliefNoFn, ScoutUp, ScoutLast, ScoutLastJob, ScoutPressAt
     if (!ReliefNoFn || !ScoutUp)
         return false
+    ScoutPressAt := A_TickCount
     job := ScreenJob("scout", btnId)
-    if (job = "own")
-        return false
-    if (!IsObject(ScoutLast) || !ReliefWatchWin().found || TextStillThere(ScoutLast.boxes) != 1) {
+    hk := ScoutHoldKey(btnId, job)
+    if (job = "own") {
+        ; an aim arrow keeps its own key, held down like a key; every
+        ; other button with its own key is not SCOUT's business
+        if (hk = "" || !ScoutInPlace() || !ScoutHoldStart(btnId, hk, ups))
+            return false
+        OcrTrace("key " . btnId . " on GSPro's SCOUT bar -> its own key, held as the button is ({" . hk . "})")
+        ScreenWatchHurry()
+        return true
+    }
+    if (!ScoutInPlace()) {
         ScoutSet(false, "its words were not in place at a press")
         return false
     }
@@ -4503,14 +4573,183 @@ ScoutPress(btnId) {
     j := ScreenJobInfo("scout", job)
     if (!IsObject(j))
         return false
-    if (j[3] = "@wheelup" || j[3] = "@wheeldown")
-        ok := ReliefWheel(j[3] = "@wheelup" ? 1 : -1)
-    else
-        ok := SendSecondaryKey(j[3])
+    ok := (hk != "") ? ScoutHoldStart(btnId, hk, ups) : SendSecondaryKey(j[3])
     ScoutLastJob := btnId . ":" . j[3]
     OcrTrace("key " . btnId . " on GSPro's SCOUT bar -> " . j[2] . " (" . j[3] . ")" . (ok ? "" : " NOT sent - GSPro did not come to the front"))
     ScreenWatchHurry()
     return true
+}
+
+; Are the bar's words where they were read, right now?  As the screen
+; watch does, one look without them is not taken for the bar gone: a
+; second look 40 ms later decides.
+ScoutInPlace() {
+    global ScoutLast
+    if (!IsObject(ScoutLast) || !ReliefWatchWin().found)
+        return false
+    if (TextStillThere(ScoutLast.boxes) = 1)
+        return true
+    Sleep, 40
+    return (IsObject(ScoutLast) && TextStillThere(ScoutLast.boxes) = 1)
+}
+
+; ---- A held button is a held key (v5.4.3) ----
+; GSPro turns the view and moves the target for as long as a key is
+; down.  Up to v5.4.2 a held button gave it one 60 ms press (turn),
+; one wheel step (zoom), or a row of presses that were over in the
+; same instant (the arrows).  Now GSPro's key goes down with the
+; button and comes up with it - 60 ms at least, so that the game sees
+; a quick tap - and the button's repeats go on to it as a keyboard's
+; do.  The wheel has nothing to hold: one step at the press, then a
+; step every 70 ms from 0.3 s on.
+;   A key never stays down: it is let go when the button is (also when
+; its release got lost on the way: the hook knows the button is up, or
+; a button whose press was seen late does not repeat for 1.1 s - Windows
+; waits 1 s at most before it repeats a held key), when the bar goes, GSPro is no longer in front or the mapping is
+; switched off, and after 20 s at the latest (ScoutHoldStep).
+;
+; The key a button holds down on the SCOUT bar: turning, zooming, an
+; aim arrow with its own key; "" = one press per push (Go To Pin ...).
+ScoutHoldKey(btnId, job) {
+    if (job = "own")
+        return RegExMatch(BoxTapKey(btnId), "^\{(Left|Right|Up|Down)\}$", hm) ? hm1 : ""
+    j := ScreenJobInfo("scout", job)
+    k := IsObject(j) ? j[3] : ""
+    return (k = "q" || k = "e" || k = "@wheelup" || k = "@wheeldown") ? k : ""
+}
+
+ScoutHoldIsDown(btnId) {
+    global ScoutHeld
+    return (ScoutHeld.HasKey(btnId) && ScoutHeld[btnId].ups = BoxUps(btnId))
+}
+
+ScoutHoldStart(btnId, key, ups := "") {
+    global ScoutHeld, KeyToBtnId
+    if (ups = "")
+        ups := BoxUps(btnId)
+    if (ScoutHeld.HasKey(btnId)) {
+        if (ScoutHeld[btnId].ups > ups)
+            return true         ; presses piled up: a newer one of this button is on already
+        ; a quick second tap: the first one's key comes up first, and
+        ; GSPro gets a moment to see it up
+        ScoutHoldEnd(btnId)
+        Sleep, 20
+    }
+    if (!GsproToFront())
+        return false
+    wheel := (key = "@wheelup") ? 1 : (key = "@wheeldown") ? -1 : 0
+    if (wheel && !ScoutWheelAim())
+        return false
+    box := ""
+    for k, id in KeyToBtnId {
+        if (id = btnId)
+            box := k
+    }
+    if (ScoutHeld.HasKey(btnId))
+        return true             ; (a newer press went first, in one of the waits above)
+    h := {key: key, at: A_TickCount, ups: ups, box: box, phys: GetKeyState(box, "P") ? 1 : 0, rep: A_TickCount, last: 0, wheel: wheel, n: 0}
+    ScoutHeld[btnId] := h
+    if (wheel)
+        ScoutWheelTurn(h)
+    else
+        ScoutKeySend(key, "down")
+    SetTimer, ScoutHoldTick, 15
+    return true
+}
+
+; The box button repeats (Windows repeats a held key): so does its key.
+ScoutHoldRepeat(btnId) {
+    global ScoutHeld
+    if (!ScoutHoldIsDown(btnId))
+        return
+    ScoutHeld[btnId].rep := A_TickCount
+    if (!ScoutHeld[btnId].wheel)
+        ScoutKeySend(ScoutHeld[btnId].key, "down")
+}
+
+ScoutHoldEnd(btnId) {
+    global ScoutHeld, ScoutPressAt
+    if (!ScoutHeld.HasKey(btnId))
+        return
+    h := ScoutHeld.Delete(btnId)
+    ScoutPressAt := A_TickCount
+    if (!h.wheel)
+        ScoutKeySend(h.key, "up")
+    ms := A_TickCount - h.at
+    if (ms >= 300)
+        OcrTrace("key " . btnId . " on GSPro's SCOUT bar: held " . ms . " ms" . (h.wheel ? ", " . h.n . " wheel steps" : ""))
+}
+
+ScoutKeySend(key, how) {
+    SetKeyDelay, -1, -1
+    SendEvent, {%key% %how%}
+}
+
+; Every 15 ms while a button is held (ScoutHoldTick), and when a box
+; button comes up.  A key is let go when the button has come up since
+; its press began - whichever way the presses and key-ups were handled
+; in between (they pile up while the program reads the screen).
+ScoutHoldStep() {
+    global ScoutHeld, ScoutUp, RemapActive, ScoutWheelBack
+    front := GsproIsGame(DllCall("GetForegroundWindow", "Ptr"))
+    ids := []
+    for id, h in ScoutHeld
+        ids.Push(id)
+    for i, id in ids {
+        if (!ScoutHeld.HasKey(id))
+            continue
+        h := ScoutHeld[id], t := A_TickCount - h.at
+        if (h.ups != BoxUps(id) || !front || !ScoutUp || !RemapActive || t > 20000 || (h.phys ? !GetKeyState(h.box, "P") : A_TickCount - h.rep > 1100)) {
+            if (t >= 60 || !front)
+                ScoutHoldEnd(id)
+        } else if (h.wheel && t >= 300 && A_TickCount - h.last >= 70)
+            ScoutWheelTurn(h)
+    }
+    if (ScoutHeld.Count())
+        return
+    ; the zoom's pointer goes back 0.4 s after the last wheel step -
+    ; unless the player has moved the mouse meanwhile
+    if (IsObject(ScoutWheelBack)) {
+        if (A_TickCount - ScoutWheelBack.at < 400)
+            return
+        DpiGetCursor(cx, cy)
+        if (Abs(cx - ScoutWheelBack.tx) <= 2 && Abs(cy - ScoutWheelBack.ty) <= 2)
+            DpiSetCursor(ScoutWheelBack.x, ScoutWheelBack.y)
+        ScoutWheelBack := ""
+    }
+    SetTimer, ScoutHoldTick, Off
+}
+
+; The wheel goes to what is under the pointer: onto the middle of
+; GSPro's picture with it, once for a row of zoom steps.
+ScoutWheelAim() {
+    global GSProWinNeedle, GSProWinExclude, ScoutWheelBack
+    win := ClientRectByTitle(GSProWinNeedle, GSProWinExclude)
+    if (!win.found)
+        return false
+    tx := win.x + win.w // 2, ty := win.y + win.h // 2
+    DpiGetCursor(cx, cy)
+    if (Abs(cx - tx) > 2 || Abs(cy - ty) > 2) {
+        if (!IsObject(ScoutWheelBack))
+            ScoutWheelBack := {x: cx, y: cy}
+        DpiSetCursor(tx, ty)
+        Sleep, 40
+    }
+    if (IsObject(ScoutWheelBack))
+        ScoutWheelBack.tx := tx, ScoutWheelBack.ty := ty, ScoutWheelBack.at := A_TickCount
+    return true
+}
+
+ScoutWheelTurn(h) {
+    global ScoutWheelBack
+    if (h.wheel > 0)
+        Send, {WheelUp}
+    else
+        Send, {WheelDown}
+    h.last := A_TickCount
+    h.n += 1
+    if (IsObject(ScoutWheelBack))
+        ScoutWheelBack.at := A_TickCount
 }
 
 ; The sheet's labels while the SCOUT bar is up: each button's job in
@@ -4597,6 +4836,13 @@ ReliefNoFnPress(btnId) {
         return true
     }
     OcrTrace("key " . btnId . " on the relief list, no FN needed -> " . job)
+    ; v5.4.3: a held button's repeats do not get here (ScreenJobHeld), so
+    ; this is a new press, however quick: ReliefRun's 120 ms rule against
+    ; repeats dropped quick Next Option taps.  (Its 0.9 s rule for a press
+    ; that takes a choice and closes the list stays.)
+    global ReliefLastAct
+    if (!ReliefCloses(job))
+        ReliefLastAct := ""
     SmartAction(job)
     return true
 }
@@ -6530,13 +6776,21 @@ ReliefKeysText(keys) {
     return t
 }
 
+; Does this job take a choice (Enter), after which GSPro closes the list?
+ReliefCloses(actionId) {
+    return (actionId = "Rehit" || actionId = "DropRehit" || RegExMatch(actionId, "^Relief(Choice\d|Lateral|FlagLine|Mulligan)$")) ? true : false
+}
+
 ReliefRun(actionId, rel) {
     global ReliefLast, ReliefLastAct, ReliefLastActTick, ReliefExpectSel, ReliefExpectTick
-    closes := (actionId = "Rehit" || actionId = "DropRehit" || RegExMatch(actionId, "^Relief(Choice\d|Lateral|FlagLine|Mulligan)$"))
+    closes := ReliefCloses(actionId)
     ; Same timing rules as the older menu: OS auto-repeat is not a
     ; new request, and a closing action never repeats into the fade.
-    if (actionId = ReliefLastAct && (A_TickCount - ReliefLastActTick) < (closes ? 900 : 120))
+    if (actionId = ReliefLastAct && (A_TickCount - ReliefLastActTick) < (closes ? 900 : 120)) {
+        if (closes)
+            OcrTrace("press " . actionId . ": " . (A_TickCount - ReliefLastActTick) . " ms after the last one - not sent twice")
         return
+    }
     sel := ReliefSelected(rel)
     if (ReliefExpectSel && (A_TickCount - ReliefExpectTick) < 700)
         sel := ReliefExpectSel
@@ -9689,7 +9943,9 @@ ScrambleTick:
     ; interleaving two engine calls.  While FN is held a Smart
     ; Click is coming: the watcher stands aside so the press
     ; never waits behind a full-window read.
-    if (FnIsDown)
+    ; v5.4.3: nor while GSPro's SCOUT bar or relief list is up - no
+    ; cards then (a running countdown is never held up).
+    if (FnIsDown || ((ScoutUp || ReliefWatchUp) && !ScrambleArmedTick))
         Return
     OcrStaleCheck()
     if (ScrambleBusy || OcrBusy)
@@ -10293,6 +10549,11 @@ Return
 BuilderRepaint:
     if (BuilderHwnd && DllCall("IsWindow", "Ptr", BuilderHwnd))
         DllCall("RedrawWindow", "Ptr", BuilderHwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x185)
+Return
+
+; A SCOUT button is held (see ScoutHoldStart).
+ScoutHoldTick:
+    ScoutHoldStep()
 Return
 
 ScreenWatchTick:

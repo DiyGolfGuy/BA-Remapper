@@ -16,6 +16,9 @@
 ;                shows it (read every 100 ms) and writes shown.txt
 ;   events.txt   what GSPro got: key,<vk> (key,<vk>,c with Ctrl down) /
 ;                click,<x>,<y> (the window's own pixels) / wheel,<delta>
+;   times.txt    the same as they came, with the time (QueryPerformance-
+;                Counter, ms): d,<vk>,<ms> down (repeats too) / u,<vk>,<ms>
+;                up / w,<delta>,<ms> wheel
 ;   react.txt    a picture's full path: shown at once when Ctrl+M comes
 ;                (GSPro highlights Mulligan on Ctrl+M); used once
 ;   shot.txt     the harness writes a .jpg path: the whole desktop in
@@ -81,6 +84,8 @@ FileDelete, %Work%\rect.txt
 FileAppend, % GHwnd . "," . NumGet(rc, 0, "Int") . "," . NumGet(rc, 4, "Int") . "," . (NumGet(rc, 8, "Int") - NumGet(rc, 0, "Int")) . "," . (NumGet(rc, 12, "Int") - NumGet(rc, 4, "Int")) . "," . dpi . "," . DllCall("GetCurrentProcessId") . "," . OwnIntegrity(), %Work%\rect.txt
 OnMessage(0x100, "OnKey")
 OnMessage(0x104, "OnKey")
+OnMessage(0x101, "OnKeyUp")
+OnMessage(0x105, "OnKeyUp")
 OnMessage(0x201, "OnClick")
 OnMessage(0x20A, "OnWheel")
 SetTimer, Poll, 100
@@ -139,7 +144,22 @@ return
 GGuiClose:
 ExitApp
 
+; The time as every process on this PC sees it, in ms.
+Qpc() {
+    static f := 0
+    if (!f)
+        DllCall("QueryPerformanceFrequency", "Int64*", f)
+    c := 0
+    DllCall("QueryPerformanceCounter", "Int64*", c)
+    return Round(c * 1000 / f, 1)
+}
+
+OnKeyUp(wParam, lParam, msg, hwnd) {
+    FileAppend, % "u," . wParam . "," . Qpc() . "`n", %Work%\times.txt
+}
+
 OnKey(wParam, lParam, msg, hwnd) {
+    FileAppend, % "d," . wParam . "," . Qpc() . "`n", %Work%\times.txt
     c := GetKeyState("Ctrl") ? ",c" : ""
     FileAppend, % "key," . wParam . c . "`n", %Work%\events.txt
     if (wParam = 77 && c != "" && ReactHbm) {
@@ -163,6 +183,7 @@ OnClick(wParam, lParam, msg, hwnd) {
 }
 
 OnWheel(wParam, lParam, msg, hwnd) {
+    FileAppend, % "w," . (wParam << 32 >> 48) . "," . Qpc() . "`n", %Work%\times.txt
     FileAppend, % "wheel," . (wParam << 32 >> 48) . "`n", %Work%\events.txt
 }
 
