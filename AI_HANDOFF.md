@@ -480,7 +480,8 @@ The entries below summarize the actual back-and-forth on **2026-10-27**.
     **Not tested:** a bay, the box itself, GSPro (how fast it turns or zooms for a held key), the scramble cards with real keystrokes.
     **Owner approval (2026-12-22 17:20 CT):** "Yes push it out now and I'll sync it and try it on a bay" - after being told what 5.4.3 fixes and that no bay, box or GSPro had run it, with trying it on one bay first as the other choice.
     **Published:** [v5.4.3](https://github.com/DiyGolfGuy/BA-Remapper/releases/tag/v5.4.3) is public/latest (23:32 UTC): squash-merge `392cec1718480774ff11238c8b1db3330f26b338` with the exact footer; release run [51196497676](https://github.com/DiyGolfGuy/BA-Remapper/actions/runs/51196497676) passed. Public downloads checked: installer ZIP `4656e5e877cfc80653221c4bed11e828c78836ecc51c3dbf4149708e62435904` (1,386,084 bytes, also through the fixed latest link without signing in), portable ZIP `8dd73825b32febefb927fb5823cbe433defd3595d472d3592e01500e93823a1d` (1,441,818 bytes), both match SHA256SUMS.txt; the program is x64, says 5.4.3 and holds the new code. Not done by the AI: the website sync (Bruce does it), any email.
-    **Next:** his bay report - does every tap count, is the turn and zoom speed right while holding (wheel: `ScoutHoldStep`, a step every 70 ms from 0.3 s on), Go To Pin, Next on the water / OB list.
+    **His report (2026-12-22 18:51 CT):** "Ok works way better now. I'll play around with it and see what else happens over time" (which buttons and screens he tried not detailed; nothing said about the hold speed, so it stays as built).
+    **Still wanted when it comes up:** does every tap count, is the turn and zoom speed right while holding (wheel: `ScoutHoldStep`, a step every 70 ms from 0.3 s on), Go To Pin, Next on the water / OB list.
 
 ## Continuing the conversation
 
